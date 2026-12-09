@@ -1,43 +1,59 @@
-{#- Crisp Theme: Split hero — asymmetric, the picture given the wider half.
-
-    Base splits 6/6, which reads as a slide: two equal halves, neither leading. Here the copy
-    takes five columns at a comfortable measure and the product shot takes seven, lifted onto
-    the pack's soft panel so it reads as a screen rather than a decorative photo. Nothing is
-    centred and nothing is boxed except the image.
-
-    `image_position` flips the row.
-    Vocabulary is the base module's: eyebrow, heading, subheading, image, image_alt,
-    image_position, show_buttons, primary/secondary button text+link. -#}
-{%- set image_left = settings.image_position == 'left' -%}
-{# No py-* utilities on a .section-hero. Bootstrap spacing utilities carry !important, so
-   they beat this pack's first-section rule, which adds the site header's height to the top
-   padding when the page carries an OVERLAY header and the nav floats over this hero.
-   Overriding it puts the hero's first line back under the nav. The .section-hero rule
-   already supplies this section's padding. #}
-<section class="section-hero" style="background: linear-gradient(180deg, var(--theme-band) 0%, var(--theme-background) 100%);">
-    <div class="container py-4">
-        <div class="crisp-hero-split{% if image_left %} crisp-hero-flip{% endif %}">
-            <div data-animate>
-                {% if settings.eyebrow %}<div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-                {% if settings.heading %}<h1 class="crisp-hero-title">{{ t(settings.heading) }}</h1>{% endif %}
-                {% if settings.subheading %}<p class="crisp-hero-sub">{{ t(settings.subheading) }}</p>{% endif %}
-                {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-                <div class="crisp-actions">
-                    {% if settings.primary_button_text %}
-                    <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
-                    {% endif %}
-                    {% if settings.secondary_button_text %}
-                    <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
-                    {% endif %}
-                </div>
-                {% endif %}
-            </div>
-
-            <div data-animate data-animate-delay="100">
-                {% if settings.image or settings.get('video_url') %}
-                <div class="crisp-panel crisp-hero-figure">{{ media_slot(settings, css_class='') }}</div>
-                {% endif %}
-            </div>
+{#- Hero with image: the product hero. The copy on the dot-grid ground, and beside it the product in a
+    window with the beam running round its edge and the glow behind. An uploaded screenshot or video
+    sits in the window; without one, the app is drawn in HTML and SVG (sidebar, figures, chart,
+    budgets, rows) and follows the palette in light and dark. -#}
+{%- set has_media = settings.image or (settings.get('video_url') | video) -%}
+<section class="cr-hero cr-hero--split cr-ground">
+  <div class="cr-wrap">
+    <div class="cr-split{% if settings.image_position == 'left' %} cr-split--flip{% endif %}">
+      <div class="cr-split-copy" data-cr-reveal>
+        {% if settings.eyebrow %}<span class="cr-pill"><span class="cr-pill-dot" aria-hidden="true"></span>{{ t(settings.eyebrow) }}</span>{% endif %}
+        {% if settings.heading %}<h1 class="cr-display cr-display--split">{{ t(settings.heading) }}</h1>{% endif %}
+        {% if settings.subheading %}<p class="cr-lead cr-lead--lg">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+        <div class="cr-actions">
+          {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg cr-shine">{{ t(settings.primary_button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+          {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-outline-dark btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
         </div>
+        {% endif %}
+      </div>
+      <div class="cr-split-media" data-cr-reveal>
+        <div class="cr-window cr-beam">
+          <div class="cr-app-bar"><span class="cr-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+          {% if has_media %}
+          <div class="cr-window-media">{{ media_slot(settings, css_class='') }}</div>
+          {% else %}
+          <div class="cr-app cr-app--split" aria-hidden="true">
+            <div class="cr-app-body">
+              <div class="cr-app-side"><b class="cr-app-logo"></b><i class="is-on"></i><i></i><i></i><i></i><i></i><i class="cr-gap"></i><i></i></div>
+              <div class="cr-app-main">
+                <div class="cr-app-head"><span class="cr-sk cr-sk--strong" style="--w: 8rem;"></span><span class="cr-app-tabs"><i class="is-on"></i><i></i></span></div>
+                <div class="cr-app-kpis cr-app-kpis--two">
+                  <div><span class="cr-sk" style="--w: 64%;"></span><b data-fig="$184,240"></b><em data-fig="+12.4%"></em></div>
+                  <div><span class="cr-sk" style="--w: 70%;"></span><b data-fig="98.6%"></b><em data-fig="+3.1%"></em></div>
+                </div>
+                <div class="cr-app-chart">
+                  <svg viewBox="0 0 400 120" preserveAspectRatio="none">
+                    <defs><linearGradient id="crArea-{{ section_id }}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: var(--theme-primary); stop-opacity: 0.32;"/><stop offset="1" style="stop-color: var(--theme-primary); stop-opacity: 0;"/></linearGradient></defs>
+                    <path d="M0 98 C30 94 50 72 80 76 S130 90 160 66 S210 42 240 50 S290 32 320 28 S370 18 400 10 L400 120 L0 120 Z" fill="url(#crArea-{{ section_id }})"/>
+                    <path class="cr-chart-prev" d="M0 106 C40 102 70 94 110 96 S170 82 210 84 S280 68 320 64 S370 54 400 48"/>
+                    <path class="cr-chart-line" d="M0 98 C30 94 50 72 80 76 S130 90 160 66 S210 42 240 50 S290 32 320 28 S370 18 400 10"/>
+                  </svg>
+                </div>
+                <div class="cr-app-budgets">
+                  <div><span class="cr-sk" style="--w: 50%;"></span><i style="--v: 72%;"></i></div>
+                  <div><span class="cr-sk" style="--w: 40%;"></span><i class="is-hot" style="--v: 91%;"></i></div>
+                </div>
+                <div class="cr-app-rows">
+                  <div><i></i><span class="cr-sk" style="--w: 34%;"></span><span class="cr-tag cr-tag--new"></span><b data-fig="$1,240.00"></b></div>
+                  <div><i></i><span class="cr-sk" style="--w: 26%;"></span><span class="cr-tag cr-tag--fix"></span><b data-fig="$48.00"></b></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+      </div>
     </div>
+  </div>
 </section>

@@ -59,13 +59,19 @@
     type: filter
     identifier: user_activated_filter
     filter: (Q(state='Activated'))
-  # Service accounts are hidden from every relation picker (see `User.name_search`), so
-  # this list is where an administrator finds them — and the filter is how they separate
-  # the integrations from the colleagues.
-  - description: People
+  # Three kinds of account share this list: the company's own team, portal logins (a
+  # customer or vendor reading their documents) and service accounts (an integration's API
+  # identity). The list opens on the team — `users_action` defaults to it — and the other
+  # two are a click away. "Team" is the same population a relation picker offers
+  # (`User.name_search`): an Internal user who is not a service account.
+  - description: Team
     type: filter
-    identifier: user_people_filter
-    filter: (Q(service_account=False))
+    identifier: user_team_filter
+    filter: (Q(groups__identifier='core_internal') & Q(service_account=False))
+  - description: Portal Users
+    type: filter
+    identifier: user_portal_filter
+    filter: (Q(groups__identifier='core_portal'))
   - description: Service Accounts
     type: filter
     identifier: user_service_account_filter

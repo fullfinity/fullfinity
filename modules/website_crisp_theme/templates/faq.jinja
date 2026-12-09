@@ -1,40 +1,24 @@
-{#- Crisp Theme: FAQ — spotlight copy beside a hairline list.
-
-    Base centres a narrow column of bordered accordion items. Here the heading takes the aside
-    and the questions run as one hairline-separated list at full measure, so twenty questions
-    read as a single surface instead of twenty stacked boxes.
-
-    Bootstrap's collapse behaviour is kept; its `.accordion-*` chrome is not. Ids are scoped by
-    `section_id` — base hardcodes `#faqAccordion`, so two FAQ sections on a page drive each
-    other's rows.
-    Vocabulary is the base module's plus this pack's `eyebrow`: heading, subheading,
-    questions -> question/answer. -#}
-{%- set sid = section_id or 'faq' -%}
-<section class="section-faq py-5" style="background: var(--theme-background);">
-    <div class="container py-4">
-        <div class="crisp-spotlight">
-            <div class="crisp-aside" data-animate>
-                {% if settings.eyebrow %}<div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-                {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
-                {% if settings.subheading %}<p class="crisp-aside-text">{{ t(settings.subheading) }}</p>{% endif %}
-            </div>
-
-            <div class="crisp-hairlines" id="faq-{{ sid }}">
-                {% for item in settings.questions or [] %}
-                <div class="crisp-hairline crisp-faq-row">
-                    <button class="crisp-faq-q{% if not loop.first %} collapsed{% endif %}" type="button"
-                            data-bs-toggle="collapse" data-bs-target="#faq-{{ sid }}-{{ loop.index }}"
-                            aria-expanded="{{ 'true' if loop.first else 'false' }}"
-                            aria-controls="faq-{{ sid }}-{{ loop.index }}">
-                        <span>{{ t(item.question) }}</span>
-                        <svg class="crisp-faq-chevron" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z"/></svg>
-                    </button>
-                    <div id="faq-{{ sid }}-{{ loop.index }}" class="collapse{% if loop.first %} show{% endif %}" data-bs-parent="#faq-{{ sid }}">
-                        <p class="crisp-hairline-text crisp-faq-a">{{ t(item.answer) }}</p>
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-        </div>
+{#- FAQ: the heading held on the left, the questions on the right as hairline-divided rows whose plus
+    turns as they open. Native <details> sharing a name, so one stays open without a script. The
+    page's FAQ structured data reads `questions` from settings, not this markup. -#}
+<section class="cr-section">
+  <div class="cr-wrap">
+    <div class="cr-faq-layout">
+      {% if settings.heading or settings.subheading %}
+      <div class="cr-head cr-head--start ff-sticky" data-cr-reveal>
+        <span class="cr-label">{{ t('FAQ') }}</span>
+        {% if settings.heading %}<h2 class="cr-title cr-title--sm">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      </div>
+      {% endif %}
+      <div class="cr-faq" data-cr-reveal>
+        {% for item in settings.get('questions') or [] %}
+        <details name="cr-faq-{{ section_id }}"{% if loop.first %} open{% endif %}>
+          <summary><span>{{ t(item.question) }}</span><i class="bi bi-plus-lg" aria-hidden="true"></i></summary>
+          <div class="cr-faq-a">{{ t(item.answer) }}</div>
+        </details>
+        {% endfor %}
+      </div>
     </div>
+  </div>
 </section>

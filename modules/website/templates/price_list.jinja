@@ -1,0 +1,40 @@
+{#- Price List: items grouped by their Group, each with its price, duration and what is included. -#}
+{%- set items = settings.get('items') or [] -%}
+{%- set groups = [] -%}{%- for item in items %}{% if (item.group or '') not in groups %}{% set _ = groups.append(item.group or '') %}{% endif %}{% endfor -%}
+<section class="py-5">
+  <div class="container">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="text-center mb-5 mx-auto" style="max-width: 46rem;">
+      {% if settings.eyebrow %}<p class="text-uppercase small fw-semibold text-primary mb-2">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="display-6 fw-bold mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead text-muted mb-0">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="mx-auto" style="max-width: 52rem;">
+      {% for group in groups %}
+      {% if group %}<h3 class="h5 fw-bold mt-4 mb-3">{{ t(group) }}</h3>{% endif %}
+      <div class="list-group mb-3">
+        {% for item in items if (item.group or '') == group %}
+        <div class="list-group-item p-3{% if item.featured %} border-primary{% endif %}">
+          <div class="d-flex justify-content-between align-items-start gap-3">
+            <div>
+              <div class="fw-semibold">{{ t(item.name) }}{% if item.tag %} <span class="badge bg-primary-subtle text-primary-emphasis ms-1">{{ t(item.tag) }}</span>{% endif %}</div>
+              {% if item.description %}<div class="text-muted small mt-1">{{ t(item.description) }}</div>{% endif %}
+              {% if item.features_text %}<ul class="small mb-0 mt-2 ps-3">{% for line in t(item.features_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+            </div>
+            <div class="text-end flex-shrink-0">
+              {% if item.price %}<div class="fw-bold">{{ t(item.price) }}</div>{% endif %}
+              {% if item.price_note %}<div class="text-muted small">{{ t(item.price_note) }}</div>{% endif %}
+              {% if item.duration %}<div class="text-muted small">{{ t(item.duration) }}</div>{% endif %}
+              {% if item.link_text %}<a href="{{ item.link or '#' }}" class="btn btn-sm btn-outline-primary mt-2">{{ t(item.link_text) }}</a>{% endif %}
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+      {% if settings.note %}<p class="text-muted small mt-3">{{ t(settings.note) }}</p>{% endif %}
+      {% if settings.cta_text %}<div class="text-center mt-4"><a href="{{ settings.cta_link or '#' }}" class="btn btn-primary">{{ t(settings.cta_text) }}</a></div>{% endif %}
+    </div>
+  </div>
+</section>

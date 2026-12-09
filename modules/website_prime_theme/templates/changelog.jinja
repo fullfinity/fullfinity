@@ -1,0 +1,30 @@
+{#- Changelog: studio news down a dashed stem, each season a sprig in a round well, the version in a
+    soft pill with its date, the title in Fraunces, a summary and the changes ticked beneath. -#}
+<section class="pm-sec pm-sec--band">
+  <div class="pm-wrap pm-wrap--narrow">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <ol class="pm-changes">
+      {% for r in settings.get('releases') or [] %}
+      <li data-pm-reveal>
+        <span class="pm-timeline-dot" aria-hidden="true"><span class="pm-sprig"></span></span>
+        <div class="pm-card">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            {% if r.version %}<span class="pm-badge">{{ t(r.version) }}</span>{% endif %}
+            {% if r.date %}<span class="pm-muted pm-small">{{ t(r.date) }}</span>{% endif %}
+          </div>
+          {% if r.title %}<h3 class="pm-h3">{{ t(r.title) }}</h3>{% endif %}
+          {% if r.summary %}<p class="pm-muted">{{ t(r.summary) }}</p>{% endif %}
+          {% if r.changes_text %}<ul class="pm-ticks">{% for line in t(r.changes_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% if settings.link_text %}<div class="pm-center mt-4"><a href="{{ settings.link or '#' }}" class="pm-link">{{ t(settings.link_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+  </div>
+</section>

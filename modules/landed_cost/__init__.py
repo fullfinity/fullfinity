@@ -41,7 +41,7 @@ async def _create_demo_landed_cost():
         return
 
     with elevate():
-        landed_cost = await LandedCost.create(company=transfer.company)
+        landed_cost = await LandedCost.create(company=transfer.company, applies_to="Receipts")
         await landed_cost.update(transfers=[["link", transfer.id]])
         await get_model("LandedCostLine").create(
             landed_cost=landed_cost.id,
@@ -66,7 +66,7 @@ async def _create_demo_landed_cost():
         )
         duty = await Product.filter(default_code="LC-DUTY").first()
         if other and other.transfer and duty:
-            pending = await LandedCost.create(company=other.transfer.company)
+            pending = await LandedCost.create(company=other.transfer.company, applies_to="Receipts")
             await pending.update(transfers=[["link", other.transfer.id]])
             await get_model("LandedCostLine").create(
                 landed_cost=pending.id,

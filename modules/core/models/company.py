@@ -42,7 +42,9 @@ class Company(Model):
         hint="Decides which day it is for this company: the date new documents get, and what is "
              "due or overdue.",
     )
-    image = File(description="Logo")
+    # Public: a website without a logo of its own draws the company's in its header, so it is
+    # shown to anonymous visitors like the website's own logo.
+    image = File(description="Logo", public=True)
     active = Boolean(default=True, description="Active")
     website = Char(url=True, max_length=255, description="Website")
     phone = Char(max_length=200, phone=True, description="Phone")

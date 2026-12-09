@@ -1,43 +1,24 @@
-{#- Obsidian Theme: Parallax (uses the WebsiteParallax island) -#}
+{#- Parallax: a full-bleed frame that drifts as the page scrolls (the website module's WebsiteParallax
+    island), with the copy set bottom-left. The overlay colour defaults to the stage; Text Color
+    paints the copy. -#}
 {%- set parallax_id = 'parallax-' ~ (section_id or 'default') -%}
-{%- set height = (settings.height or 400) | css_px -%}
-{#- A number, because it is printed into a script. -#}
-{%- set speed = (settings.speed | float) or 0.5 -%}
-{%- set overlay_opacity = settings.overlay_opacity or 0.5 -%}
-{%- set text_color = settings.text_color or '#ffffff' -%}
-<section class="section-parallax position-relative overflow-hidden" style="min-height: {{ height }}; background-color: var(--theme-surface);">
+{%- set height = (settings.height or 520) | css_px -%}
+{%- set speed = (settings.speed | float) or 0.4 -%}
+{%- set scrim = settings.get('overlay_opacity') -%}
+{%- if scrim is none or scrim == '' %}{% set scrim = 0.4 %}{% endif -%}
+<section class="ob-parallax section-parallax position-relative overflow-hidden" style="min-height: {{ height }};">
   <div data-component="WebsiteParallax" data-props='{"id": "{{ parallax_id }}", "speed": {{ speed }}}'></div>
-
-    <div id="{{ parallax_id }}" class="parallax-bg position-absolute w-100" style="top: 0; left: 0; height: 150%; background: url('{{ settings.background_image|image(2048) }}') center/cover no-repeat; will-change: transform;"></div>
-    {% if overlay_opacity > 0 %}
-    <div class="parallax-overlay position-absolute w-100 h-100" style="top: 0; left: 0; background: {{ settings.overlay_color or '#000000' }}; opacity: {{ overlay_opacity }};"></div>
-    {% endif %}
-    <div class="container position-relative" style="z-index: 2; min-height: {{ height }}; display: flex; align-items: center; justify-content: center;">
-      <div class="parallax-content text-center py-5" style="color: {{ text_color }}; max-width: 800px;">
-        {% if settings.heading %}<h2 class="fw-medium mb-4" style="font-size: 2.5rem; letter-spacing: -0.02em;">{{ t(settings.heading) }}</h2>{% endif %}
-        {% if settings.subheading %}<p class="mb-4" style="font-size: 1.05rem; opacity: 0.92;">{{ t(settings.subheading) }}</p>{% endif %}
-        {% if settings.content %}<div class="mb-4">{{ settings.content | sanitize_html }}</div>{% endif %}
-        {% if settings.show_buttons %}
-        <div class="d-flex gap-3 justify-content-center flex-wrap">
-          {% if settings.primary_button_text and settings.primary_button_link %}<a href="{{ settings.primary_button_link }}" class="btn btn-light btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
-          {% if settings.secondary_button_text and settings.secondary_button_link %}<a href="{{ settings.secondary_button_link }}" class="btn btn-outline-light btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
-        </div>
-        {% endif %}
-        {% if settings.stats %}
-        <div class="row g-4 mt-4 justify-content-center">
-          {% for stat in settings.stats %}
-          <div class="col-6 col-md-3"><div><div class="fw-bold" style="font-size: 2rem;">{{ t(stat.value) }}</div><div style="opacity: 0.8;">{{ t(stat.label) }}</div></div></div>
-          {% endfor %}
-        </div>
-        {% endif %}
-      </div>
+  <div id="{{ parallax_id }}" class="parallax-bg ob-parallax-bg"{% if settings.background_image %} style="background-image: url('{{ settings.background_image | image(2048) }}');"{% endif %}></div>
+  <div class="ob-parallax-overlay" style="opacity: {{ scrim | float }};{% if settings.overlay_color %} background: {{ settings.overlay_color }};{% endif %}"></div>
+  <div class="ob-wrap ob-parallax-body" style="min-height: {{ height }};{% if settings.text_color %} --ob-ink: {{ settings.text_color }};{% endif %}" data-ob-reveal>
+    {% if settings.heading %}<h2 class="ob-display ob-display--lg">{{ t(settings.heading) }}</h2>{% endif %}
+    {% if settings.subheading %}<p class="ob-lead mt-3">{{ t(settings.subheading) }}</p>{% endif %}
+    {% if settings.content %}<div class="mt-3">{{ settings.content | nl2br }}</div>{% endif %}
+    {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+    <div class="ob-actions mt-4">
+      {% if settings.primary_button_text and settings.primary_button_link %}<a href="{{ settings.primary_button_link }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}<i class="bi bi-play-fill" aria-hidden="true"></i></a>{% endif %}
+      {% if settings.secondary_button_text and settings.secondary_button_link %}<a href="{{ settings.secondary_button_link }}" class="ob-link">{{ t(settings.secondary_button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
     </div>
-
+    {% endif %}
+  </div>
 </section>
-{#- The text colour is set on the content wrapper; every theme colours headings and lead
-   text directly (`h2 { color: var(--theme-heading_color) }`), which beats an inherited
-   colour, so the wrapper's colour is passed down explicitly — over the overlay the text is
-   what Text Color says, not the theme's dark heading colour. -#}
-<style>
-.parallax-content :is(h1, h2, h3, h4, h5, h6, p, .lead, li, blockquote) { color: inherit; }
-</style>

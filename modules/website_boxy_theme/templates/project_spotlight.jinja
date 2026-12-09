@@ -1,0 +1,32 @@
+{#- Project spotlight: one job, big. The picture in an outlined frame with the year stamped on it; beside
+    it a hi-vis card with the client, the job, what was done, the results as heavy figures and who did
+    the work, listed like the names on a job sheet. -#}
+{%- set outcomes = settings.get('outcomes') or [] -%}
+{%- set credits = settings.get('credits') or [] -%}
+{%- macro bx_pic(src, alt, sizes='(max-width: 991px) 100vw, 50vw', w=1024) -%}
+{%- if (src | string).startswith('/website_boxy_theme/static/images/') %}<img src="{{ src }}" alt="{{ alt }}" loading="lazy">
+{%- else %}<img src="{{ src | image(w) }}" srcset="{{ src | image_srcset(512, 1024, 2048) }}" sizes="{{ sizes }}" alt="{{ alt }}" loading="lazy">{% endif -%}
+{%- endmacro -%}
+<section class="bx-sec">
+  <div class="bx-wrap">
+    <div class="bx-spot">
+      <div class="bx-frame bx-spot-img">
+        {% if settings.image %}{{ bx_pic(settings.image, t(settings.image_alt or settings.heading or '')) }}{% endif %}
+        {% if settings.year %}<span class="bx-case-year bx-num">{{ t(settings.year) }}</span>{% endif %}
+      </div>
+      <div class="bx-box bx-box--pad bx-box--hivis bx-hivis bx-spot-card">
+        {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+        {% if settings.client %}<p class="bx-spot-client">{{ t(settings.client) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="bx-title" style="font-size: clamp(1.8rem, 1.3rem + 1.8vw, 2.6rem);">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.summary %}<p class="m-0">{{ t(settings.summary) }}</p>{% endif %}
+        {% if outcomes %}
+        <ul class="bx-spot-figures">{% for o in outcomes %}<li><b class="bx-num">{{ t(o.value or '') }}</b><span>{{ t(o.label or '') }}</span></li>{% endfor %}</ul>
+        {% endif %}
+        {% if credits %}
+        <dl class="bx-credits">{% for c in credits %}<div><dt>{{ t(c.role or '') }}</dt><dd>{{ t(c.names or '') }}</dd></div>{% endfor %}</dl>
+        {% endif %}
+        {% if settings.button_text %}<a href="{{ settings.button_link or '#' }}" class="btn bx-btn-ink btn-lg align-self-start">{{ t(settings.button_text) }}</a>{% endif %}
+      </div>
+    </div>
+  </div>
+</section>

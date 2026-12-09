@@ -1,89 +1,86 @@
-{#- Crisp Theme: Footer -#}
-<footer class="section-footer">
-    <div class="container">
-        <div class="row g-4 g-lg-5">
-            {# Brand Column #}
-            <div class="col-lg-4">
-                <div class="footer-brand">
-                    {% if settings.logo %}
-                    <img src="{{ settings.logo|image(512) }}" alt="{{ settings.company_name or 'Logo' }}">
-                    {% else %}
-                    <span class="footer-brand-name">{{ settings.company_name or 'Company' }}</span>
-                    {% endif %}
-                </div>
+{#- Footer: every footer style from one template, picked by the style the site chose, on the ink
+    ground with the faint dot grid and a glow rising from the bottom edge.
 
-                {% if settings.description %}
-                <p class="footer-description">{{ t(settings.description) }}</p>
-                {% endif %}
+    footer    brand, description and social beside the link columns
+    mega      the same, with the Newsletter app's sign-up on its own card when that app is installed
+    cta       a glowing card with the closing call to action above the columns
+    minimal   one row: brand, copyright, legal links and social
 
-                {% if settings.show_social %}
-                <div class="footer-social">
-                    {% if settings.social_twitter %}
-                    <a href="{{ settings.social_twitter }}" target="_blank" rel="noopener" aria-label="X">
-                        <i class="bi bi-twitter-x"></i>
-                    </a>
-                    {% endif %}
-                    {% if settings.social_linkedin %}
-                    <a href="{{ settings.social_linkedin }}" target="_blank" rel="noopener" aria-label="LinkedIn">
-                        <i class="bi bi-linkedin"></i>
-                    </a>
-                    {% endif %}
-                    {% if settings.social_github %}
-                    <a href="{{ settings.social_github }}" target="_blank" rel="noopener" aria-label="GitHub">
-                        <i class="bi bi-github"></i>
-                    </a>
-                    {% endif %}
-                    {% if settings.social_facebook %}
-                    <a href="{{ settings.social_facebook }}" target="_blank" rel="noopener" aria-label="Facebook">
-                        <i class="bi bi-facebook"></i>
-                    </a>
-                    {% endif %}
-                    {% if settings.social_instagram %}
-                    <a href="{{ settings.social_instagram }}" target="_blank" rel="noopener" aria-label="Instagram">
-                        <i class="bi bi-instagram"></i>
-                    </a>
-                    {% endif %}
-                </div>
-                {% endif %}
-            </div>
+    Link columns are a title and `Label|URL` lines, the key every footer style stores them under. -#}
+{%- set layout = (chrome_identifier or 'footer') | replace('footer_', '') -%}
+{%- set brand = settings.company_name or brand_name or website_name or site_name or '' -%}
+{%- set year = (now.year if now else '') | string -%}
+{%- set news = layout == 'mega' and settings.show_newsletter and newsletter_signup -%}
+{%- set copyright = (t(settings.copyright) | replace('{year}', year)) if settings.copyright else ('© ' ~ year ~ ' ' ~ brand) -%}
 
-            {# Link Columns #}
-            {% for column in settings.link_columns or [] %}
-            <div class="col-6 col-lg-2">
-                <h6 class="footer-heading">{{ t(column.title) }}</h6>
-                <ul class="footer-links">
-                    {% for link in column.links or [] %}
-                    <li>
-                        <a href="{{ link.url or '#' }}">{{ t(link.label) }}</a>
-                    </li>
-                    {% endfor %}
-                </ul>
-            </div>
-            {% endfor %}
+{%- macro brand_mark() -%}
+<a href="/" class="cr-footer-brand">
+  {%- if settings.logo %}<img src="{{ settings.logo | image(512) }}" alt="{{ brand }}">
+  {%- else %}<span class="cr-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>{{ brand }}</span>{% endif -%}
+</a>
+{%- endmacro -%}
 
-        </div>
+{%- macro legal() -%}
+{%- if settings.show_legal_links %}<a href="{{ settings.privacy_link or '#' }}">{{ t('Privacy') }}</a><a href="{{ settings.terms_link or '#' }}">{{ t('Terms') }}</a>{% endif -%}
+{%- endmacro -%}
 
-        {# Bottom Bar #}
-        <div class="footer-bottom">
-            <div class="row align-items-center">
-                <div class="col-md-6">
-                    <p class="footer-copyright">
-                        {{ t(settings.copyright or '© ' ~ now.year ~ ' ' ~ (settings.company_name or 'Company') ~ '. All rights reserved.') }}
-                    </p>
-                </div>
-                {% if settings.show_legal_links %}
-                <div class="col-md-6">
-                    <div class="footer-legal">
-                        {% if settings.privacy_link %}
-                        <a href="{{ settings.privacy_link }}">{{ t('Privacy Policy') }}</a>
-                        {% endif %}
-                        {% if settings.terms_link %}
-                        <a href="{{ settings.terms_link }}">{{ t('Terms of Service') }}</a>
-                        {% endif %}
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-        </div>
+<footer class="cr-footer cr-footer--{{ layout }}{% if news %} cr-footer--news{% endif %}">
+  <div class="cr-wrap">
+    {% if layout == 'cta' and (settings.cta_heading or settings.cta_text) %}
+    <div class="cr-footer-cta">
+      <div class="cr-footer-cta-copy">
+        {% if settings.cta_heading %}<h2 class="cr-title">{{ t(settings.cta_heading) }}</h2>{% endif %}
+        {% if settings.cta_text %}<p class="cr-lead">{{ t(settings.cta_text) }}</p>{% endif %}
+      </div>
+      {% if settings.cta_button_label %}
+      <div class="cr-actions">
+        <a href="{{ settings.cta_button_url or '#' }}" class="btn btn-primary btn-lg cr-shine">{{ t(settings.cta_button_label) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+      </div>
+      {% endif %}
     </div>
+    {% endif %}
+
+    {% if layout == 'minimal' or not settings.get('link_columns') %}
+    <div class="cr-footer-row">
+      {{ brand_mark() }}
+      <span class="cr-footer-copy">{{ copyright }}</span>
+      <div class="cr-footer-legal">{{ legal() }}</div>
+      {{ chrome_social('cr-social') }}
+    </div>
+    {% else %}
+    <div class="cr-footer-top">
+      <div class="cr-footer-about">
+        {{ brand_mark() }}
+        {% if settings.description %}<p>{{ t(settings.description) }}</p>{% endif %}
+        {{ chrome_social('cr-social') }}
+      </div>
+      <div class="cr-footer-cols">
+        {% for column in settings.get('link_columns') or [] %}
+        <div>
+          <p class="cr-footer-head">{{ t(column.title) }}</p>
+          <ul class="cr-footer-links">
+            {% if column.links %}{% for link in column.links %}<li><a href="{{ link.url | safe_url }}">{{ t(link.label) }}</a></li>{% endfor %}
+            {% else %}
+              {%- for line in t(column.links_text or '').split('\n') %}{%- set parts = line.split('|') %}{%- if parts | length > 1 and parts[0].strip() %}
+              <li><a href="{{ parts[1].strip() | safe_url }}">{{ parts[0].strip() }}</a></li>
+              {%- endif %}{%- endfor %}
+            {% endif %}
+          </ul>
+        </div>
+        {% endfor %}
+      </div>
+      {% if news %}
+      <div class="cr-footer-news">
+        <p class="cr-footer-head">{{ t(settings.newsletter_title or 'Stay in the loop') }}</p>
+        {% if settings.newsletter_text %}<p>{{ t(settings.newsletter_text) }}</p>{% endif %}
+        <div data-component="{{ newsletter_signup.component }}" data-props='{{ {"sectionId": None, "buttonText": settings.newsletter_cta or "Subscribe"} | tojson }}'></div>
+      </div>
+      {% endif %}
+    </div>
+    <div class="cr-footer-bottom">
+      <span class="cr-footer-copy">{{ copyright }}</span>
+      <div class="cr-footer-legal">{{ legal() }}</div>
+    </div>
+    {% endif %}
+  </div>
 </footer>

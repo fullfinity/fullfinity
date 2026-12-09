@@ -8,6 +8,7 @@ first paint behind two extra hosts.
 Run with:
     ./fullfinity-server -c config.yaml test --module core -k test_static_cache_and_fonts
 """
+import os
 import shutil
 from unittest import mock
 
@@ -87,3 +88,37 @@ class TestFontsFromTheSite(TestCase):
                                lambda **kw: _REAL_CLIENT(transport=httpx.MockTransport(down), **kw)):
             response = await web_fonts.font_stylesheet(_Request("family=Geist&display=swap"))
         self.assertIn(b'@import url("https://fonts.googleapis.com/css2?family=Geist&display=swap")', response.body)
+
+
+class TestNoPageLinksGoogleFontsDirectly(TestCase):
+    """Every page takes its fonts from this server (engine/web_fonts.py), never from Google.
+
+    A direct link is silent: the page still renders, only slower — a render-blocking round trip
+    to two more hosts before any text shows (measured at over a second on the app's first
+    visit) — and every visitor's address goes to a third party. The public pages were moved
+    to /fonts/css2 and the app shell was not, which is why this scans every page source.
+    """
+
+    GOOGLE = ("fonts.googleapis.com", "fonts.gstatic.com")
+
+    def test_no_shipped_page_source_links_google_fonts(self):
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+        sources = [os.path.join(root, "app", "index.html")]
+        for top in ("fullfinity", "custom"):
+            for dirpath, _dirs, files in os.walk(os.path.join(root, top)):
+                if "/tests" in dirpath or "node_modules" in dirpath:
+                    continue
+                sources += [os.path.join(dirpath, f) for f in files if f.endswith((".jinja", ".html"))]
+        offenders = []
+        for path in sources:
+            if not os.path.exists(path):
+                continue
+            with open(path, encoding="utf-8", errors="ignore") as fh:
+                text = fh.read()
+            if any(host in text for host in self.GOOGLE):
+                offenders.append(os.path.relpath(path, root))
+        self.assertEqual(
+            offenders, [],
+            "These pages link Google Fonts directly; link /fonts/css2?<the same query> instead "
+            "(engine/web_fonts.py serves it from this server): " + ", ".join(offenders),
+        )

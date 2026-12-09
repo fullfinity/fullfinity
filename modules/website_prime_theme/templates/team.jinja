@@ -1,31 +1,31 @@
-{#- Prime: the team — the people who turn up.
-
-    A local business is bought on who is coming to the house, so the photograph is large and
-    the role sits under the name in the accent. No social icons: a plumber's site does not
-    need a Twitter link, and every one that renders empty is a hole in the card.
-
-    Vocabulary is the base module's (members[].name/role/bio/image, heading, subheading). -#}
-<section>
-  <div class="container">
-    {% if settings.heading or settings.subheading %}
-    <div class="prime-section-head">
-      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
-      {% if settings.subheading %}<p class="lead">{{ t(settings.subheading) }}</p>{% endif %}
-    </div>
+{#- Team: arch portraits. Without a photo, the arch holds a botanical drawing on a soft tint and the
+    person's initials, so the section looks finished before anyone uploads a picture. -#}
+{%- set members = settings.get('members') or [] -%}
+<section class="pm-sec">
+  <div class="pm-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
     {% endif %}
-
-    <div class="row g-4">
-      {% for member in settings.members or [] %}
-      <div class="col-6 col-lg-3">
-        <div class="prime-person">
-          {% if member.image %}
-          <div class="prime-person-photo"><img src="{{ member.image|image(512) }}" srcset="{{ member.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 100vw, 33vw" alt="{{ member.name or '' }}"></div>
-          {% endif %}
-          {% if member.name %}<div class="prime-card-title mt-3">{{ member.name }}</div>{% endif %}
-          {% if member.role %}<div class="prime-person-role">{{ t(member.role) }}</div>{% endif %}
-          {% if member.bio %}<p class="mt-2">{{ t(member.bio) }}</p>{% endif %}
+    <div class="pm-people" style="--pm-n: {{ [[members | length, 1] | max, 4] | min }};">
+      {% for member in members %}
+      {%- set initials = (member.name or '').split() | map('first') | join('') | upper -%}
+      <article class="pm-person-card" data-pm-reveal>
+        {% if member.image %}<div class="pm-arch"><img src="{{ member.image | image(512) }}" srcset="{{ member.image | image_srcset(256, 512, 1024) }}" sizes="(max-width: 991px) 45vw, 22vw" alt="{{ member.name }}" loading="lazy"></div>
+        {% else %}<div class="pm-arch pm-placeholder" aria-hidden="true"><span class="pm-bot pm-bot--{{ (loop.index0 % 3) + 1 }}"></span><span class="pm-placeholder-initials">{{ initials[:2] }}</span></div>{% endif %}
+        <h3>{{ member.name }}</h3>
+        {% if member.role %}<span class="pm-role">{{ t(member.role) }}</span>{% endif %}
+        {% if member.bio %}<p>{{ t(member.bio) }}</p>{% endif %}
+        {% if member.linkedin or member.twitter %}
+        <div class="pm-social">
+          {% if member.linkedin %}<a href="{{ member.linkedin }}" target="_blank" rel="noopener" aria-label="LinkedIn"><i class="bi bi-linkedin" aria-hidden="true"></i></a>{% endif %}
+          {% if member.twitter %}<a href="{{ member.twitter }}" target="_blank" rel="noopener" aria-label="X"><i class="bi bi-twitter-x" aria-hidden="true"></i></a>{% endif %}
         </div>
-      </div>
+        {% endif %}
+      </article>
       {% endfor %}
     </div>
   </div>

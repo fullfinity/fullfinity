@@ -1,0 +1,18 @@
+{#- Mega menu, cards: soft cards, each led by an icon in a round well tinted by the card's colour,
+    mapped onto the theme's roles. -#}
+{%- set inks = {'primary': 'var(--theme-primary)', 'secondary': 'var(--theme-secondary)', 'success': 'var(--theme-success)',
+                'danger': 'var(--theme-danger)', 'warning': 'var(--theme-accent)', 'info': 'var(--pm-leaf)'} -%}
+<div class="pm-mega">
+  <div class="pm-wrap">
+    {% if settings.heading %}<span class="pm-mega-head d-block mb-3">{{ t(settings.heading) }}</span>{% endif %}
+    <div class="pm-mega-cards">
+      {% for card in settings.get('cards') or [] %}
+      <a href="{{ card.url or '#' }}" class="pm-mega-card">
+        {% if card.icon %}<span class="pm-well pm-well--sm" style="color: {{ inks.get(card.color, 'var(--theme-primary)') }};"><i class="bi bi-{{ card.icon }}" aria-hidden="true"></i></span>{% endif %}
+        <b>{{ t(card.title) }}</b>
+        {% if card.description %}<span class="pm-muted pm-small">{{ t(card.description) }}</span>{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</div>

@@ -342,3 +342,40 @@ class OrmLockedNote(Model):
         it would on one that wrote it."""
         if self.note and "forbidden" in self.note:
             raise ValidationError("That note is not allowed.")
+
+
+class OrmSameRowCalc(Model):
+    """A stored value computed from the row's OWN fields and nothing else.
+
+    A flush writes such an edit and its recomputed value in ONE statement — the compute runs
+    in memory before the write. Its sibling below is the case where that would be wrong."""
+
+    _verbose_name = "ORM Same-Row Calc"
+
+    name = Char(max_length=255, description="Name")
+    value = Float(default=0.0, description="Value")
+    doubled = Float(store=True, calculate="calc_doubled", description="Doubled")
+
+    @Model.calculate("value")
+    async def calc_doubled(self):
+        for record in self:
+            record.doubled = record.value * 2
+
+
+class OrmQueriedCalc(Model):
+    """A stored value whose compute READS THE DATABASE: the share of the table's total.
+
+    Computed before the edit reached the database, it would read the OLD value and store a
+    wrong share. The flush has to notice the query and write first, compute second."""
+
+    _verbose_name = "ORM Queried Calc"
+
+    name = Char(max_length=255, description="Name")
+    value = Float(default=0.0, description="Value")
+    share = Float(store=True, calculate="calc_share", description="Share")
+
+    @Model.calculate("value")
+    async def calc_share(self):
+        total = await get_model("OrmQueriedCalc").filter().sum("value")
+        for record in self:
+            record.share = record.value / total if total else 0.0

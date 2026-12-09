@@ -1,0 +1,44 @@
+{#- Changelog: releases down a rail, each with its version in a mono chip and its date in the left
+    column, the title and summary, and the changes tagged New, Improved or Fixed. Each change line
+    is Kind|Text: the chip's colour is read from the line as written, the words from the whole
+    text translated, line for line. The newest release carries the gradient dot. -#}
+{%- set kinds = {'new': 'cr-chip--new', 'improved': 'cr-chip--improved', 'fixed': 'cr-chip--fixed'} -%}
+<section class="cr-section">
+  <div class="cr-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.eyebrow %}<span class="cr-label">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <ol class="cr-log">
+      {% for release in settings.get('releases') or [] %}
+      {%- set source = (release.changes_text or '').split('\n') | map('trim') | select | list -%}
+      {%- set shown = t(release.changes_text or '').split('\n') | map('trim') | select | list -%}
+      {%- if shown | length != source | length %}{% set shown = source %}{% endif -%}
+      <li class="cr-release{% if loop.first %} is-latest{% endif %}" data-cr-reveal>
+        <div class="cr-release-meta">
+          {% if release.version %}<span class="cr-chip cr-chip--ver{% if loop.first %} cr-chip--new{% endif %}">{{ t(release.version) }}</span>{% endif %}
+          {% if release.date %}<time class="cr-mono cr-muted">{{ t(release.date) }}</time>{% endif %}
+        </div>
+        <span class="cr-release-dot" aria-hidden="true"></span>
+        <div class="cr-card cr-release-body">
+          {% if release.title %}<h3 class="cr-h3">{{ t(release.title) }}</h3>{% endif %}
+          {% if release.summary %}<p class="cr-muted">{{ t(release.summary) }}</p>{% endif %}
+          {% if source %}
+          <ul class="cr-entries">
+            {% for line in shown %}
+            {%- set kind = source[loop.index0].split('|', 1)[0].strip() | lower if '|' in source[loop.index0] else '' -%}
+            {%- set words = line.split('|', 1) -%}
+            <li>{% if words | length > 1 %}<span class="cr-chip {{ kinds.get(kind, '') }}">{{ words[0].strip() }}</span><span>{{ words[1].strip() }}</span>{% else %}<span>{{ line }}</span>{% endif %}</li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% if settings.link_text %}<div class="text-center mt-5" data-cr-reveal><a href="{{ settings.link or '#' }}" class="cr-link">{{ t(settings.link_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+  </div>
+</section>

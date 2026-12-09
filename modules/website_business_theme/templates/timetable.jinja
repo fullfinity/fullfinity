@@ -1,0 +1,51 @@
+{#- Timetable as a diary page: one ruled column per day in the order Days lists them, each session
+    with its time in brass tabular figures. A session whose Day matches the source text of a line is
+    listed under it; the day names shown are translated, line for line. Sessions on a day that is not
+    listed appear under "Other days". On a phone the days stack. -#}
+{%- set days = (settings.days_text or '').split('\n') | map('trim') | select | list -%}
+{%- set shown_days = t(settings.days_text or '').split('\n') | map('trim') | select | list -%}
+{%- if shown_days | length != days | length %}{% set shown_days = days %}{% endif -%}
+{%- set classes = settings.get('classes') or [] -%}
+{%- set others = [] -%}{%- for c in classes %}{% if (c.day or '') not in days %}{% set _ = others.append(c) %}{% endif %}{% endfor -%}
+{%- macro head(settings, split=true) -%}
+{% if settings.heading or settings.subheading %}
+<header class="bz-head{% if split %} bz-head--split{% endif %}" data-bz-reveal>
+  {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+  {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+</header>
+{% endif %}
+{%- endmacro -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow) if settings.eyebrow else t('Diary') }}</span></div>
+    <div>
+      {{ head(settings) }}
+      <div class="bz-diary" style="--bz-n: {{ [[days | length, 1] | max, 6] | min }};" data-bz-reveal>
+        {% for day in days %}{% set day_index = loop.index0 %}
+        <div class="bz-diary-day">
+          <h3>{{ shown_days[day_index] }}</h3>
+          {% for c in classes if (c.day or '') == day %}
+          <div class="bz-diary-item">
+            <span class="bz-diary-time bz-num">{{ t(c.time or '') }}</span>
+            <b>{{ t(c.name) }}</b>
+            {% if c.level or c.instructor %}<span class="bz-small bz-muted">{{ t(c.level or '') }}{% if c.level and c.instructor %} · {% endif %}{{ t(c.instructor or '') }}</span>{% endif %}
+            {% if c.note %}<span class="bz-diary-note">{{ t(c.note) }}</span>{% endif %}
+          </div>
+          {% else %}<p class="bz-small bz-muted m-0 pt-3">{{ t('Nothing scheduled') }}</p>{% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      {% if others %}
+      <div class="bz-diary-others"><span class="bz-label">{{ t('Other days') }}</span>
+        <ul>{% for c in others %}<li><span class="bz-num">{{ t(c.day or '') }} {{ t(c.time or '') }}</span> · {{ t(c.name) }}{% if c.level %} · {{ t(c.level) }}{% endif %}{% if c.instructor %} · {{ t(c.instructor) }}{% endif %}{% if c.note %} · {{ t(c.note) }}{% endif %}</li>{% endfor %}</ul>
+      </div>
+      {% endif %}
+      {% if settings.note or settings.cta_text %}
+      <div class="bz-fee-foot" data-bz-reveal>
+        {% if settings.note %}<p class="bz-muted bz-small m-0">{{ t(settings.note) }}</p>{% endif %}
+        {% if settings.cta_text %}<a href="{{ settings.cta_link or '#' }}" class="btn btn-primary">{{ t(settings.cta_text) }}</a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>

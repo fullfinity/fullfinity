@@ -15,6 +15,8 @@ class EmailBlock(Model):
 
     _verbose_name = "Email Block"
     _order_by = ["category ASC", "sequence ASC", "name ASC"]
+    # A block we redesign reaches every database where nobody edited it (shipped_revisions.json).
+    _shipped_text_fields = ("name", "template", "schema", "default_settings")
 
     identifier = Char(max_length=255, required=True, index=True, unique=True, description="Identifier")
     name = Char(max_length=255, required=True, description="Name", translate=True)

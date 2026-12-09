@@ -1,92 +1,27 @@
-{#- Business Theme: Trust Badges / Awards - Bold Corporate Premium Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#4f46e5' -%}
-{%- set secondary = tv.secondary or '#7c3aed' -%}
-{%- set heading_color = tv.heading_color or '#1f2937' -%}
-{%- set text_color = tv.text_color or '#4b5563' -%}
-{%- set border_color = tv.border or '#e5e7eb' -%}
-
-<section class="section-trust-badges py-5 {% if settings.background_style == 'light' %}py-lg-6{% endif %}" style="{% if settings.background_style == 'light' %}background:linear-gradient(135deg, var(--theme-band) 0%, var(--theme-background) 100%);{% endif %}">
-    <div class="container {% if settings.background_style == 'light' %}py-4{% endif %}">
-        {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5" data-animate>
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; background: linear-gradient(135deg, {{ heading_color }} 0%, {{ primary }} 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">
-                {{ t(settings.heading) }}
-            </h2>
-            {% endif %}
-            {% if settings.subheading %}
-            <p class="lead mx-auto mb-0" style="max-width: 600px; color: {{ text_color }}; line-height: 1.7;">
-                {{ t(settings.subheading) }}
-            </p>
-            {% endif %}
+{#- Accreditations: roundels in a line or a grid. An uploaded badge keeps its own artwork (greyed if
+    asked); an icon is set inside a double-ringed roundel. -#}
+{%- set badges = settings.get('badges') or [] -%}
+{%- set grid = settings.layout == 'grid' -%}
+<section class="bz-sec bz-sec--tight{% if settings.background_style == 'light' %} bz-sec--band{% endif %}">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t('Standing') }}</span></div>
+    <div>
+      {% if settings.heading or settings.subheading %}
+      <header class="bz-head bz-head--split" data-bz-reveal>
+        {% if settings.heading %}<h2 class="bz-title bz-title--sm">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      </header>
+      {% endif %}
+      <div class="bz-badges {% if grid %}bz-badges--grid{% else %}bz-badges--inline{% endif %}{% if settings.show_cards %} bz-badges--cards{% endif %}{% if settings.grayscale %} bz-badges--gray{% endif %}"
+           style="--bz-cols: {{ (settings.columns | int) or 4 }}; --bz-h: {{ settings.badge_height | css_px }};" data-bz-reveal>
+        {% for badge in badges %}
+        <div class="bz-badge-item">
+          {% if badge.image %}<img src="{{ badge.image | image(256) }}" alt="{{ t(badge.title or '') }}" loading="lazy">
+          {% else %}<span class="bz-roundel"><i class="bi bi-{{ badge.icon or 'award' }}" aria-hidden="true"></i></span>{% endif %}
+          {% if badge.title or badge.description %}<div>{% if badge.title %}<b>{{ t(badge.title) }}</b>{% endif %}{% if badge.description %}<span>{{ t(badge.description) }}</span>{% endif %}</div>{% endif %}
         </div>
-        {% endif %}
-
-        {% if settings.layout == 'grid' %}
-        {# Grid Layout with titles/descriptions #}
-        <div class="row g-4 justify-content-center">
-            {% for badge in settings.badges or [] %}
-            <div class="col-6 col-md-4 col-lg-{{ 12 // ((settings.columns | int) or 4) }}" data-animate data-animate-delay="{{ (loop.index0 % 4) * 100 }}">
-                <div class="text-center p-4 {% if settings.show_cards %}h-100{% endif %}" style="{% if settings.show_cards %}background: white; border: 1px solid {{ border_color }}; border-radius: var(--theme-radius-2xl); box-shadow: var(--theme-shadow-md); transition: all var(--theme-transition-slow);{% endif %}">
-                    {% if badge.image %}
-                    <img src="{{ badge.image|image(512) }}"
-                         alt="{{ t(badge.title) }}"
-                         class="mb-3"
-                         style="max-height: {{ settings.badge_height or '80' }}px; max-width: 100%; object-fit: contain; {% if settings.grayscale %}filter: grayscale(100%); opacity: 0.7; transition: all var(--theme-transition-slow);{% endif %}">
-                    {% elif badge.icon %}
-                    <div class="mb-3 mx-auto" style="width: 64px; height: 64px; background: linear-gradient(135deg, color-mix(in srgb, {{ primary }} 10%, transparent), color-mix(in srgb, {{ secondary }} 10%, transparent)); border-radius: var(--theme-radius-2xl); display: flex; align-items: center; justify-content: center;">
-                        <i class="bi bi-{{ badge.icon }}" style="font-size: 1.5rem; background: linear-gradient(135deg, {{ primary }}, {{ secondary }}); -webkit-background-clip: text; -webkit-text-fill-color: transparent;"></i>
-                    </div>
-                    {% endif %}
-                    {% if badge.title %}
-                    <h6 class="fw-bold mb-1" style="color: {{ heading_color }};">{{ t(badge.title) }}</h6>
-                    {% endif %}
-                    {% if badge.description %}
-                    <p class="small mb-0" style="color: {{ text_color }};">{{ t(badge.description) }}</p>
-                    {% endif %}
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-
-        {% else %}
-        {# Inline Layout - logos only #}
-        <div class="d-flex flex-wrap justify-content-center align-items-center gap-4 gap-lg-5" data-animate>
-            {% for badge in settings.badges or [] %}
-            <div class="text-center trust-badge-item" style="transition: all var(--theme-transition-slow);">
-                {% if badge.image %}
-                <img src="{{ badge.image|image(512) }}"
-                     alt="{{ t(badge.title or 'Trust badge') }}"
-                     style="max-height: {{ settings.badge_height or '60' }}px; max-width: 150px; object-fit: contain; {% if settings.grayscale %}filter: grayscale(100%); opacity: 0.6;{% endif %} transition: all var(--theme-transition-slow);">
-                {% elif badge.icon %}
-                <div style="width: 56px; height: 56px; background: linear-gradient(135deg, color-mix(in srgb, {{ primary }} 10%, transparent), color-mix(in srgb, {{ secondary }} 10%, transparent)); border-radius: var(--theme-radius-2xl); display: flex; align-items: center; justify-content: center; {% if settings.grayscale %}opacity: 0.6;{% endif %}">
-                    <i class="bi bi-{{ badge.icon }}" style="font-size: 1.5rem; {% if settings.grayscale %}color: {{ text_color }};{% else %}background: linear-gradient(135deg, {{ primary }}, {{ secondary }}); -webkit-background-clip: text; -webkit-text-fill-color: transparent;{% endif %}"></i>
-                </div>
-                {% endif %}
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
+        {% endfor %}
+      </div>
     </div>
+  </div>
 </section>
-
-<style>
-.section-trust-badges .trust-badge-item:hover img {
-    filter: grayscale(0%) !important;
-    opacity: 1 !important;
-}
-.section-trust-badges .trust-badge-item:hover div {
-    opacity: 1 !important;
-}
-{% if settings.show_cards %}
-.section-trust-badges .col-6 > div:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--theme-shadow-md);
-}
-.section-trust-badges .col-6 > div:hover img {
-    filter: grayscale(0%) !important;
-    opacity: 1 !important;
-}
-{% endif %}
-</style>

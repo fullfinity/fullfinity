@@ -750,3 +750,35 @@ class TestStripeWebhookSecretRolling(StripeProviderTestBase):
         header = f"{ts},v1={'0' * 64},{good.split(',')[1]}"
         self.assertTrue(await integration.verify_webhook_signature(payload, header))
         self.assertFalse(await integration.verify_webhook_signature(payload, f"{ts},v1={'0' * 64}"))
+
+
+class TestStripeCardSetup(StripeProviderTestBase):
+    """A card saved through Stripe's setup page comes back as a payment method (#373)."""
+
+    async def test_a_completed_setup_session_yields_the_saved_card(self):
+        integration = await self.get_integration()
+        answers = {
+            "/v1/checkout/sessions/cs_test_1": {"setup_intent": "seti_1", "customer": "cus_1"},
+            "/v1/setup_intents/seti_1": {"payment_method": "pm_1"},
+            "/v1/payment_methods/pm_1": {"type": "card", "card": {
+                "brand": "visa", "last4": "4242", "exp_month": 12, "exp_year": 2030}},
+        }
+
+        async def stripe(self, method, path, **kwargs):
+            return answers[path]
+
+        with patch.object(get_model("Integration"), "_stripe_request", stripe):
+            data = await integration.finalize_setup_session("cs_test_1", None, self.company)
+        self.assertEqual(data["token_reference"], "pm_1")
+        self.assertEqual(data["payment_method_details"]["last4"], "4242")
+        self.assertEqual(data["payment_method_details"]["stripe_customer"], "cus_1")
+
+    async def test_a_session_with_no_saved_card_yields_nothing(self):
+        integration = await self.get_integration()
+
+        async def stripe(self, method, path, **kwargs):
+            return {"customer": "cus_1"}          # abandoned: no setup intent completed
+
+        with patch.object(get_model("Integration"), "_stripe_request", stripe):
+            self.assertEqual(
+                await integration.finalize_setup_session("cs_test_2", None, self.company), {})

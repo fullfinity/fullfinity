@@ -1,95 +1,44 @@
-{# Carousel Section - Website Module #}
-{# A responsive image/content carousel with navigation #}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#1a1a1a' -%}
-{%- set slides = settings.slides or [] -%}
+{#- Carousel: the slide fills an outlined frame, the words on a hi-vis card pinned to its lower left.
+    Behaviour is the website module's WebsiteCarousel island, keyed on the class names. -#}
+{%- set slides = settings.get('slides') or [] -%}
 {%- set autoplay = settings.autoplay if settings.autoplay is defined else true -%}
-{%- set interval = settings.interval or 5000 -%}
 {%- set show_indicators = settings.show_indicators if settings.show_indicators is defined else true -%}
 {%- set show_arrows = settings.show_arrows if settings.show_arrows is defined else true -%}
 {%- set carousel_id = 'carousel-' ~ (section_id or 'default') -%}
-
-<section class="section-carousel py-0">
-  <div
-    data-component="WebsiteCarousel"
-    data-props='{"id": "{{ carousel_id }}", "autoplay": {{ autoplay|lower }}, "interval": {{ interval }}}'
-  ></div>
-
-    <div id="{{ carousel_id }}" class="carousel-container position-relative overflow-hidden">
-      {# Slides #}
-      <div class="carousel-track" style="display: flex; transition: transform var(--theme-transition-slow);">
+<section class="bx-sec bx-sec--tight section-carousel">
+  <div class="bx-wrap">
+    <div data-component="WebsiteCarousel" data-props='{"id": "{{ carousel_id }}", "autoplay": {{ autoplay | lower }}, "interval": {{ settings.interval | int(5000) }}}'></div>
+    <div id="{{ carousel_id }}" class="carousel-container bx-frame bx-carousel position-relative">
+      <div class="carousel-track" style="display: flex; transition: transform var(--theme-transition-smooth);">
         {% for slide in slides %}
-        <div class="carousel-slide" style="min-width: 100%; position: relative;">
-          {% if slide.image %}
-          <div class="carousel-image" style="height: {{ (settings.height or 500) | css_px }}; background: url('{{ slide.image|image(2048) }}') center/cover no-repeat;">
-            {% if slide.overlay_opacity %}
-            <div style="position: absolute; inset: 0; background: rgba(0,0,0,{{ slide.overlay_opacity or 0.4 }});"></div>
+        {%- set src = (slide.get('image') or '') | string -%}
+        {%- set own = src.startswith('/website_boxy_theme/static/images/') -%}
+        {%- set _o = slide.get('overlay_opacity') -%}{%- set scrim = _o | float if _o not in (none, '') else 0.4 -%}
+        <div class="carousel-slide" style="min-width: 100%;">
+          <div class="bx-slide" style="--bx-h: {{ (settings.height or 520) | css_px }};">
+            {% if src %}<img class="bx-slide-img" src="{{ src if own else (slide.get('image') | image(2048)) }}" alt="" {% if not own %}srcset="{{ slide.get('image') | image_srcset(1024, 2048) }}" sizes="100vw"{% endif %} loading="lazy">
+            {% if not own %}<span class="bx-slide-scrim" style="opacity: {{ scrim }};"></span>{% endif %}{% endif %}
+            {% if slide.get('heading') or slide.get('subheading') or slide.get('button_text') %}
+            <div class="bx-slide-copy bx-box bx-box--hivis bx-hivis">
+              <span class="bx-tag bx-tag--plain bx-num">{{ '%02d' | format(loop.index) }} / {{ '%02d' | format(slides | length) }}</span>
+              {% if slide.get('heading') %}<h2 class="bx-h3" style="font-size: clamp(1.5rem, 1.1rem + 1.4vw, 2.2rem);">{{ t(slide.get('heading')) }}</h2>{% endif %}
+              {% if slide.get('subheading') %}<p class="m-0">{{ t(slide.get('subheading')) }}</p>{% endif %}
+              {% if slide.get('button_text') and slide.get('button_link') %}<a href="{{ slide.get('button_link') }}" class="btn bx-btn-ink mt-1 align-self-start">{{ t(slide.get('button_text')) }}</a>{% endif %}
+            </div>
             {% endif %}
           </div>
-          {% endif %}
-
-          {# Slide content overlay #}
-          {% if slide.heading or slide.subheading or slide.button_text %}
-          <div class="carousel-content position-absolute top-50 start-50 translate-middle text-center text-white" style="z-index: 2; max-width: 800px; padding: 2rem;">
-            {% if slide.heading %}
-            <h2 class="carousel-heading display-5 fw-bold mb-3">{{ t(slide.heading) }}</h2>
-            {% endif %}
-            {% if slide.subheading %}
-            <p class="carousel-subheading lead mb-4">{{ t(slide.subheading) }}</p>
-            {% endif %}
-            {% if slide.button_text and slide.button_link %}
-            <a href="{{ slide.button_link }}" class="btn btn-primary btn-lg">{{ t(slide.button_text) }}</a>
-            {% endif %}
-          </div>
-          {% endif %}
         </div>
         {% endfor %}
       </div>
-
-      {# Navigation Arrows #}
-      {% if show_arrows and slides|length > 1 %}
-      <button class="carousel-arrow carousel-prev position-absolute top-50 start-0 translate-middle-y ms-3"
-              type="button"
-              aria-label="Previous slide"
-              style="z-index: 10; background: rgba(255,255,255,0.9); border: none; width: 48px; height: 48px; border-radius: var(--theme-radius); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all var(--theme-transition-slow);">
-        <i class="bi bi-chevron-left" style="font-size: 1.25rem;"></i>
-      </button>
-      <button class="carousel-arrow carousel-next position-absolute top-50 end-0 translate-middle-y me-3"
-              type="button"
-              aria-label="Next slide"
-              style="z-index: 10; background: rgba(255,255,255,0.9); border: none; width: 48px; height: 48px; border-radius: var(--theme-radius); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all var(--theme-transition-slow);">
-        <i class="bi bi-chevron-right" style="font-size: 1.25rem;"></i>
-      </button>
-      {% endif %}
-
-      {# Indicators #}
-      {% if show_indicators and slides|length > 1 %}
-      <div class="carousel-indicators position-absolute bottom-0 start-50 translate-middle-x mb-4 d-flex gap-2" style="z-index: 10;">
-        {% for slide in slides %}
-        <button class="carousel-indicator{% if loop.first %} active{% endif %}"
-                type="button"
-                data-slide-index="{{ loop.index0 }}"
-                aria-label="Go to slide {{ loop.index }}"
-                style="width: 12px; height: 12px; border-radius: var(--theme-radius); border: 2px solid white; background: {% if loop.first %}white{% else %}transparent{% endif %}; cursor: pointer; transition: all var(--theme-transition-slow);">
-        </button>
-        {% endfor %}
+      {% if slides | length > 1 and (show_indicators or show_arrows) %}
+      <div class="bx-carousel-nav">
+        {% if show_indicators %}<div class="carousel-indicators">{% for slide in slides %}<button class="carousel-indicator{% if loop.first %} active{% endif %}" type="button" data-slide-index="{{ loop.index0 }}" aria-label="{{ t('Go to slide {n}', n=loop.index) }}"></button>{% endfor %}</div>{% endif %}
+        {% if show_arrows %}
+        <button class="carousel-arrow carousel-prev" type="button" aria-label="{{ t('Previous slide') }}"><i class="bi bi-arrow-left" aria-hidden="true"></i></button>
+        <button class="carousel-arrow carousel-next" type="button" aria-label="{{ t('Next slide') }}"><i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+        {% endif %}
       </div>
       {% endif %}
     </div>
-
+  </div>
 </section>
-
-<style>
-.carousel-content :is(h1, h2, h3, h4, h5, h6, p, .lead) { color: inherit; }
-.carousel-arrow:hover {
-  background: white !important;
-  transform: translateY(-50%) scale(1.1);
-  box-shadow: var(--theme-shadow-sm);
-}
-.carousel-indicator:hover {
-  background: rgba(255,255,255,0.5) !important;
-}
-.carousel-indicator.active {
-  background: white !important;
-}
-</style>

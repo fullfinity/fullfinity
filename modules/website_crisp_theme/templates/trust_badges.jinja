@@ -1,54 +1,24 @@
-{#- Crisp Theme: Trust badges — the open row the logos and figures use.
-
-    Three sections do the same job on a page (logos, figures, badges) and they share one
-    construction here, so a reader meets one treatment of "a row of small things" rather than
-    three. `layout: inline` is that open row; `layout: grid` opens out into columns for badges
-    that carry a title and a description.
-
-    All six presentation settings the base schema declares are honoured: layout, columns,
-    background_style, show_cards, grayscale, badge_height. `show_cards` is the one place this
-    section raises a badge onto a surface, because that is what the setting asks for.
-    Vocabulary is the base module's: heading, subheading, badges -> image/icon/title/description. -#}
+{#- Trust badges: certificate tiles with a tinted icon or the uploaded seal. Inline sets them as
+    pills in one row; grid as cards. -#}
+{%- set badges = settings.get('badges') or [] -%}
 {%- set grid = settings.layout == 'grid' -%}
-{%- set cols = settings.columns or 4 -%}
-{%- set height = settings.badge_height or (80 if grid else 40) -%}
-<section class="section-badges py-5" style="background: {% if settings.background_style == 'light' %}var(--theme-band){% else %}var(--theme-background){% endif %};">
-    <div class="container">
-        {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-4" data-animate>
-            {% if settings.heading %}<h2 class="crisp-aside-title" style="font-size: 1.5rem;">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="crisp-aside-text mx-auto mb-0" style="max-width: 34rem;">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        {% if grid %}
-        <div class="crisp-badge-grid" style="--crisp-cols: {{ cols }};" data-animate>
-            {% for badge in settings.badges or [] %}
-            <div class="crisp-badge{% if settings.show_cards %} crisp-panel crisp-badge-raised{% endif %}">
-                {% if badge.image %}
-                <img src="{{ badge.image|image(512) }}" alt="{{ t(badge.title or '') }}" style="max-height: {{ height }}px;"
-                     class="crisp-badge-image{% if settings.grayscale %} crisp-muted{% endif %}">
-                {% elif badge.icon %}
-                <i class="bi bi-{{ badge.icon }} crisp-badge-icon{% if settings.grayscale %} crisp-badge-icon-muted{% endif %}" aria-hidden="true"></i>
-                {% endif %}
-                {% if badge.title %}<h3 class="crisp-hairline-title">{{ t(badge.title) }}</h3>{% endif %}
-                {% if badge.description %}<p class="crisp-hairline-text">{{ t(badge.description) }}</p>{% endif %}
-            </div>
-            {% endfor %}
-        </div>
-        {% else %}
-        <div class="crisp-marks" data-animate>
-            {% for badge in settings.badges or [] %}
-            <div class="crisp-mark">
-                {% if badge.image %}
-                <img src="{{ badge.image|image(512) }}" alt="{{ t(badge.title or '') }}" style="max-height: {{ height }}px;"
-                     {% if not settings.grayscale %}class="crisp-mark-plain"{% endif %}>
-                {% elif badge.icon %}
-                <i class="bi bi-{{ badge.icon }} crisp-badge-icon{% if settings.grayscale %} crisp-badge-icon-muted{% endif %}" aria-hidden="true"></i>
-                {% endif %}
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
+{%- set h = (settings.get('badge_height') | int) or 48 -%}
+<section class="cr-section cr-section--tight{% if settings.background_style == 'light' %} cr-section--band{% endif %}">
+  <div class="cr-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.heading %}<h2 class="cr-title cr-title--sm">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
+    {% endif %}
+    <div class="{% if grid %}cr-grid{% else %}cr-badges{% endif %}{% if settings.grayscale %} cr-grayscale{% endif %}" style="--cr-cols: {{ (settings.get('columns') | int) or 4 }};" data-cr-reveal>
+      {% for badge in badges %}
+      <div class="cr-badge{% if settings.show_cards %} cr-badge--card{% endif %}">
+        {% if badge.image %}<img src="{{ badge.image | image(256) }}" alt="{{ t(badge.title or '') }}" style="height: {{ h }}px;" loading="lazy">
+        {% elif badge.icon %}<span class="cr-icon"><i class="bi bi-{{ badge.icon }}" aria-hidden="true"></i></span>{% endif %}
+        <span><b>{{ t(badge.title) }}</b>{% if badge.description %}<small>{{ t(badge.description) }}</small>{% endif %}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
 </section>

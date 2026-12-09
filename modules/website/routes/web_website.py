@@ -70,72 +70,18 @@ REDIRECT_CACHE_HEADERS = {"Cache-Control": "no-store, max-age=0", "Vary": "Cooki
 # Keyed by content hash so changes auto-invalidate (new content = new hash).
 
 
+from types import SimpleNamespace
+
 from fullfinity.modules.website._template_macros import compile_template
 from fullfinity.modules.website._settings_safety import safe_link_settings
+from fullfinity.modules.website._section_settings import (  # noqa: F401 — re-exported
+    CONTENT_SETTING_TYPES,
+    merge_section_settings,
+    sample_settings,
+)
 from fullfinity.modules.website._section_data import _resolve_dotted_callable
 from fullfinity.engine.utils import utc_now
 from fullfinity.engine.module_registry import framework_script_tags
-
-
-def content_setting_keys(schema) -> set:
-    """Setting ids a section declares as CONTENT — words a reader sees — via `content: true`.
-
-    Everything else in a schema is configuration: a layout, a toggle, a colour, a count. The
-    distinction exists because the two want opposite treatment when a page leaves them unset.
-
-    A configuration default is an ANSWER on the section's behalf: the page did not choose a
-    density, so the section's choice stands, and that is right forever.
-
-    A content default is one page's WORDS. Inherited at render time it walks: `/industries`
-    opened with "The principles we build by." — the about page's line — because the industries
-    index set no heading, and `/try` carried "From apply to earning, in four steps." above its
-    three steps, borrowed from the partner program. Nothing raised; both were found by a person
-    recognising copy from another page. So a content default is STARTER COPY, seeded onto the
-    page when the section is added (see `create_from_template`, and the builder, which does the
-    same), and never a render-time fallback: unset content renders as unset.
-
-    Descends `repeater` fields, where a card's title and body live.
-    """
-    keys = set()
-    for entry in schema or []:
-        if not isinstance(entry, dict):
-            continue
-        if entry.get("content") and entry.get("id"):
-            keys.add(entry["id"])
-        if entry.get("type") == "repeater":
-            keys |= content_setting_keys(entry.get("fields") or entry.get("schema"))
-    return keys
-
-
-def merge_section_settings(template_record, saved_settings=None, draft=None) -> dict:
-    """What a section, header or footer is rendered with, lowest precedence first.
-
-    The template's declared `schema` defaults come FIRST, and nothing else materialises
-    them: `default_settings` is what a template ships and `saved_settings` is what the site
-    has changed. Without this, a setting whose only default lives in its schema was simply
-    absent at render — `settings.sticky` was undefined on all four shipped headers even though
-    every one declares `default: true`, so no site ever got the sticky header its settings form
-    showed as ticked, and no bug report could describe it as anything but "the toggle does
-    nothing".
-
-    Both default layers are then stripped of anything the schema marks `content: true`, which
-    is what stops one page's copy appearing on another (see `content_setting_keys`). A page's
-    own stored value always wins, so seeded starter copy is unaffected.
-    """
-    schema = template_record.schema or []
-    settings = {
-        entry["id"]: entry["default"]
-        for entry in schema
-        if isinstance(entry, dict) and "id" in entry and "default" in entry
-    }
-    settings.update(template_record.default_settings or {})
-    for key in content_setting_keys(schema):
-        settings.pop(key, None)
-    settings.update(saved_settings or {})
-    settings.update(draft or {})
-    # Links last, over every layer: a stored value, a draft and a shipped default all reach
-    # an `href` the same way. See `_settings_safety`.
-    return safe_link_settings(schema, settings)
 
 
 def collect_faq_entries(settings, render_context):
@@ -1976,24 +1922,10 @@ class WebControllerWebsite(Controller):
             if draft_key in self._draft_settings:
                 draft_settings = self._draft_settings[draft_key]
 
-        # The template's declared `schema` defaults come FIRST, and nothing else materialises
-        # them for a section. `default_settings` is what a template ships as content and
-        # `user_settings` is what the page has changed — so a setting whose only default lives
-        # in its schema entry (`- {id: show_excerpt, type: switch, default: true}`) was simply
-        # absent at render, and every such toggle read as OFF however the editor showed it.
-        #
-        # This is the same gap `resolve_chrome_settings` closes for headers and footers, where
-        # it cost four shipped headers their `sticky` setting. Sections were never given the
-        # same treatment: the base blog listing declares eight switches this way and no
-        # `default_settings`, so on a page with nothing stored it dropped its own header,
-        # dates, excerpts and category links — with nothing raised and the editor's panel
-        # still showing them ticked.
-        # schema defaults < shipped defaults < user settings < draft (preview) — with content
-        # defaults dropped, so a page cannot inherit another page's words. One implementation,
-        # shared with chrome: the two had drifted before.
-        # `default_settings` is applied INSIDE the merge (and filtered there), so only the
-        # page's own stored values are passed as the saved layer — folding the template's
-        # defaults in here would smuggle the content ones back past the filter.
+        # Setting defaults < the page's stored values < draft (preview). The template's sample
+        # text is not a layer: the section was created with it and stores its own words, so a
+        # theme can never change what a page says. One implementation, shared with chrome and
+        # the builder's in-place preview: they had drifted before.
         settings = merge_section_settings(template_record, user_settings, draft_settings)
         # A FAQ section's questions become the page's ONE FAQPage block (web_base_template): the
         # section emits none itself, as a page may carry several and search engines want one.
@@ -2376,18 +2308,17 @@ class WebControllerWebsite(Controller):
         """
 
     def _showcase_render_template(self, tpl: dict, theme_variables: dict) -> str:
-        """Render one section with its default settings, the way a page renders it: the
-        shared compiler (macros, autoescape, filters) and the same settings merge — schema
-        defaults, then shipped defaults, then the link check."""
+        """Render one section with its sample text, the way a new section starts out: the
+        shared compiler (macros, autoescape, filters) and the same settings merge — setting
+        defaults, then the sample text, then the link check."""
         import html as _html
-        from types import SimpleNamespace
 
         name = _html.escape(str(tpl["name"] or ""))
         identifier = _html.escape(str(tpl["identifier"] or ""))
         try:
             html = compile_template(tpl["template"]).render(
                 settings=merge_section_settings(
-                    SimpleNamespace(schema=tpl["schema"], default_settings=tpl["default_settings"])
+                    SimpleNamespace(schema=tpl["schema"]), tpl["default_settings"]
                 ),
                 section_id=f"showcase-{tpl['identifier']}",
                 nav_items=[],
@@ -2561,9 +2492,11 @@ class WebControllerWebsite(Controller):
             website = await self._get_website_for_request(request)
 
             if website and website.favicon:
-                env = env_ctx.get()
-                Attachment = get_model("Attachment")
-                attachment = await Attachment.filter(id=website.favicon).first()
+                # Read elevated: the visitor asking is anonymous and may read no attachment
+                # row, so an uploaded favicon was refused and the default served in its place.
+                # The file is the site's public favicon, which is all this route ever reads.
+                with elevate():
+                    attachment = await get_model("Attachment").filter(id=website.favicon).first()
 
                 if attachment:
                     # A favicon is small and requested constantly; returned as bytes rather

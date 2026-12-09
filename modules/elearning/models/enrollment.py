@@ -227,7 +227,8 @@ class Enrollment(Model):
         """The attempts that count against the course's limit, oldest first: started (an
         unfinished attempt counts), by this learner, within the counting period — and, for the
         final exam, since their current certificate, so a renewal starts with a full allowance."""
-        query = Q(survey=survey.id) & Q(respondent=self.student_id) & Q(started_at__isnull=False)
+        query = (Q(survey=survey.id) & Q(respondent=self.student_id) & Q(started_at__isnull=False)
+                 & Q(is_test=False))
         since = []
         if course.final_exam_id == survey.id and self.certified_on:
             since.append(self.certified_on)

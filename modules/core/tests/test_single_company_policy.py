@@ -9,7 +9,8 @@ that lived next to the model.
 
 Three properties matter and each is asserted here:
 
-* **Absent means allowed.** Every self-hosted install, Deploy instance and test database must be
+* **Absent means allowed** (except on a SaaS pool node, which defaults to one company). Every
+  self-hosted install, Deploy instance and test database must be
   untouched by the key existing, or shipping this breaks everyone who never opted in.
 * **The cap is on CREATION only.** Companies that already exist keep resolving, so a tenant that
   somehow holds two is never locked out of data it can already see.
@@ -86,3 +87,27 @@ class TestSingleCompanyPolicy(TestCase):
         self._set_config(ALLOW_MULTI_COMPANY=False)
         with self.assertRaises(UserError):
             await Company.create(name="Third Entity")
+
+    async def test_saas_node_is_single_company_without_the_key(self):
+        """A SaaS pool node needs no second key: the control plane builds nodes on its own
+        schedule, so a policy that depended on someone writing `ALLOW_MULTI_COMPANY` on each one
+        would quietly never be applied."""
+        Company = get_model("Company")
+        self._set_config(FULLFINITY_SAAS=True)
+        config_module.GLOBAL_CONFIG.pop("ALLOW_MULTI_COMPANY", None)
+        with self.assertRaises(UserError):
+            await Company.create(name="Second Entity")
+
+    async def test_saas_mode_as_an_environment_string(self):
+        """A node's setting arrives from its environment as the STRING "true"."""
+        from fullfinity.engine.company_policy import multi_company_allowed
+
+        self._set_config(FULLFINITY_SAAS="true")
+        config_module.GLOBAL_CONFIG.pop("ALLOW_MULTI_COMPANY", None)
+        self.assertFalse(multi_company_allowed())
+
+    async def test_explicit_key_overrides_the_saas_default(self):
+        Company = get_model("Company")
+        self._set_config(FULLFINITY_SAAS=True, ALLOW_MULTI_COMPANY=True)
+        extra = await Company.create(name="Second Entity")
+        self.assertTrue(extra.id)

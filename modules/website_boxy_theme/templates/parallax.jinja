@@ -1,0 +1,33 @@
+{#- Parallax: a full-width band; the owner's photograph drifting behind the words, or with none the ink
+    ground with hazard chevrons at both edges. Motion is the website module's WebsiteParallax island,
+    keyed on the id and classes kept here. -#}
+{%- set parallax_id = 'parallax-' ~ (section_id or 'default') -%}
+{%- set height = (settings.height or 440) | css_px -%}
+{%- set speed = (settings.speed | float) or 0.5 -%}
+{%- set overlay_opacity = settings.get('overlay_opacity') -%}
+{%- if overlay_opacity is none or overlay_opacity == '' %}{% set overlay_opacity = 0.55 %}{% endif -%}
+{%- set overlay_opacity = overlay_opacity | float -%}
+{%- set phone = company_phone or '' -%}
+<section class="bx-parallax section-parallax bx-ink{% if not settings.background_image %} bx-parallax--plain{% endif %}" style="--bx-h: {{ height }};">
+  {% if settings.background_image %}
+  <div data-component="WebsiteParallax" data-props='{"id": "{{ parallax_id }}", "speed": {{ speed }}}'></div>
+  <div id="{{ parallax_id }}" class="parallax-bg position-absolute w-100" style="top: 0; left: 0; height: 150%; background: url('{{ settings.background_image | image(2048) }}') center / cover no-repeat; will-change: transform;"></div>
+  {% endif %}
+  {#- The overlay darkens a photograph; with no photograph it still tints the ink ground when the owner
+      picks a colour, so the setting always does what it says. -#}
+  {% if overlay_opacity > 0 and (settings.background_image or settings.overlay_color) %}<div class="position-absolute w-100 h-100" style="top: 0; left: 0; background: {{ settings.overlay_color or '#000000' }}; opacity: {{ overlay_opacity }};"></div>{% endif %}
+  <div class="bx-wrap position-relative">
+    <div class="bx-parallax-copy"{% if settings.text_color %} style="color: {{ settings.text_color }};"{% endif %}>
+      {% if settings.heading %}<h2 class="bx-display" style="color: inherit; font-size: clamp(2.1rem, 1.3rem + 3vw, 3.8rem);">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead" style="color: inherit;">{{ t(settings.subheading) }}</p>{% endif %}
+      {% if settings.content %}<p style="color: inherit;">{{ t(settings.content) }}</p>{% endif %}
+      {% if (settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text)) or phone %}
+      <div class="bx-actions justify-content-center mt-2">
+        {% if phone %}<a class="bx-call bx-call--lg" href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span><small>{{ t('Call now') }}</small>{{ phone }}</span></a>{% endif %}
+        {% if settings.show_buttons and settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
+        {% if settings.show_buttons and settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn bx-btn-line btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>

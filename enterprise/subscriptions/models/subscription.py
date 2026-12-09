@@ -1263,7 +1263,7 @@ class Subscription(Model):
 
     async def _send_unpaid_closing_notice(self, closes_on):
         """The "this closes on …, pay to keep it" email to a subscription churned for non-payment."""
-        await self.fetch_related("contact", "company", "currency")
+        await self.fetch_related("contact", "company", "currency", "recurring_plan")
         recipient = await self.contact.resolve_mail_recipient() if self.contact else None
         if not recipient or not recipient.email:
             await self._post_note(t(
@@ -1284,6 +1284,9 @@ class Subscription(Model):
                 "manage_url": f"{base_url.rstrip('/')}/portal/subscriptions/{self.id}",
                 "contact_name": recipient.name or "",
                 "close_date": str(closes_on),
+                # The plan is what the customer bought and recognises; the internal code is kept
+                # in the context for a template someone edited to name it.
+                "plan_name": self.recurring_plan.name if self.recurring_plan else (self.code or ""),
                 "subscription_code": self.code or "",
             },
         )
@@ -3323,7 +3326,7 @@ class Subscription(Model):
         )
 
     async def _send_add_card_reminder(self):
-        """The "add a card to keep your workspace" email, linking to the portal's card page."""
+        """The "add a payment method before the trial ends" email, linking to the portal's card page."""
         await self.fetch_related("contact", "company", "recurring_plan")
         recipient = await self.contact.resolve_mail_recipient() if self.contact else None
         if not recipient or not recipient.email:

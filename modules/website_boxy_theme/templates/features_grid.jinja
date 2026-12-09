@@ -1,47 +1,29 @@
-{#- Boxy: Features — a ruled matrix under a left rail.
-
-    Not cards. This theme's card device (raised surface + 2px rule + hard offset shadow) means
-    "an object you can act on" — a plan you buy, a person you contact. Features are read, not
-    clicked, so they sit in a ruled matrix the way an index sits on a printed page: cells
-    divided by the same 2px rules the sheet itself is bordered with, no elevation at all.
-
-    The section heading sits in a left rail rather than centred above, which is the layout
-    departure that matters — it turns a symmetrical poster into a page with a margin.
-    Vocabulary is the base module's (`features` -> title/description/icon, show_cta/cta_text/
-    cta_link); this theme declares no schema of its own. -#}
-<section class="section-features">
-    <div class="container">
-        <div class="row g-0 bx-rail-row">
-            <div class="col-lg-4 bx-rail">
-                {% if settings.heading %}
-                <h2 class="bx-rail-heading">{{ t(settings.heading) }}</h2>
-                {% endif %}
-                {% if settings.subheading %}
-                <p class="bx-rail-sub">{{ t(settings.subheading) }}</p>
-                {% endif %}
-                {% if settings.show_cta and settings.cta_text %}
-                <a href="{{ settings.cta_link or '#' }}" class="btn btn-primary bx-rail-cta">{{ t(settings.cta_text) }}</a>
-                {% endif %}
-            </div>
-
-            <div class="col-lg-8">
-                <div class="bx-matrix">
-                    {% for feature in settings.features or [] %}
-                    <div class="bx-matrix-cell" data-animate data-animate-delay="{{ (loop.index0 % 2) * 60 }}">
-                        <div class="bx-matrix-head">
-                            <span class="bx-index">{{ '%02d' % loop.index }}</span>
-                            {% if feature.icon %}
-                            <i class="bi bi-{{ feature.icon }} bx-matrix-icon" aria-hidden="true"></i>
-                            {% endif %}
-                        </div>
-                        <h3 class="bx-matrix-title">{{ t(feature.title) }}</h3>
-                        {% if feature.description %}
-                        <p class="bx-matrix-text">{{ t(feature.description) }}</p>
-                        {% endif %}
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
+{#- Features grid: promises as outlined cards on hard shadows, each led by an icon on a van-coloured tile
+    and numbered like a job sheet. -#}
+{%- set features = settings.get('features') or [] -%}
+<section class="bx-sec">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--split">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="bx-grid" style="--bx-cols: {{ 3 if features | length != 4 else 2 }};">
+      {% for feature in features %}
+      <article class="bx-box bx-box--pad bx-feature">
+        <div class="d-flex justify-content-between align-items-start gap-3">
+          <span class="bx-icon"><i class="bi bi-{{ feature.icon or 'check2' }}" aria-hidden="true"></i></span>
+          <span class="bx-jobno bx-num" aria-hidden="true">{{ '%02d' | format(loop.index) }}</span>
         </div>
+        <h3 class="bx-h3">{{ t(feature.title) }}</h3>
+        {% if feature.description %}<p class="m-0">{{ t(feature.description) }}</p>{% endif %}
+      </article>
+      {% endfor %}
     </div>
+    {% if settings.show_cta and settings.cta_text %}
+    <div class="mt-5 text-center"><a href="{{ settings.cta_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.cta_text) }}</a></div>
+    {% endif %}
+  </div>
 </section>

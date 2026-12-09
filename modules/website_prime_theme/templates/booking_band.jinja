@@ -1,0 +1,33 @@
+{#- Booking band: the deep ground in a large rounded panel, the invitation, button and telephone on
+    one side with ticked reassurances, the next available times listed on the other, a faint botanical
+    drawing growing in from the corner and the small print beneath. -#}
+{%- set phone = settings.phone or company_phone or '' -%}
+{%- set slots = settings.get('slots') or [] -%}
+<section class="pm-sec">
+  <div class="pm-wrap">
+    <div class="pm-booking" data-pm-reveal>
+      <span class="pm-bot" aria-hidden="true"></span>
+      <div>
+        {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        <div class="pm-actions">
+          {% if settings.button_text %}<a href="{{ settings.button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.button_text) }}</a>{% endif %}
+          {% if phone %}<a class="pm-tel ms-sm-2" href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone" aria-hidden="true"></i>{{ phone }}</a>{% endif %}
+        </div>
+        {% if settings.points_text %}
+        <ul class="pm-booking-notes">{% for line in t(settings.points_text).split('\n') if line.strip() %}<li><i class="bi bi-check2" aria-hidden="true"></i>{{ line.strip() }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if settings.note %}<p class="pm-booking-note">{{ t(settings.note) }}</p>{% endif %}
+      </div>
+      {% if slots %}
+      <div class="pm-slots">
+        {% if settings.slots_title %}<span class="pm-slots-head">{{ t(settings.slots_title) }}</span>{% endif %}
+        {% for slot in slots %}
+        <div class="pm-slot"><span><b>{{ t(slot.day) }}</b>{% if slot.label %}<br><span>{{ t(slot.label) }}</span>{% endif %}</span><b>{{ t(slot.time) }}</b></div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>

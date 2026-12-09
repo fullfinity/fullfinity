@@ -797,8 +797,7 @@
     placeholder: Enter your content here...
   default_settings:
     heading: About Us
-    content: <p>We're on a mission to make business software that's powerful yet easy to use. Our platform helps thousands
-      of companies streamline their operations and delight their customers.</p>
+    content: <p>We're on a mission to make business software that's powerful yet easy to use. Our platform helps thousands of companies streamline their operations and delight their customers.</p>
 - data_type: WebsiteSectionTemplate
   identifier: content_split
   name: Content with Image
@@ -836,8 +835,7 @@
     label: Button Link
   default_settings:
     heading: Our Story
-    content: '<p>We started with a simple idea: business software should be powerful yet easy to use.</p><p>Our team brings
-      together decades of experience in building enterprise software, combined with a passion for great user experience.</p>'
+    content: '<p>We started with a simple idea: business software should be powerful yet easy to use.</p><p>Our team brings together decades of experience in building enterprise software, combined with a passion for great user experience.</p>'
     image: /website/static/images/hero-office.jpg
     image_alt: Our team at work
     image_position: right
@@ -2092,7 +2090,6 @@
     id: utility_text
     label: Strip text
     info: Opening hours, service area, a licence number — whatever a visitor checks first.
-    default: Mon–Fri 8am–6pm
   - type: text
     id: phone
     label: Phone
@@ -2100,15 +2097,15 @@
   - type: text
     id: cta_label
     label: Button label
-    default: Book Now
   - type: url
     id: cta_link
     label: Button link
     # '#' until the owner points it somewhere: a fresh install ships one page, so a default
     # of /contact 404s for every visitor of every site that has not built that page yet.
-    default: '#'
-
-
+  default_settings:
+    utility_text: Mon–Fri 8am–6pm
+    cta_label: Book Now
+    cta_link: '#'
 - data_type: WebsiteSectionTemplate
   identifier: header_drawer
   name: Header — Drawer
@@ -2328,11 +2325,1177 @@
   - type: checkbox
     id: show_back
     label: Offer "Go Back"
-    info: Shown only to a visitor who came from another page of this site, the one case where
-      going back keeps them on the site. Switch it off to never offer it.
+    info: Shown only to a visitor who came from another page of this site, the one case where going back keeps them on the site. Switch it off to never offer it.
   default_settings:
     code: "404"
     heading: This page could not be found
     message: The link may be out of date, or the page may have been moved.
     button_label: Go to Homepage
     show_back: true
+
+# --- Shared sections every theme draws (begin) ---
+# New with the built-in theme redesign. A section any one theme offers is a section every
+# theme draws: a page keeps working when its site switches theme, and the base markup below
+# renders it on a site with no theme or with a theme that predates it.
+
+# A list of what you offer and what it costs: treatments, call-outs, sessions.
+- data_type: WebsiteSectionTemplate
+  identifier: price_list
+  name: Price List
+  category: Pricing
+  icon: IconReceipt
+  sequence: 120
+  template: price_list.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: repeater
+    id: items
+    label: Items
+    itemLabel: Item
+    fields:
+    - type: text
+      id: name
+      label: Name
+    - type: text
+      id: group
+      label: Group
+      info: Items with the same group are listed together.
+    - type: textarea
+      id: description
+      label: Description
+    - type: text
+      id: price
+      label: Price
+      placeholder: e.g., From $89
+    - type: text
+      id: price_note
+      label: Price Note
+      placeholder: e.g., per visit
+    - type: text
+      id: duration
+      label: Duration
+      placeholder: e.g., 45 min
+    - type: text
+      id: tag
+      label: Tag
+    - type: textarea
+      id: features_text
+      label: Included
+      info: One per line.
+    - type: text
+      id: link_text
+      label: Link Text
+    - type: url
+      id: link
+      label: Link
+    - type: switch
+      id: featured
+      label: Highlight
+  - type: textarea
+    id: note
+    label: Note
+  - type: text
+    id: cta_text
+    label: Button Text
+  - type: url
+    id: cta_link
+    label: Button Link
+  default_settings:
+    eyebrow: Prices
+    heading: Services and prices
+    subheading: Clear prices agreed before we start, with no surprises on the bill.
+    items:
+    - name: First consultation
+      group: Getting started
+      description: An unhurried first meeting to understand what you need.
+      price: $60
+      duration: 45 min
+      tag: Most booked
+      featured: true
+      link_text: Book
+      link: '#'
+    - name: Standard visit
+      group: Getting started
+      description: Our everyday service, carried out by the same person each time.
+      price: $85
+      duration: 60 min
+      link_text: Book
+      link: '#'
+    - name: Extended session
+      group: More time
+      description: For larger jobs or a second opinion on a complex problem.
+      price: $140
+      duration: 90 min
+      features_text: 'A written summary afterwards
+
+        Follow-up call within the week'
+      link_text: Book
+      link: '#'
+    note: Prices include tax. Cancel up to 24 hours ahead at no charge.
+    cta_text: Get in touch
+    cta_link: '#'
+
+# People with their qualifications, languages and availability: partners, practitioners, specialists.
+- data_type: WebsiteSectionTemplate
+  identifier: profiles
+  name: Profiles
+  category: Team
+  icon: IconId
+  sequence: 121
+  template: profiles.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: repeater
+    id: people
+    label: People
+    itemLabel: Person
+    fields:
+    - type: text
+      id: name
+      label: Name
+    - type: text
+      id: role
+      label: Role
+    - type: image
+      id: image
+      label: Photo
+    - type: textarea
+      id: bio
+      label: Biography
+    - type: textarea
+      id: credentials_text
+      label: Qualifications
+      info: One per line.
+    - type: text
+      id: languages
+      label: Languages
+    - type: text
+      id: availability
+      label: Availability
+      placeholder: e.g., Mon, Wed, Fri
+    - type: email
+      id: email
+      label: Email
+    - type: text
+      id: link_text
+      label: Link Text
+    - type: url
+      id: link
+      label: Link
+  default_settings:
+    eyebrow: Our people
+    heading: The people you will work with
+    subheading: Experienced, qualified and easy to reach.
+    people:
+    - name: Alex Morgan
+      role: Founder
+      bio: Started the business twelve years ago and still takes on every new client personally.
+      credentials_text: 'Fully qualified and insured
+
+        Member of the national trade body'
+      languages: English, Spanish
+      availability: Monday to Thursday
+      link_text: Book with Alex
+      link: '#'
+    - name: Sam Patel
+      role: Senior Specialist
+      bio: Leads our larger projects and trains everyone who joins the team.
+      credentials_text: 'Ten years'' experience
+
+        Advanced certification'
+      languages: English, Hindi
+      availability: Tuesday to Saturday
+      link_text: Book with Sam
+      link: '#'
+    - name: Jordan Lee
+      role: Specialist
+      bio: Looks after our regular clients and the first appointments of new ones.
+      credentials_text: Fully qualified
+      languages: English
+      availability: Monday to Friday
+      link_text: Book with Jordan
+      link: '#'
+
+# Licences, insurance, memberships, awards and guarantees, with key figures.
+- data_type: WebsiteSectionTemplate
+  identifier: credentials
+  name: Credentials
+  category: Social Proof
+  icon: IconRosette
+  sequence: 122
+  template: credentials.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: repeater
+    id: figures
+    label: Figures
+    itemLabel: Figure
+    fields:
+    - type: text
+      id: value
+      label: Value
+    - type: text
+      id: label
+      label: Label
+    max: 4
+  - type: repeater
+    id: badges
+    label: Credentials
+    itemLabel: Credential
+    fields:
+    - type: text
+      id: title
+      label: Title
+    - type: text
+      id: detail
+      label: Detail
+    - type: text
+      id: group
+      label: Group
+      info: Credentials with the same group are listed together.
+    - type: icon
+      id: icon
+      label: Icon
+    - type: image
+      id: image
+      label: Logo
+  - type: text
+    id: seal_text
+    label: Seal Text
+    info: Set round the seal; leave empty for no seal.
+  - type: text
+    id: seal_year
+    label: Seal Year
+    placeholder: e.g., 1998
+  default_settings:
+    eyebrow: Credentials
+    heading: Qualified, insured and accountable
+    subheading: The licences, memberships and guarantees behind every job we take on.
+    figures:
+    - value: '12'
+      label: Years in business
+    - value: 1,400+
+      label: Clients served
+    - value: '4.9'
+      label: Average review
+    badges:
+    - title: Fully licensed
+      detail: Licence on file and checked every year
+      group: Licences and insurance
+      icon: patch-check
+    - title: Insured
+      detail: $2M public liability cover
+      group: Licences and insurance
+      icon: shield-check
+    - title: Trade association member
+      detail: Bound by its code of practice
+      group: Memberships
+      icon: people
+    - title: Workmanship guarantee
+      detail: Two years on all labor
+      group: Guarantees
+      icon: award
+    seal_text: Licensed · Insured · Guaranteed
+    seal_year: '2014'
+
+# An invitation to book, with what it covers, a phone number and the next free times.
+- data_type: WebsiteSectionTemplate
+  identifier: booking_band
+  name: Booking Band
+  category: CTA
+  icon: IconCalendarEvent
+  sequence: 123
+  template: booking_band.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: textarea
+    id: points_text
+    label: Points
+    info: 'One per line: what the visit covers, or reassurances.'
+  - type: text
+    id: button_text
+    label: Button Text
+  - type: url
+    id: button_link
+    label: Button Link
+  - type: text
+    id: phone
+    label: Phone
+    info: Leave empty to use the company's own number.
+  - type: text
+    id: slots_title
+    label: Times Title
+  - type: repeater
+    id: slots
+    label: Available Times
+    itemLabel: Time
+    fields:
+    - type: text
+      id: day
+      label: Day
+    - type: text
+      id: time
+      label: Time
+    - type: text
+      id: label
+      label: Detail
+    max: 6
+  - type: textarea
+    id: note
+    label: Small Print
+  default_settings:
+    eyebrow: Book
+    heading: Book a time that suits you
+    subheading: Choose a time online or call us, and we will confirm the same day.
+    points_text: 'No obligation
+
+      Free cancellation up to 24 hours ahead
+
+      A real person confirms every booking'
+    button_text: Book online
+    button_link: '#'
+    slots_title: Next available
+    slots:
+    - day: Tomorrow
+      time: 9.00am
+      label: First appointment
+    - day: Thursday
+      time: 2.30pm
+      label: Standard visit
+    - day: Saturday
+      time: 10.00am
+      label: Weekend slot
+    note: ''
+
+# Article cards with category, date and reading time, linking to posts anywhere.
+- data_type: WebsiteSectionTemplate
+  identifier: articles
+  name: Articles
+  category: Content
+  icon: IconNews
+  sequence: 124
+  template: articles.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: repeater
+    id: articles
+    label: Articles
+    itemLabel: Article
+    fields:
+    - type: text
+      id: category
+      label: Category
+    - type: text
+      id: title
+      label: Title
+    - type: textarea
+      id: excerpt
+      label: Excerpt
+    - type: text
+      id: date
+      label: Date
+    - type: text
+      id: reading_time
+      label: Reading Time
+      placeholder: e.g., 5 min read
+    - type: image
+      id: image
+      label: Image
+    - type: url
+      id: link
+      label: Link
+  - type: text
+    id: view_all_text
+    label: View All Text
+  - type: url
+    id: view_all_link
+    label: View All Link
+  default_settings:
+    eyebrow: Insights
+    heading: Latest articles
+    subheading: Practical notes from our team on the questions clients ask most.
+    articles:
+    - category: Guide
+      title: Five questions to ask before you hire anyone
+      excerpt: What a good answer sounds like, and the warning signs to listen for.
+      date: March 2026
+      reading_time: 5 min read
+      link: '#'
+    - category: News
+      title: What changes for clients this year
+      excerpt: The new rules in plain English, and whether you need to do anything.
+      date: February 2026
+      reading_time: 4 min read
+      link: '#'
+    - category: Case note
+      title: How one client saved a month of work
+      excerpt: A short story about doing the boring part early.
+      date: January 2026
+      reading_time: 3 min read
+      link: '#'
+    view_all_text: All articles
+    view_all_link: '#'
+
+# Tabs that each show one feature with its points and a picture.
+- data_type: WebsiteSectionTemplate
+  identifier: feature_tabs
+  name: Feature Tabs
+  category: Features
+  icon: IconLayoutNavbar
+  sequence: 125
+  template: feature_tabs.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: repeater
+    id: tabs
+    label: Tabs
+    itemLabel: Tab
+    fields:
+    - type: text
+      id: label
+      label: Tab Label
+    - type: icon
+      id: icon
+      label: Icon
+    - type: text
+      id: title
+      label: Title
+    - type: textarea
+      id: description
+      label: Description
+    - type: textarea
+      id: points_text
+      label: Points
+      info: One per line.
+    - type: image
+      id: image
+      label: Image
+    - type: text
+      id: link_text
+      label: Link Text
+    - type: url
+      id: link
+      label: Link
+    max: 6
+  default_settings:
+    eyebrow: Features
+    heading: One place for the whole job
+    subheading: Pick a part of the work to see how it is done.
+    tabs:
+    - label: Plan
+      icon: map
+      title: Plan it in minutes
+      description: Start from a template or a blank page, and share the plan with everyone involved.
+      points_text: 'Templates for common jobs
+
+        Share with one link'
+      link_text: More about planning
+      link: '#'
+    - label: Track
+      icon: graph-up
+      title: See where everything stands
+      description: Progress updates itself as work is done, so nobody has to ask.
+      points_text: 'Live status
+
+        Alerts when something slips'
+      link_text: More about tracking
+      link: '#'
+    - label: Report
+      icon: file-earmark-text
+      title: Report without the spreadsheet
+      description: The numbers you need, ready when you need them.
+      points_text: 'Scheduled reports
+
+        Export to PDF or CSV'
+      link_text: More about reports
+      link: '#'
+
+# A grid of named logos with a category and note: integrations, clients, partners.
+- data_type: WebsiteSectionTemplate
+  identifier: logo_grid
+  name: Logo Grid
+  category: Social Proof
+  icon: IconLayoutGrid
+  sequence: 126
+  template: logo_grid.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: select
+    id: columns
+    label: Columns
+    options:
+    - value: '3'
+      label: '3'
+    - value: '4'
+      label: '4'
+    - value: '6'
+      label: '6'
+    default: '4'
+  - type: repeater
+    id: items
+    label: Items
+    itemLabel: Item
+    fields:
+    - type: text
+      id: name
+      label: Name
+    - type: text
+      id: category
+      label: Category
+    - type: textarea
+      id: description
+      label: Description
+    - type: image
+      id: logo
+      label: Logo
+    - type: url
+      id: link
+      label: Link
+  - type: text
+    id: cta_text
+    label: Button Text
+  - type: url
+    id: cta_link
+    label: Button Link
+  default_settings:
+    eyebrow: Connections
+    heading: Works with the tools you use
+    subheading: Clients, partners or integrations, each with a short note.
+    columns: '4'
+    items:
+    - name: Northwind
+      category: Accounting
+      description: Invoices and payments in sync.
+    - name: Bluebird
+      category: Email
+      description: Send updates from your own address.
+    - name: Fernway
+      category: Storage
+      description: Files kept where you keep them.
+    - name: Harbor
+      category: Payments
+      description: Take cards and bank transfers.
+    cta_text: ''
+    cta_link: ''
+
+# Releases with a version, a date and changes tagged New, Improved or Fixed.
+- data_type: WebsiteSectionTemplate
+  identifier: changelog
+  name: Changelog
+  category: Content
+  icon: IconHistory
+  sequence: 127
+  template: changelog.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: repeater
+    id: releases
+    label: Releases
+    itemLabel: Release
+    fields:
+    - type: text
+      id: version
+      label: Version
+      placeholder: e.g., 2.4
+    - type: text
+      id: date
+      label: Date
+    - type: text
+      id: title
+      label: Title
+    - type: textarea
+      id: summary
+      label: Summary
+    - type: textarea
+      id: changes_text
+      label: Changes
+      info: 'One per line as Kind|What changed, e.g. New|Bulk export. Kinds: New, Improved, Fixed.'
+  - type: text
+    id: link_text
+    label: Link Text
+  - type: url
+    id: link
+    label: Link
+  default_settings:
+    eyebrow: Changelog
+    heading: What's new
+    subheading: Every improvement, as it ships.
+    releases:
+    - version: '2.4'
+      date: March 2026
+      title: Faster search
+      summary: Search now answers as you type.
+      changes_text: 'New|Search as you type
+
+        Improved|Results load twice as fast
+
+        Fixed|Dates in the wrong order on some screens'
+    - version: '2.3'
+      date: February 2026
+      title: Shared views
+      summary: Save a view and share it with your team.
+      changes_text: 'New|Shared views
+
+        Improved|Clearer empty states'
+    link_text: Full history
+    link: '#'
+
+# A grid of projects with client, tags and year.
+- data_type: WebsiteSectionTemplate
+  identifier: case_studies
+  name: Case Studies
+  category: Media
+  icon: IconBriefcase
+  sequence: 128
+  template: case_studies.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: repeater
+    id: cases
+    label: Case Studies
+    itemLabel: Case Study
+    fields:
+    - type: text
+      id: client
+      label: Client
+    - type: text
+      id: title
+      label: Title
+    - type: text
+      id: tags
+      label: Tags
+      placeholder: e.g., Identity, Website
+    - type: text
+      id: year
+      label: Year
+    - type: image
+      id: image
+      label: Image
+    - type: text
+      id: image_alt
+      label: Image Description
+    - type: url
+      id: link
+      label: Link
+  - type: text
+    id: button_text
+    label: Button Text
+  - type: url
+    id: button_link
+    label: Button Link
+  default_settings:
+    eyebrow: Work
+    heading: Selected projects
+    subheading: A few recent pieces of work and what they changed.
+    cases:
+    - client: Harbor Coffee
+      title: A brand people ask about
+      tags: Identity, Packaging
+      year: '2026'
+      link: '#'
+    - client: Fernway
+      title: A website that sells while they sleep
+      tags: Website
+      year: '2025'
+      link: '#'
+    - client: Northwind
+      title: An app their customers actually open
+      tags: Product
+      year: '2025'
+      link: '#'
+    - client: Bluebird
+      title: A launch film in three weeks
+      tags: Motion
+      year: '2024'
+      link: '#'
+    button_text: All work
+    button_link: '#'
+
+# One project in depth: outcomes and the people who made it.
+- data_type: WebsiteSectionTemplate
+  identifier: project_spotlight
+  name: Project Spotlight
+  category: Media
+  icon: IconStar
+  sequence: 129
+  template: project_spotlight.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: client
+    label: Client
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: summary
+    label: Summary
+  - type: text
+    id: year
+    label: Year
+  - type: image
+    id: image
+    label: Image
+  - type: text
+    id: image_alt
+    label: Image Description
+  - type: repeater
+    id: outcomes
+    label: Outcomes
+    itemLabel: Outcome
+    fields:
+    - type: text
+      id: value
+      label: Value
+    - type: text
+      id: label
+      label: Label
+    max: 4
+  - type: repeater
+    id: credits
+    label: Credits
+    itemLabel: Credit
+    fields:
+    - type: text
+      id: role
+      label: Role
+    - type: text
+      id: names
+      label: Names
+  - type: text
+    id: button_text
+    label: Button Text
+  - type: url
+    id: button_link
+    label: Button Link
+  default_settings:
+    eyebrow: Spotlight
+    client: Harbor Coffee
+    heading: A brand people ask about
+    summary: Harbor had great coffee and a forgettable name on the cup. We rebuilt the identity around the harbor they roast beside.
+    year: '2026'
+    outcomes:
+    - value: 3×
+      label: Social mentions
+    - value: +28%
+      label: Repeat customers
+    credits:
+    - role: Creative direction
+      names: Alex Morgan
+    - role: Design
+      names: Sam Patel, Jordan Lee
+    button_text: Read the case study
+    button_link: '#'
+
+# A week of classes by day, with time, level and who leads each.
+- data_type: WebsiteSectionTemplate
+  identifier: timetable
+  name: Timetable
+  category: Content
+  icon: IconCalendarWeek
+  sequence: 130
+  template: timetable.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: textarea
+    id: days_text
+    label: Days
+    info: One per line, in order. Classes are listed under the day they name.
+  - type: repeater
+    id: classes
+    label: Classes
+    itemLabel: Class
+    fields:
+    - type: text
+      id: day
+      label: Day
+    - type: text
+      id: time
+      label: Time
+    - type: text
+      id: name
+      label: Name
+    - type: text
+      id: level
+      label: Level
+    - type: text
+      id: instructor
+      label: Led By
+    - type: text
+      id: note
+      label: Note
+  - type: textarea
+    id: note
+    label: Note
+  - type: text
+    id: cta_text
+    label: Button Text
+  - type: url
+    id: cta_link
+    label: Button Link
+  default_settings:
+    eyebrow: This week
+    heading: Timetable
+    subheading: Small groups, led by qualified instructors.
+    days_text: 'Monday
+
+      Tuesday
+
+      Wednesday
+
+      Thursday
+
+      Friday
+
+      Saturday'
+    classes:
+    - day: Monday
+      time: 7.00am
+      name: Morning class
+      level: All levels
+      instructor: Alex
+    - day: Tuesday
+      time: 6.30pm
+      name: Beginners
+      level: Beginner
+      instructor: Jordan
+    - day: Wednesday
+      time: 12.30pm
+      name: Lunchtime class
+      level: All levels
+      instructor: Sam
+    - day: Thursday
+      time: 7.00pm
+      name: Advanced
+      level: Advanced
+      instructor: Alex
+      note: 2 places left
+    - day: Saturday
+      time: 9.00am
+      name: Weekend class
+      level: All levels
+      instructor: Sam
+    note: Classes last 50 minutes. Arrive five minutes early on your first visit.
+    cta_text: Book a class
+    cta_link: '#'
+
+# Testimonials led by the outcome each client got.
+- data_type: WebsiteSectionTemplate
+  identifier: outcomes
+  name: Outcome Stories
+  category: Social Proof
+  icon: IconTrendingUp
+  sequence: 131
+  template: outcomes.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: repeater
+    id: stories
+    label: Stories
+    itemLabel: Story
+    fields:
+    - type: text
+      id: outcome
+      label: Outcome
+      placeholder: e.g., Back to running in 6 weeks
+    - type: text
+      id: outcome_label
+      label: Outcome Detail
+    - type: textarea
+      id: quote
+      label: Quote
+    - type: text
+      id: name
+      label: Name
+    - type: text
+      id: detail
+      label: Detail
+    - type: image
+      id: avatar
+      label: Photo
+  - type: text
+    id: cta_text
+    label: Button Text
+  - type: url
+    id: cta_link
+    label: Button Link
+  default_settings:
+    eyebrow: Results
+    heading: What changed for our clients
+    subheading: In their words, with the result that mattered to them.
+    stories:
+    - outcome: Done in a week
+      outcome_label: quoted at three
+      quote: They told us exactly what it would cost and finished early. Nobody does that.
+      name: Maria G.
+      detail: Homeowner
+    - outcome: Half the cost
+      outcome_label: of the first quote we had
+      quote: Clear advice, no upselling, and a result we are still happy with a year on.
+      name: Daniel R.
+      detail: Small business owner
+    cta_text: ''
+    cta_link: ''
+
+# The towns or postcodes you cover, with response times and a map.
+- data_type: WebsiteSectionTemplate
+  identifier: service_area
+  name: Service Area
+  category: Content
+  icon: IconMapPin
+  sequence: 132
+  template: service_area.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: text
+    id: base
+    label: Based In
+  - type: image
+    id: map_image
+    label: Map
+  - type: repeater
+    id: areas
+    label: Areas
+    itemLabel: Area
+    fields:
+    - type: text
+      id: name
+      label: Area
+    - type: text
+      id: codes
+      label: Postcodes
+    - type: text
+      id: response
+      label: Response Time
+  - type: repeater
+    id: times
+    label: Figures
+    itemLabel: Figure
+    fields:
+    - type: text
+      id: value
+      label: Value
+    - type: text
+      id: label
+      label: Label
+    max: 3
+  - type: textarea
+    id: note
+    label: Note
+  - type: text
+    id: phone
+    label: Phone
+    info: Leave empty to use the company's own number.
+  default_settings:
+    eyebrow: Where we work
+    heading: Areas we cover
+    subheading: Local, so we can be with you quickly.
+    base: Based in the town center
+    areas:
+    - name: Town center
+      codes: 10001, 10002
+      response: Within 60 min
+    - name: North side
+      codes: '10010'
+      response: Within 90 min
+    - name: Riverside
+      codes: 10020, 10021
+      response: Within 90 min
+    times:
+    - value: 60 min
+      label: Average arrival
+    - value: 7 days
+      label: A week
+    note: Outside these areas? Call us. We often can.
+
+# Pairs of before and after pictures of real jobs.
+- data_type: WebsiteSectionTemplate
+  identifier: before_after
+  name: Before and After
+  category: Media
+  icon: IconArrowsHorizontal
+  sequence: 133
+  template: before_after.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: text
+    id: before_label
+    label: Before Label
+  - type: text
+    id: after_label
+    label: After Label
+  - type: repeater
+    id: projects
+    label: Projects
+    itemLabel: Project
+    fields:
+    - type: text
+      id: title
+      label: Title
+    - type: text
+      id: details
+      label: Details
+    - type: image
+      id: before
+      label: Before
+    - type: image
+      id: after
+      label: After
+    - type: text
+      id: alt
+      label: Picture Description
+  default_settings:
+    eyebrow: Our work
+    heading: Before and after
+    subheading: Same place, a few days apart.
+    before_label: Before
+    after_label: After
+    projects:
+    - title: Kitchen refit
+      details: Five days
+      alt: A kitchen before and after the refit
+    - title: Garden room
+      details: Two weeks
+      alt: A garden before and after a garden room was built
+
+# A band of words scrolling past, between sections.
+- data_type: WebsiteSectionTemplate
+  identifier: ticker
+  name: Ticker
+  category: Layout
+  icon: IconArrowRightCircle
+  sequence: 134
+  template: ticker.jinja
+  schema:
+  - type: textarea
+    id: words_text
+    label: Words
+    info: One per line; they scroll past in a loop.
+  - type: select
+    id: size
+    label: Size
+    options:
+    - value: small
+      label: Small
+    - value: large
+      label: Large
+    default: large
+  - type: switch
+    id: reverse
+    label: Scroll the other way
+  default_settings:
+    words_text: 'Strategy
+
+      Design
+
+      Build
+
+      Launch'
+    size: large
+# --- Shared sections every theme draws (end) ---

@@ -1,28 +1,27 @@
+# Prime: "the calm practice". Health and wellness practices, clinics, studios and therapists.
+#
+# The light and dark palettes of the default preset (Sage) live in main.css under :root and
+# :root[data-theme="dark"]; css_variables stays empty because a flat map cannot carry two modes.
+# Every other preset carries both.
 - data_type: WebsiteTheme
   identifier: website_prime_theme
   name: Prime
-  description: Photography-led and phone-first, for a business people call. Real work up
-    top, credentials in the middle, and a way to get in touch on every screen — built for
-    trades, clinics and any service a visitor decides on in under a minute.
+  description: 'Made for health and wellness practices, clinics, studios and therapists, and set to feel like a
+    calm waiting room. Fraunces headings, soft and low in contrast, over Karla on warm sand, with pill buttons,
+    generous air and large rounded corners. Its signature is the arch: every portrait and picture sits in a tall
+    round-topped frame, with organic blob shapes behind it and fine botanical line drawings tinted to the palette.
+    Outcome figures sit in soft badges and the imagery is a set of quiet duotone studio illustrations that take
+    the palette''s colours. Four palettes, Sage, Clay, Lagoon and Lavender, each with a dark mode. It draws every
+    shared section in this language, from a spa-menu price list and arch-portrait practitioner profiles to a
+    booking band, a weekly class timetable, outcomes in soft badges and a before-and-after slider.'
   theme_module: website_prime_theme
-  # The header this pack is designed around: an hours strip, a tap-to-call number and a
-  # booking button that never collapses into the menu. A site can switch to any of the
-  # others; this is what it adopts.
   default_header: header_contact
-  # The pack's own footer — hours, area, phone and email, the details a visitor scrolls to
-  # the bottom for. It pointed at the base mega footer, so a fresh Prime site rendered a
-  # footer this pack does not style and never showed the number it promises on every screen.
   default_footer: footer
-  # Light only, and deliberately: this pack's surfaces are photographs with scrims over
-  # them, and a dark mode that inverts the page while the photography stays put reads as a
-  # bug rather than as a mode. A dark palette is worth adding when the section set stops
-  # being photographic — not as an unused half.
-  supports_dark_mode: false
+  supports_dark_mode: true
   css_files:
   - css/main.css
-  # Empty on purpose: the palette lives in main.css under :root, which is what the settings
-  # below override at render. Declaring the same roles here as well means two sources for
-  # one value and no way to tell which one a site is running.
+  js_files:
+  - js/main.js
   css_variables: {}
   settings_schema:
   - name: Typography
@@ -30,50 +29,111 @@
     - type: font
       id: heading_font
       label: Heading Font
-      default: '''Manrope'', sans-serif'
+      info: A soft, low-contrast serif suits the practice. Set at regular weight.
+      default: '''Fraunces'', Georgia, serif'
     - type: font
       id: body_font
       label: Body Font
-      default: '''Inter'', sans-serif'
+      default: '''Karla'', system-ui, sans-serif'
   - name: Colors
     settings:
+    - type: header
+      content: Accent
     - type: color
       id: primary
-      label: Accent
-      info: The colour of every call and booking button.
-      default: '#186145'
+      label: Primary
+      info: Buttons, links and the booking band.
+      default: '#4f6f58'
+    - type: color
+      id: primary-foreground
+      label: Text on Primary
+      info: Must stay readable on Primary.
+      default: '#ffffff'
+    - type: color
+      id: accent
+      label: Highlight
+      info: Stars, small marks and the warm notes in the botanical drawings.
+      default: '#a8714b'
+    - type: header
+      content: Text
     - type: color
       id: heading_color
-      label: Heading Color
-      default: '#10241b'
+      label: Headings
+      default: '#243128'
     - type: color
       id: text
       label: Body Text
-      default: '#243029'
+      default: '#39443d'
+    - type: color
+      id: text_muted
+      label: Secondary Text
+      default: '#5e6861'
+  - name: Surfaces
+    settings:
     - type: color
       id: background
       label: Page
-      default: '#f6f9f6'
+      default: '#f5f1e9'
     - type: color
       id: surface
       label: Card
-      info: Raised surfaces. Must be lighter than Page.
-      default: '#ffffff'
+      info: Raised cards and the form. Keep it lighter than Page.
+      default: '#fdfbf6'
     - type: color
       id: band
       label: Section Band
-      info: Tinted strips — alternating sections, the hours bar above the header.
-      default: '#e9f1eb'
+      info: Tinted sections, the blob shapes and the hours strip above the header.
+      default: '#ebe5d8'
     - type: color
       id: border
       label: Border
-      default: '#d8e4db'
+      default: '#dcd4c4'
+  - name: Footer
+    settings:
+    - type: color
+      id: footer_bg
+      label: Background
+      info: Also the dark bands, such as the booking band in some palettes.
+      default: '#27352c'
+    - type: color
+      id: footer_text
+      label: Text
+      default: '#e8e4d9'
+    - type: color
+      id: footer_text_muted
+      label: Secondary Text
+      default: '#a9b2a8'
   - name: Layout
     settings:
     - type: select
+      id: content_width
+      label: Page Width
+      info: A boxed page centres the site on a canvas.
+      options:
+      - value: none
+        label: Full width
+      - value: 1400px
+        label: Boxed, wide (1400px)
+      - value: 1200px
+        label: Boxed, standard (1200px)
+      default: none
+    - type: color
+      id: canvas
+      label: Canvas
+      info: The ground outside the box. Only visible on a boxed layout.
+      default: '#e9e3d5'
+    - type: text
+      id: gutter
+      label: Content Gutter
+      info: Inline padding inside the box, e.g. 1.5rem.
+      default: 1.5rem
+  - name: Shape
+    settings:
+    - type: select
       id: border_radius
-      label: Border Radius
-      info: Prime is built soft — square corners read as industrial rather than local.
+      label: Corners
+      info: Prime is built soft. Large keeps the arches, pills and cards gentle; None squares everything, arches
+        included.
       options:
       - value: none
         label: None
@@ -83,55 +143,107 @@
         label: Medium
       - value: large
         label: Large
-      default: medium
-    - type: select
-      id: content_width
-      label: Page Width
-      info: Full width suits photography. A boxed page centres the site on a canvas.
-      options:
-      - value: none
-        label: Full width
-      - value: 1400px
-        label: Boxed — wide (1400px)
-      - value: 1200px
-        label: Boxed — standard (1200px)
-      default: none
-    - type: text
-      id: gutter
-      label: Content Gutter
-      info: Inline padding inside the page, e.g. 1.5rem.
-      default: 1.5rem
+      default: large
   presets:
-  - name: Evergreen
-    description: Deep green on warm white — the default; landscaping, groundworks, cleaning
+  - name: Sage
+    description: 'Sage green and warm sand, the default: physiotherapy, pilates and massage'
     settings: {}
-  - name: Harbour
-    description: Petrol blue on cool white — plumbing, electrical, HVAC
-    settings:
-      primary: '#0f5b78'
-      heading_color: '#10202b'
-      text: '#24323c'
-      background: '#f7f9fb'
-      surface: '#ffffff'
-      band: '#eef3f7'
-      border: '#dbe3ea'
   - name: Clay
-    description: Warm terracotta — clinics, salons, wellbeing
+    description: 'Terracotta on unbleached linen: osteopathy, skin and holistic clinics'
     settings:
-      primary: '#a4462a'
-      heading_color: '#2b1a14'
-      text: '#3a2a23'
-      background: '#fbf7f4'
-      surface: '#ffffff'
-      band: '#f4eae4'
-      border: '#e7d8cf'
-  - name: Night Shift
-    description: Near-black with a signal amber — emergency and out-of-hours trades
+      light:
+        primary: '#9a5338'
+        primary-foreground: '#ffffff'
+        accent: '#5f7a5a'
+        heading_color: '#3a2219'
+        text: '#4a3730'
+        text_muted: '#735f56'
+        background: '#f8f1ea'
+        surface: '#fffbf7'
+        band: '#f0e3d8'
+        border: '#e3d2c4'
+        footer_bg: '#3e2a21'
+        footer_text: '#f1e6dd'
+        footer_text_muted: '#c3ab9c'
+        canvas: '#efe3d6'
+      dark:
+        primary: '#e3a587'
+        primary-foreground: '#2a1710'
+        accent: '#a9c2a0'
+        heading_color: '#f6ece4'
+        text: '#e4d8d0'
+        text_muted: '#a99a90'
+        background: '#1b1512'
+        surface: '#241c18'
+        band: '#14100d'
+        border: '#3a2e28'
+        footer_bg: '#110d0b'
+        footer_text: '#e4d8d0'
+        footer_text_muted: '#a3948a'
+        canvas: '#0d0a08'
+  - name: Lagoon
+    description: 'Deep teal and sea-glass: hydrotherapy, sports medicine and dental'
     settings:
-      primary: '#b45309'
-      heading_color: '#111418'
-      text: '#2a2f36'
-      background: '#f6f7f8'
-      surface: '#ffffff'
-      band: '#eceef1'
-      border: '#dcdfe4'
+      light:
+        primary: '#2d6b6e'
+        primary-foreground: '#ffffff'
+        accent: '#9a7340'
+        heading_color: '#183236'
+        text: '#2f4446'
+        text_muted: '#566b6d'
+        background: '#f1f5f2'
+        surface: '#fbfdfb'
+        band: '#e2ece8'
+        border: '#cfdeda'
+        footer_bg: '#173337'
+        footer_text: '#e1ece9'
+        footer_text_muted: '#9db5b3'
+        canvas: '#e3ece8'
+      dark:
+        primary: '#8ccbc8'
+        primary-foreground: '#0f2526'
+        accent: '#e0bd86'
+        heading_color: '#eef5f2'
+        text: '#d3e0de'
+        text_muted: '#8fa4a3'
+        background: '#10191a'
+        surface: '#172223'
+        band: '#0b1213'
+        border: '#263638'
+        footer_bg: '#0a1112'
+        footer_text: '#d3e0de'
+        footer_text_muted: '#8a9e9d'
+        canvas: '#070c0d'
+  - name: Lavender
+    description: 'Soft violet and mauve: counselling, yoga and maternity care'
+    settings:
+      light:
+        primary: '#6b5b93'
+        primary-foreground: '#ffffff'
+        accent: '#a5714f'
+        heading_color: '#2d2640'
+        text: '#3f3850'
+        text_muted: '#696379'
+        background: '#f6f3f6'
+        surface: '#fdfbfd'
+        band: '#ece6ef'
+        border: '#ddd5e2'
+        footer_bg: '#2f2843'
+        footer_text: '#ebe6f1'
+        footer_text_muted: '#aea5c0'
+        canvas: '#ebe5ee'
+      dark:
+        primary: '#c2b2ec'
+        primary-foreground: '#221a38'
+        accent: '#e2b496'
+        heading_color: '#f3effa'
+        text: '#dcd6e6'
+        text_muted: '#9d95ad'
+        background: '#16131c'
+        surface: '#1e1a26'
+        band: '#110e16'
+        border: '#312b3d'
+        footer_bg: '#0f0d14'
+        footer_text: '#dcd6e6'
+        footer_text_muted: '#9a92aa'
+        canvas: '#0c0a10'

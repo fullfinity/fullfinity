@@ -136,7 +136,9 @@ class EcommerceWishlistController(Controller):
                     contact=contact, session_id=session_id, website=website
                 )
                 if wishlist:
-                    await wishlist.fetch_related("items", "items__product_variant")
+                    await wishlist.fetch_related(
+                        "items", "items__product_variant", "items__product_variant__product"
+                    )
                     items = await self._shown_wishlist_items(wishlist)
 
             # The variant's effective price on this visitor's pricelist — base plus the
@@ -201,7 +203,9 @@ class EcommerceWishlistController(Controller):
             if not wishlist:
                 return JSONResponse(content={"items": []})
 
-            await wishlist.fetch_related("items", "items__product_variant")
+            await wishlist.fetch_related(
+                        "items", "items__product_variant", "items__product_variant__product"
+                    )
 
             items = []
             for item in await self._shown_wishlist_items(wishlist):

@@ -1,74 +1,39 @@
-{#- Crisp Theme: Comparison table — hairline rows, no filled column.
-
-    Base fills the featured column with the accent colour and prints white on it, which turns a
-    comparison into an advert and makes that column the only thing on the page. Here the table
-    is hairline rows on the open background and the featured plan is marked by a tinted header
-    cell and a pill, matching how the pricing row marks the same plan.
-
-    `values` vs `values_text`: the base schema declares `values_text` while the base template
-    reads feature['values'] — and Jinja's subscript falls back to getattr, so on a feature
-    authored through the editor that returns the dict's own `.values` METHOD, which is truthy,
-    so the guard never fires and `| length` raises. Both shapes are accepted here.
-    Vocabulary is the base module's: heading, subheading, show_cta_row, plans ->
-    name/price/featured/button_text/button_link, features -> name/tooltip/values_text. -#}
-<section class="section-comparison py-5" style="background: var(--theme-background);">
-  <div class="container py-4">
+{#- Comparison: a plan table in a card, plan names in the head with mono prices, the recommended
+    column tinted with a gradient cap. Each feature's values are one per line, in column order:
+    yes / no, or the value itself. -#}
+{%- set plans = settings.get('plans') or [] -%}
+<section class="cr-section">
+  <div class="cr-wrap">
     {% if settings.heading or settings.subheading %}
-    <div class="text-center mb-5" data-animate>
-      {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
-      {% if settings.subheading %}<p class="crisp-aside-text mx-auto mb-0" style="max-width: 36rem;">{{ t(settings.subheading) }}</p>{% endif %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
     {% endif %}
-
-    <div class="table-responsive" data-animate>
-      <table class="crisp-compare">
-        <thead>
-          <tr>
-            <th></th>
-            {% for plan in settings.plans or [] %}
-            <th class="{% if plan.featured %}crisp-compare-featured{% endif %}">
-              <div class="crisp-compare-plan">{{ t(plan.name) }}</div>
-              {% if plan.price %}<div class="crisp-compare-price">{{ t(plan.price) }}</div>{% endif %}
-              {% if plan.featured %}<span class="crisp-plan-flag">{{ t('Most Popular') }}</span>{% endif %}
-            </th>
-            {% endfor %}
-          </tr>
-        </thead>
+    <div class="cr-card cr-table-wrap" data-cr-reveal>
+      <table class="cr-table">
+        <thead><tr>
+          <th scope="col"><span class="cr-label">{{ t('Features') }}</span></th>
+          {% for plan in plans %}<th scope="col" class="{% if plan.featured %}cr-col-featured{% endif %}"><span class="cr-table-plan">{{ t(plan.name) }}</span>{% if plan.price %}<span class="cr-table-price">{{ t(plan.price) }}</span>{% endif %}</th>{% endfor %}
+        </tr></thead>
         <tbody>
-          {% for feature in settings.features or [] %}
-          {% set values = feature.get('values') or (feature.get('values_text').split('\n') if feature.get('values_text') else []) %}
+          {% for feature in settings.get('features') or [] %}
+          {%- set vals = feature.get('values') or (feature.get('values_text').split('\n') if feature.get('values_text') else []) -%}
           <tr>
-            <td class="crisp-compare-name">
-              {{ t(feature.name) }}
-              {% if feature.tooltip %}
-              <i class="bi bi-info-circle crisp-compare-hint" data-bs-toggle="tooltip" title="{{ t(feature.tooltip) }}"></i>
-              {% endif %}
-            </td>
-            {% for plan in settings.plans or [] %}
-            {% set value = values[loop.index0] | trim if values and loop.index0 < values | length else '' %}
-            <td class="{% if plan.featured %}crisp-compare-featured{% endif %}">
-              {% if value == true or value == 'true' or value == 'yes' %}
-              <i class="bi bi-check-lg crisp-compare-yes" aria-label="{{ t('Included') }}"></i>
-              {% elif value == false or value == 'false' or value == 'no' %}
-              <i class="bi bi-dash crisp-compare-no" aria-label="{{ t('Not included') }}"></i>
-              {% elif value %}<span>{{ t(value) }}</span>
-              {% else %}<i class="bi bi-dash crisp-compare-no" aria-hidden="true"></i>{% endif %}
+            <th scope="row">{{ t(feature.name) }}{% if feature.tooltip %} <i class="bi bi-info-circle cr-muted" title="{{ t(feature.tooltip) }}" aria-label="{{ t(feature.tooltip) }}"></i>{% endif %}</th>
+            {% for plan in plans %}
+            {%- set value = (vals[loop.index0] | trim) if loop.index0 < vals | length else '' -%}{% set _shown = feature.get('values') or (t(feature.get('values_text')).split('\n') if feature.get('values_text') else []) %}{% if _shown | length != vals | length %}{% set _shown = vals %}{% endif %}{% set _shown_value = (_shown[loop.index0] | trim) if loop.index0 < _shown | length else value %}
+            <td class="{% if plan.featured %}cr-col-featured{% endif %}">
+              {% if value == true or value in ('true', 'yes') %}<span class="cr-yes" role="img" aria-label="{{ t('Included') }}"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
+              {% elif value == false or value in ('false', 'no') %}<span class="cr-no" role="img" aria-label="{{ t('Not included') }}">—</span>
+              {% elif value %}<span class="cr-mono">{{ _shown_value }}</span>{% else %}<span class="cr-no">—</span>{% endif %}
             </td>
             {% endfor %}
           </tr>
           {% endfor %}
         </tbody>
         {% if settings.show_cta_row %}
-        <tfoot>
-          <tr>
-            <td></td>
-            {% for plan in settings.plans or [] %}
-            <td class="{% if plan.featured %}crisp-compare-featured{% endif %}">
-              <a href="{{ plan.button_link or '#' }}" class="btn {% if plan.featured %}btn-primary{% else %}btn-secondary{% endif %}">{{ t(plan.button_text or 'Get Started') }}</a>
-            </td>
-            {% endfor %}
-          </tr>
-        </tfoot>
+        <tfoot><tr><td></td>{% for plan in plans %}<td class="{% if plan.featured %}cr-col-featured{% endif %}"><a href="{{ plan.button_link or '#' }}" class="btn btn-sm {% if plan.featured %}btn-primary{% else %}btn-outline-dark{% endif %}">{{ t(plan.button_text or 'Get started') }}</a></td>{% endfor %}</tr></tfoot>
         {% endif %}
       </table>
     </div>

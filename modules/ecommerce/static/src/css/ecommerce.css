@@ -854,26 +854,30 @@ input[type="checkbox"] {
   white-space: nowrap;
 }
 
+/* The shop's fields are drawn as .form-control / .form-select, the classes every theme styles,
+   and .shop-control / .shop-form-input carry only their SIZE. They used to draw their own
+   border, fill and focus ring, so no theme's field style reached the shop search, sort, cart
+   coupon or checkout. */
 .shop-control {
   box-sizing: border-box;
   height: var(--ec-control-h);
-  padding: 0 var(--ec-space-3);
-  border: 1px solid var(--theme-border);
-  border-radius: var(--theme-radius);
-  background: var(--theme-surface);
-  color: var(--ec-text);
+  padding-block: 0;
   font-size: var(--ec-text-base);
   line-height: 1.5;
-  transition: border-color var(--ec-transition), box-shadow var(--ec-transition);
 }
 
 select.shop-control {
+  /* Sized by its padding, like select.shop-form-input: a plain select draws its text at the
+     top of a fixed height. */
+  height: auto;
+  padding-block: 0.625rem;
   padding-inline-end: 2.25rem;
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
   /* currentColor via a mask, so the chevron follows the theme's text colour instead of the
-     baked-in grey a data: URI would freeze — that arrow was invisible on dark themes. */
+     baked-in grey a data: URI would freeze — that arrow was invisible on dark themes. Drops
+     .form-select's own arrow too. */
   background-image: none;
   position: relative;
 }
@@ -902,12 +906,6 @@ select.shop-control {
   pointer-events: none;
   opacity: 0.55;
   color: var(--ec-text);
-}
-
-.shop-control:focus {
-  outline: none;
-  border-color: var(--theme-primary);
-  box-shadow: var(--ec-focus-ring);
 }
 
 .shop-search .shop-control {
@@ -1217,6 +1215,54 @@ select.shop-control {
   opacity: 0.9;
 }
 
+/* The product page's main picture sits on the same ground as a product card's, from the theme's
+   colours. It was an inline `background: #f8f9fa`, which no theme could reach without !important,
+   so every tinted or dark shop showed the picture on a pale grey panel. */
+.product-gallery-main {
+  background: var(--ec-surface);
+  cursor: zoom-in;
+}
+
+/* Wide, not a card's portrait: the product page's picture spans half the page, and at 4:5 it
+   would push the price and the Add to Cart button below the fold. Outranks the card's ratio. */
+.product-card-image.product-gallery-main {
+  aspect-ratio: 3 / 2;
+}
+
+/* The filmstrip under the main picture. The server draws a shimmering square per picture and
+   the island replaces them with these, at the same size, so nothing below moves. */
+.product-gallery-thumbs {
+  display: flex;
+  gap: var(--ec-space-2);
+  margin-block-start: var(--ec-space-3);
+  overflow-x: auto;
+  padding-block-end: var(--ec-space-1);
+}
+
+.product-gallery-thumb {
+  flex: none;
+  width: 70px;
+  height: 70px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius-sm);
+  background-color: var(--ec-surface);
+  cursor: pointer;
+}
+
+.product-gallery-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.product-gallery-thumb.is-active {
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 1px var(--theme-primary);
+}
+
 /* =========================================================================
    Product card — ONE implementation
 
@@ -1348,9 +1394,13 @@ select.shop-control {
   color: var(--theme-danger-foreground);
 }
 
+/* A note to staff, not a sales message: a neutral chip in the page's own ink, with the page's
+   ground as its text — the strongest pairing every theme has, in both modes. It used to draw the
+   secondary grey under the PRIMARY colour's foreground, a pair no theme chose: near-black on
+   dark grey wherever the primary button takes dark text. A background takes its own foreground. */
 .product-badge-unpublished {
-  background: var(--theme-secondary);
-  color: var(--theme-primary-foreground);
+  background: var(--theme-text);
+  color: var(--theme-background);
 }
 
 /* Wishlist overlay — visible on touch, revealed on hover for pointers. */
@@ -2506,25 +2556,22 @@ a.cart-line-name:hover {
 .shop-form-input {
   width: 100%;
   height: var(--ec-control-h);
-  padding: 0 var(--ec-space-3);
-  border: 1px solid var(--theme-border);
-  border-radius: var(--theme-radius);
-  background: var(--theme-surface);
-  color: var(--ec-text);
+  padding-block: 0;
   font-size: var(--ec-text-base);
-  transition: border-color var(--ec-transition), box-shadow var(--ec-transition);
+}
+
+/* A dropdown is sized by its padding: as .form-select it is a plain (appearance: none) select,
+   which draws its text at the top of a fixed height instead of centring it. */
+select.shop-form-input {
+  height: auto;
+  padding-block: 0.625rem;
+  line-height: 1.5;
 }
 
 textarea.shop-form-input {
   height: auto;
   padding-block: var(--ec-space-3);
   min-height: 6rem;
-}
-
-.shop-form-input:focus {
-  outline: none;
-  border-color: var(--theme-primary);
-  box-shadow: var(--ec-focus-ring);
 }
 
 .shop-form-input:invalid:not(:placeholder-shown) {

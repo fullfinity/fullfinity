@@ -1,0 +1,35 @@
+{#- Video pop-up: a still in an outlined frame (the pipework drawing when there is no thumbnail) with a
+    square play button in the van colour. The player is written with data-src so a closed dialog fetches
+    nothing; the website module's modal handler swaps it in and out. -#}
+{%- set size = (settings.play_button_size | int) or 88 -%}
+{%- set scrim = settings.get('overlay_opacity') -%}
+{%- if scrim is none or scrim == '' %}{% set scrim = 0.25 %}{% endif -%}
+{%- set src = (settings.thumbnail or '/website_boxy_theme/static/images/bx-pipes.svg') | string -%}
+{%- set own = src.startswith('/website_boxy_theme/static/images/') -%}
+<section class="bx-sec bx-sec--band">
+  <div class="bx-wrap">
+    {% if settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--center">
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <figure class="bx-video mx-auto" style="max-width: {{ settings.max_width or '980px' }};">
+      <div class="bx-frame bx-video-frame">
+        {% if own %}<img src="{{ src }}" alt="{{ t(settings.thumbnail_alt or 'Video thumbnail') }}" loading="lazy">
+        {% else %}<img src="{{ settings.thumbnail | image(1024) }}" srcset="{{ settings.thumbnail | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 70vw" alt="{{ t(settings.thumbnail_alt or 'Video thumbnail') }}" loading="lazy">{% endif %}
+        {% if not own %}<span class="bx-video-scrim" style="opacity: {{ scrim | float }};"></span>{% endif %}
+        <button type="button" class="bx-play" data-bs-toggle="modal" data-bs-target="#videoModal-{{ section_id }}" aria-label="{{ t('Play video') }}" style="--bx-play: {{ size }}px;{% if settings.play_button_color %} --bx-play-bg: {{ settings.play_button_color }};{% endif %}">
+          <i class="bi bi-play-fill" aria-hidden="true"></i>
+        </button>
+      </div>
+      {% if settings.caption %}<figcaption class="bx-tag bx-tag--plain">{{ t(settings.caption) }}</figcaption>{% endif %}
+    </figure>
+  </div>
+  <div class="modal fade" id="videoModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl"><div class="modal-content bg-black border-0">
+      <div class="modal-header border-0 pb-0"><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="{{ t('Close') }}"></button></div>
+      <div class="modal-body p-0"><div class="ratio ratio-16x9">{{ video_player(settings, src_attr='data-src', force_autoplay=true, iframe_class='video-iframe', video_class='video-element') }}</div></div>
+    </div></div>
+  </div>
+</section>

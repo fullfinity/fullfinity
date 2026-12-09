@@ -1,0 +1,41 @@
+{#- Profiles: the people a buyer talks to, as wide cards. A square photo, or the initials on a gradient
+    plate; name and role in mono; a short bio; credentials as chips (one per line); languages, the
+    availability with a green dot, and the email and link at the foot. -#}
+{%- set people = settings.get('people') or [] -%}
+<section class="cr-section">
+  <div class="cr-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.eyebrow %}<span class="cr-label">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="cr-people">
+      {% for person in people %}
+      <article class="cr-card cr-person-card" data-cr-reveal>
+        <div class="cr-person-head">
+          <div class="cr-person-photo">
+            {% if person.image %}<img src="{{ person.image | image(256) }}" srcset="{{ person.image | image_srcset(128, 256, 512) }}" sizes="96px" alt="{{ person.name }}" loading="lazy">
+            {% else %}<span class="cr-plate cr-plate--{{ loop.index0 % 4 }}" aria-hidden="true">{% for part in (person.name or '?').split()[:2] %}{{ part[0] | upper }}{% endfor %}</span>{% endif %}
+          </div>
+          <div>
+            <h3 class="cr-h4 m-0">{{ person.name }}</h3>
+            {% if person.role %}<p class="cr-member-role">{{ t(person.role) }}</p>{% endif %}
+            {% if person.availability %}<p class="cr-avail"><span class="cr-live" aria-hidden="true"></span>{{ t(person.availability) }}</p>{% endif %}
+          </div>
+        </div>
+        {% if person.bio %}<p class="cr-muted m-0">{{ t(person.bio) }}</p>{% endif %}
+        {% if person.credentials_text %}<ul class="cr-chips">{% for line in t(person.credentials_text).split('\n') if line.strip() %}<li class="cr-chip cr-chip--line">{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+        {% if person.languages or person.email or person.link_text %}
+        <div class="cr-person-foot">
+          {% if person.languages %}<span class="cr-mono cr-muted"><i class="bi bi-translate" aria-hidden="true"></i> {{ t(person.languages) }}</span>{% endif %}
+          {% if person.email %}<a href="mailto:{{ person.email }}" class="cr-mono"><i class="bi bi-envelope" aria-hidden="true"></i> {{ person.email }}</a>{% endif %}
+          {% if person.link_text %}<a href="{{ person.link or '#' }}" class="cr-link">{{ t(person.link_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+        </div>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>

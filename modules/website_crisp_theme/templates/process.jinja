@@ -1,51 +1,29 @@
-{#- Crisp Theme: Process — a numbered sequence on hairlines.
-
-    Base draws connectors between circles. This pack has no rules to connect with, so the
-    sequence is carried by the numbering and the hairlines between steps; `show_connectors`
-    decides whether the steps close into one continuous list or separate into free-standing
-    blocks with space between them.
-
-    `layout` is honoured: vertical is the hairline list, horizontal an open row.
-    Vocabulary is the base module's: heading, subheading, layout, show_numbers,
-    show_connectors, steps -> title/description/icon. -#}
+{#- Process: numbered steps in mono (01, 02, ...) joined by a gradient line, on cards. Vertical layout
+    stacks them down a rail. -#}
+{%- set steps = settings.get('steps') or [] -%}
 {%- set vertical = settings.layout == 'vertical' -%}
-<section class="section-process py-5" style="background: var(--theme-band);">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="mb-5" style="max-width: 42rem;" data-animate>
-            {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="crisp-aside-text mb-0">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        {% if vertical %}
-        <div class="crisp-hairlines{% if not settings.show_connectors %} crisp-loose{% endif %}">
-            {% for step in settings.steps or [] %}
-            <div class="crisp-hairline" data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
-                <div class="crisp-hairline-mark">
-                    {% if settings.show_numbers %}<span class="crisp-hairline-index">{{ '%02d' % loop.index }}</span>
-                    {% elif step.icon %}<i class="bi bi-{{ step.icon }}" aria-hidden="true"></i>{% endif %}
-                </div>
-                <div>
-                    <h3 class="crisp-hairline-title">{{ t(step.title) }}</h3>
-                    {% if step.description %}<p class="crisp-hairline-text">{{ t(step.description) }}</p>{% endif %}
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-        {% else %}
-        <div class="crisp-steps-row">
-            {% for step in settings.steps or [] %}
-            <div class="crisp-step" data-animate data-animate-delay="{{ (loop.index0 % 4) * 60 }}">
-                <div class="crisp-step-mark">
-                    {% if settings.show_numbers %}<span class="crisp-hairline-index">{{ '%02d' % loop.index }}</span>
-                    {% elif step.icon %}<i class="bi bi-{{ step.icon }}" aria-hidden="true"></i>{% endif %}
-                </div>
-                <h3 class="crisp-hairline-title">{{ t(step.title) }}</h3>
-                {% if step.description %}<p class="crisp-hairline-text">{{ t(step.description) }}</p>{% endif %}
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
+<section class="cr-section cr-section--band cr-ground">
+  <div class="cr-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
+    {% endif %}
+    <ol class="cr-steps{% if vertical %} cr-steps--v{% else %} cr-steps--h{% endif %}{% if settings.show_connectors %} cr-steps--joined{% endif %}" style="--cr-cols: {{ [steps | length, 4] | min or 3 }};">
+      {% for step in steps %}
+      <li class="cr-step" data-cr-reveal>
+        <div class="cr-step-top">
+          {% if settings.show_numbers %}<span class="cr-step-no">{{ '%02d' % loop.index }}</span>{% elif step.icon %}<span class="cr-icon"><i class="bi bi-{{ step.icon }}" aria-hidden="true"></i></span>{% endif %}
+          {% if settings.show_connectors and not loop.last %}<span class="cr-step-line" aria-hidden="true"></span>{% endif %}
+        </div>
+        <div class="cr-card cr-step-card">
+          {% if step.icon and settings.show_numbers %}<i class="bi bi-{{ step.icon }} cr-step-icon" aria-hidden="true"></i>{% endif %}
+          <h3 class="cr-h4">{{ t(step.title) }}</h3>
+          {% if step.description %}<p class="cr-muted m-0">{{ t(step.description) }}</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
 </section>

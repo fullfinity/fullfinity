@@ -1,0 +1,113 @@
+{#- Header: every header style from one template, picked by the style the site CHOSE
+    (`chrome_identifier`), never by a stored setting. A calm bar on the page ground: an arch-shaped
+    monogram beside the name in Fraunces, links as soft pills, and the booking button always in reach.
+
+    classic      brand left, links and the booking button right; the hours strip above (optional)
+    centered     the brand centred, telephone left, actions right, links beneath
+    transparent  one row over the first section until the page scrolls
+    contact      the hours strip (opening hours, telephone, email) above, then the classic bar
+    drawer       brand, telephone and button; the links in a side drawer at every width -#}
+{%- set layout = (chrome_identifier or 'header_classic') | replace('header_', '') -%}
+{%- set brand = brand_name or website_name or company_name or site_name or 'Home' -%}
+{%- set phone = settings.phone or company_phone or '' -%}
+{%- set util = layout in ('classic', 'centered', 'contact') and settings.show_utility and (settings.utility_text or phone) -%}
+{%- set nav_id = 'pmNav' ~ layout | capitalize -%}
+{%- set pin = 'fixed-top' if layout == 'transparent' else ('sticky-top' if settings.sticky else '') -%}
+
+{%- macro brand_link() -%}
+<a class="navbar-brand pm-brand" href="/">
+  {%- if website_logo or company_logo %}{{ chrome_logo_imgs(brand) }}
+  {%- else %}<span class="pm-brandmark" aria-hidden="true">{{ brand[:1] | upper }}</span><span>{{ brand }}</span>{% endif -%}
+</a>
+{%- endmacro -%}
+
+{%- macro tel(extra='') -%}
+{%- if phone %}<a class="pm-tel {{ extra }}" href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone" aria-hidden="true"></i>{{ phone }}</a>{% endif -%}
+{%- endmacro -%}
+
+{%- macro cta(extra='') -%}
+{%- if settings.cta_label %}<a href="{{ settings.cta_link or '#' }}" class="btn btn-primary {{ extra }}">{{ t(settings.cta_label) }}</a>{% endif -%}
+{%- endmacro -%}
+
+<div class="pm-header pm-header--{{ layout }} {{ pin }}"{% if layout == 'transparent' %} id="pmBarTransparent"{% endif %}>
+  {% if util %}
+  <div class="pm-util">
+    <div class="pm-wrap pm-util-inner">
+      <span><span class="pm-sprig" aria-hidden="true"></span>{{ t(settings.utility_text or '') }}</span>
+      <span class="pm-util-side">
+        {% if phone %}<a href="tel:{{ phone | replace(' ', '') }}">{{ phone }}</a>{% endif %}
+        {% if company_email %}<a href="mailto:{{ company_email }}">{{ company_email }}</a>{% endif %}
+      </span>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if layout == 'drawer' %}
+  <nav class="navbar site-header site-header--drawer pm-bar" aria-label="{{ t('Main') }}">
+    <div class="pm-wrap">
+      {{ brand_link() }}
+      <div class="pm-bar-end">
+        {{ tel('d-none d-md-inline-flex me-2') }}
+        {{ cta('d-none d-sm-inline-block') }}
+        <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+        <button class="btn pm-btn-soft" type="button" data-bs-toggle="offcanvas" data-bs-target="#pmDrawer" aria-controls="pmDrawer" aria-label="{{ t('Open menu') }}"><i class="bi bi-list" aria-hidden="true"></i> <span class="d-none d-md-inline">{{ t('Menu') }}</span></button>
+      </div>
+    </div>
+  </nav>
+  {% elif layout == 'centered' %}
+  <nav class="navbar navbar-expand-lg site-header site-header--centered pm-bar" aria-label="{{ t('Main') }}">
+    <div class="pm-wrap">
+      <div class="pm-center-row">
+        <span>{{ tel() }}</span>
+        {{ brand_link() }}
+        <div class="pm-bar-end">
+          <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+          {{ cta('d-none d-lg-inline-block') }}
+          {{ chrome_collapse_toggle(nav_id) }}
+        </div>
+      </div>
+      <div class="collapse navbar-collapse" id="{{ nav_id }}">
+        <ul class="navbar-nav align-items-lg-center">{{ chrome_nav_items() }}{{ chrome_menu_actions() }}</ul>
+        <div class="d-lg-none mt-3 d-flex flex-wrap gap-3 align-items-center">{{ cta() }}{{ tel() }}</div>
+      </div>
+    </div>
+  </nav>
+  {% else %}
+  <nav class="navbar navbar-expand-lg site-header site-header--{{ layout }} pm-bar" aria-label="{{ t('Main') }}">
+    <div class="pm-wrap">
+      {{ brand_link() }}
+      <div class="pm-bar-end order-lg-last">
+        <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+        {% if layout == 'contact' and not util %}{{ tel('d-none d-xl-inline-flex me-2') }}{% endif %}
+        {{ cta('d-none d-lg-inline-block') }}
+        {{ chrome_collapse_toggle(nav_id) }}
+      </div>
+      <div class="collapse navbar-collapse" id="{{ nav_id }}">
+        <ul class="navbar-nav ms-lg-auto me-lg-3 align-items-lg-center">{{ chrome_nav_items() }}{{ chrome_menu_actions() }}</ul>
+        <div class="d-lg-none mt-3 d-flex flex-wrap gap-3 align-items-center">{{ cta() }}{{ tel() }}</div>
+      </div>
+    </div>
+  </nav>
+  {% endif %}
+</div>
+{% if layout == 'transparent' %}<div data-component="PrimeHeaderScroll" data-props='{"id": "pmBarTransparent", "threshold": {{ settings.get('scroll_threshold') | int(24) }}}'></div>{% endif %}
+
+{% if layout == 'drawer' %}
+<div class="offcanvas offcanvas-end pm-drawer" tabindex="-1" id="pmDrawer" aria-labelledby="pmDrawerLabel">
+  <div class="offcanvas-header"><span class="pm-eyebrow m-0" id="pmDrawerLabel">{{ t('Menu') }}</span><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="{{ t('Close') }}"></button></div>
+  <div class="offcanvas-body">
+    <span class="pm-bot" aria-hidden="true"></span>
+    <ul class="pm-drawer-nav">
+      {% for item in nav_items or [] %}
+      <li>
+        <a href="{{ item.url or '#' }}"{% if item.open_in_new_tab %} target="_blank" rel="noopener"{% endif %}>{{ t(item.label) }}</a>
+        {% if item.children %}<ul class="pm-drawer-sub">{% for child in item.children %}<li><a href="{{ child.url or '#' }}">{{ t(child.label) }}</a></li>{% endfor %}</ul>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {{ cta('btn-lg w-100') }}
+    <ul class="navbar-nav">{{ chrome_menu_actions() }}</ul>
+    {{ tel() }}
+  </div>
+</div>
+{% endif %}

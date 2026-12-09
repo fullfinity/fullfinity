@@ -1,0 +1,51 @@
+{#- Timetable: the live session calendar, drawn as a week view in a window. One column per day in the
+    order Days lists them, each session an event chip with its time in mono, its name, the level and
+    host. A session whose Day matches the source text of a line sits under it; the day names shown
+    are translated, line for line. Sessions on other days are listed after. On a phone the days
+    stack. -#}
+{%- set days = (settings.days_text or '').split('\n') | map('trim') | select | list -%}
+{%- set shown_days = t(settings.days_text or '').split('\n') | map('trim') | select | list -%}
+{%- if shown_days | length != days | length %}{% set shown_days = days %}{% endif -%}
+{%- set classes = settings.get('classes') or [] -%}
+{%- set others = [] -%}{%- for c in classes %}{% if (c.day or '') not in days %}{% set _ = others.append(c) %}{% endif %}{% endfor -%}
+<section class="cr-section cr-section--band cr-ground">
+  <div class="cr-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.eyebrow %}<span class="cr-label">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="cr-window cr-week" data-cr-reveal>
+      <div class="cr-app-bar"><span class="cr-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="cr-week-grid" style="--cr-days: {{ [days | length, 7] | min or 1 }};">
+        {% for day in days %}{% set day_index = loop.index0 %}
+        <div class="cr-week-day">
+          <h3 class="cr-week-name">{{ shown_days[day_index] }}</h3>
+          {% for c in classes if (c.day or '') == day %}
+          <div class="cr-event cr-event--{{ loop.index0 % 3 }}">
+            {% if c.time %}<span class="cr-event-time">{{ t(c.time) }}</span>{% endif %}
+            <b>{{ t(c.name or '') }}</b>
+            {% if c.level or c.instructor %}<small>{{ t(c.level or '') }}{% if c.level and c.instructor %} · {% endif %}{{ t(c.instructor or '') }}</small>{% endif %}
+            {% if c.note %}<span class="cr-chip">{{ t(c.note) }}</span>{% endif %}
+          </div>
+          {% else %}<p class="cr-week-empty">{{ t('No sessions') }}</p>{% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% if others %}
+    <div class="cr-week-others" data-cr-reveal>
+      <p class="cr-plist-title">{{ t('Other days') }}</p>
+      <ul>{% for c in others %}<li><span class="cr-mono">{{ t(c.day or '') }} {{ t(c.time or '') }}</span><b>{{ t(c.name or '') }}</b>{% if c.level %}<span class="cr-muted">{{ t(c.level) }}</span>{% endif %}{% if c.instructor %}<span class="cr-muted">{{ t(c.instructor) }}</span>{% endif %}{% if c.note %}<span class="cr-chip">{{ t(c.note) }}</span>{% endif %}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if settings.note or settings.cta_text %}
+    <div class="cr-plist-foot" data-cr-reveal>
+      {% if settings.note %}<p class="cr-mono cr-muted m-0">{{ t(settings.note) }}</p>{% endif %}
+      {% if settings.cta_text %}<a href="{{ settings.cta_link or '#' }}" class="btn btn-primary cr-shine">{{ t(settings.cta_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>

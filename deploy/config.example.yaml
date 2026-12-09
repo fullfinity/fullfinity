@@ -16,15 +16,12 @@ DB_POOL_MIN_CONNECTIONS: 5     # kept-open connections per DB per worker
 DB_POOL_MAX_CONNECTIONS: 10    # peak concurrency per DB per worker
 # DB_MAX_INACTIVE_LIFETIME: 300  # seconds an idle connection lingers before it's closed
 #
-# Multi-tenant SaaS behind PgBouncer:
-#   * SESSION mode (recommended, the compatible default): leave DB_STATEMENT_CACHE_SIZE
-#     unset. Session mode pins one Postgres backend to each pooled connection for its whole
-#     life, so set DB_POOL_MIN_CONNECTIONS: 0 (and e.g. DB_MAX_INACTIVE_LIFETIME: 120) so an
-#     idle tenant's pool drains its connections and hands those backends back to PgBouncer —
-#     otherwise every tenant pins min_size backends forever.
-#   * TRANSACTION mode: additionally set DB_STATEMENT_CACHE_SIZE: 0 (below) so reused backends
-#     don't collide on named prepared statements.
-# DB_STATEMENT_CACHE_SIZE: 100   # per-connection prepared-statement cache; 0 for txn-mode pooling
+# Many databases on one server: set DB_POOL_MIN_CONNECTIONS: 0 and e.g.
+# DB_MAX_INACTIVE_LIFETIME: 60, so an idle database's pool closes its connections instead of
+# holding Postgres backends forever, and size Postgres's max_connections for the peak.
+# A pooler in front of Postgres must run in SESSION mode: transaction and statement pooling
+# are not supported (module operations rely on a session-level lock).
+# DB_STATEMENT_CACHE_SIZE: 1000  # per-connection prepared-statement cache
 
 # Show database selector on login
 SHOW_DBS: true

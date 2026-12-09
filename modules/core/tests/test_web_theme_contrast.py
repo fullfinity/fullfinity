@@ -483,3 +483,40 @@ class TestPrimaryForegroundContrast(TestCase):
             "`primary-foreground` beside `primary` (in the theme's CSS block for that mode, or "
             "in the preset's settings):\n  " + "\n  ".join(offenders),
         )
+
+
+#: Status fills carry words: a shop card's "Best Seller" and "New", a stock or payment badge.
+#: That is small text, so it takes the text threshold, not the 3:1 a mark needs.
+_MIN_STATUS_TEXT_CONTRAST = 4.5
+_STATUS_ROLES = ("success", "warning", "danger")
+
+
+class TestStatusForegroundContrast(TestCase):
+    async def test_every_palette_pairs_each_status_with_a_readable_foreground(self):
+        """In every palette a page can render, each status colour's text clears 4.5:1 on it.
+
+        Nothing fails when it does not: the badge draws, and its label is simply hard to read.
+        Three shipped themes had a pair below it (Business's brass "Best Seller" in near-black,
+        Crisp's green and amber, Boxy's green), found by a person looking at a screenshot.
+        """
+        palettes = list(_palettes())
+        self.assertGreater(len(palettes), 6, "too few palettes discovered — the audit is passing vacuously")
+        offenders = []
+        for name, roles in palettes:
+            for role in _STATUS_ROLES:
+                fill, text = _resolve(roles, role), _resolve(roles, f"{role}-foreground")
+                if not fill or not text:
+                    offenders.append(f"{name}: {role} {roles.get(role)!r} / foreground "
+                                     f"{roles.get(role + '-foreground')!r} do not resolve to colours")
+                    continue
+                ratio = _contrast(fill, text)
+                if ratio < _MIN_STATUS_TEXT_CONTRAST:
+                    offenders.append(f"{name}: {role} text {text} on {fill} is {ratio:.2f}:1")
+        self.assertEqual(
+            offenders,
+            [],
+            "A palette's status colour and its text do not contrast, so a badge drawn in it "
+            "(Best Seller, New, a stock or payment status) is hard to read. Darken the colour or "
+            "change its `-foreground` (in the theme's CSS block for that mode, or in the preset's "
+            "settings):\n  " + "\n  ".join(offenders),
+        )

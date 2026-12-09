@@ -1,0 +1,30 @@
+{#- Logo grid as a ruled register: each cell the mark (or the name set as a wordmark when there is
+    no logo), the name, its category in small caps and a line about it. -#}
+{%- set items = settings.get('items') or [] -%}
+{%- macro head(settings, split=true) -%}
+{% if settings.heading or settings.subheading %}
+<header class="bz-head{% if split %} bz-head--split{% endif %}" data-bz-reveal>
+  {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+  {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+</header>
+{% endif %}
+{%- endmacro -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow) if settings.eyebrow else t('Associations') }}</span></div>
+    <div>
+      {{ head(settings) }}
+      <div class="bz-register" style="--bz-cols: {{ (settings.columns | int) or 4 }};" data-bz-reveal>
+        {% for i in items %}
+        {% if i.link %}<a class="bz-register-cell" href="{{ i.link }}" target="_blank" rel="noopener">{% else %}<div class="bz-register-cell">{% endif %}
+          <span class="bz-register-mark">{% if i.logo %}<img src="{{ i.logo | image(256) }}" alt="{{ i.name or '' }}" loading="lazy">{% else %}<span>{{ i.name }}</span>{% endif %}</span>
+          {% if i.category %}<span class="bz-label">{{ t(i.category) }}</span>{% endif %}
+          {% if i.logo and i.name %}<b>{{ i.name }}</b>{% endif %}
+          {% if i.description %}<p>{{ t(i.description) }}</p>{% endif %}
+        {% if i.link %}</a>{% else %}</div>{% endif %}
+        {% endfor %}
+      </div>
+      {% if settings.cta_text %}<div class="mt-4"><a href="{{ settings.cta_link or '#' }}" class="bz-link">{{ t(settings.cta_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+    </div>
+  </div>
+</section>

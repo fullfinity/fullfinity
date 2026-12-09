@@ -122,6 +122,12 @@
   identifier: theme_form_view
   type: Form
   model: WebsiteTheme
+  # Only what a site owner can act on. A theme's file lists, variables, settings schema and
+  # presets are loaded from its module's files on install and rewritten on every update, so
+  # editing them here never lasted, and before install they read as `[]`. A site owner
+  # changes colours and fonts in the page builder's Theme panel. The name is the record's
+  # display name and comes from those same files, so it is shown in the header, not as an
+  # editable title.
   arch:
   - type: statusbar
     name: state
@@ -129,6 +135,12 @@
       colors:
         Installed: green
         Not Installed: gray
+  - type: statusbar
+    name: is_current_theme
+    properties:
+      visible: Q(is_current_theme='Current Theme')
+      colors:
+        Current Theme: blue
   - type: actionButton
     anchor: install_module
     properties:
@@ -141,84 +153,33 @@
       groups:
       - core_admin
   - type: actionButton
+    anchor: action_activate
+    properties:
+      icon: Check
+      method: action_activate
+      # The theme already running has nothing to activate.
+      visible: ~Q(is_current_theme='Current Theme')
+      primary: Q(state='Installed')
+      hint: Click on Activate to use this theme on your website.
+      groups:
+      - core_admin
+  - type: actionButton
     anchor: action_open_showcase
     properties:
       label: Preview
       icon: Eye
       method: action_open_showcase
       hint: Click on Preview to see this theme's look and sample layouts before you commit to it.
-  # The theme's identity and the module that ships it sit in the Properties rail; the
-  # canvas is what the theme is made of — its assets and styling.
-  - type: propertiesPanel
+  - type: row
     content:
-    - type: field
-      name: name
-      properties:
-        nolabel: true
-        size: lg
-        placeholder: Theme Name
-    - type: field
-      name: description
-      properties:
-        widget: Text
-        size: sm
-        nolabel: true
-        c: dimmed
-    # Carries the `settings` anchor of the former Settings tab, which held these fields.
     - type: column
-      title: Module
-      anchor: settings
+      span: 12
       content:
       - type: field
-        name: identifier
+        name: description
         properties:
-          readonly: true
-      - type: field
-        name: theme_module
-        properties:
-          readonly: true
-  - type: tabs
-    content:
-    - type: tab
-      title: Assets
-      anchor: assets
-      properties:
-        icon: Image
-      content:
-      - type: row
-        content:
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: css_files
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: js_files
-    - type: tab
-      title: Styling
-      anchor: styling
-      properties:
-        icon: Palette
-      content:
-      - type: row
-        content:
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: css_variables
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: settings_schema
-          - type: field
-            name: settings_data
-      - type: field
-        name: presets
+          widget: Text
+          nolabel: true
 - data_type: UiView
   name: theme_search_view
   identifier: theme_search_view

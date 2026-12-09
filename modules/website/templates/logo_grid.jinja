@@ -1,0 +1,28 @@
+{#- Logo Grid: named logos with a category and a short note. -#}
+{%- set cols = (settings.columns | int) or 4 -%}
+<section class="py-5">
+  <div class="container">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="text-center mb-5 mx-auto" style="max-width: 46rem;">
+      {% if settings.eyebrow %}<p class="text-uppercase small fw-semibold text-primary mb-2">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="display-6 fw-bold mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead text-muted mb-0">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="row row-cols-2 row-cols-md-3 row-cols-lg-{{ cols }} g-3">
+      {% for item in settings.get('items') or [] %}
+      <div class="col">
+        {% if item.link %}<a href="{{ item.link }}" class="card h-100 text-decoration-none text-reset">{% else %}<div class="card h-100">{% endif %}
+          <div class="card-body">
+            {% if item.logo %}<img src="{{ item.logo|image(256) }}" alt="{{ t(item.name) }}" style="max-height: 2.5rem; max-width: 100%;" class="mb-3" loading="lazy">{% endif %}
+            <div class="fw-semibold">{{ t(item.name) }}</div>
+            {% if item.category %}<div class="text-primary small">{{ t(item.category) }}</div>{% endif %}
+            {% if item.description %}<p class="text-muted small mb-0 mt-2">{{ t(item.description) }}</p>{% endif %}
+          </div>
+        {% if item.link %}</a>{% else %}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% if settings.cta_text %}<div class="text-center mt-4"><a href="{{ settings.cta_link or '#' }}" class="btn btn-outline-primary">{{ t(settings.cta_text) }}</a></div>{% endif %}
+  </div>
+</section>

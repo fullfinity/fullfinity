@@ -1,0 +1,114 @@
+{#- Header: every header style from one template, picked by the style the site CHOSE
+    (`chrome_identifier`), never by a stored setting. Thin and quiet so the work is the loudest
+    thing on the page: the brand with its signal square, the menu in small type, and one button.
+
+    classic      brand, menu and button on one ruled row
+    centered     the brand centred, the menu centred on a second row beneath
+    transparent  one row floating over the first section until the page scrolls
+    contact      the availability line above (what the studio is taking on, phone), then classic
+    drawer       brand and a Menu button at every width; the menu opens full screen as a numbered
+                 index set at display size -#}
+{%- set layout = (chrome_identifier or 'header_classic') | replace('header_', '') -%}
+{%- set brand = brand_name or website_name or company_name or site_name or 'Home' -%}
+{%- set phone = settings.phone or company_phone or '' -%}
+{%- set line = layout in ('classic', 'centered', 'contact') and settings.show_utility and (settings.utility_text or phone) -%}
+{%- set nav_id = 'obNav' ~ layout | capitalize -%}
+{%- set pin = 'fixed-top' if layout == 'transparent' else ('sticky-top' if settings.sticky else '') -%}
+
+{%- macro brand_link() -%}
+<a class="navbar-brand ob-brand" href="/">
+  {%- if website_logo or company_logo %}{{ chrome_logo_imgs(brand) }}
+  {%- else %}<span>{{ brand }}</span><span class="ob-brand-square" aria-hidden="true"></span>{% endif -%}
+</a>
+{%- endmacro -%}
+
+{%- macro cta(extra='') -%}
+{%- if settings.cta_label %}<a href="{{ settings.cta_link or '#' }}" class="btn btn-primary btn-sm ob-header-cta {{ extra }}">{{ t(settings.cta_label) }}<i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>{% endif -%}
+{%- endmacro -%}
+
+<div class="ob-header ob-header--{{ layout }} {{ pin }}">
+  {% if line %}
+  <div class="ob-line">
+    <div class="ob-wrap ob-line-inner">
+      <span class="ob-line-status">{% if settings.utility_text %}<span class="ob-live" aria-hidden="true"></span>{{ t(settings.utility_text) }}{% endif %}</span>
+      <span class="ob-line-side">
+        {% if phone %}<a href="tel:{{ phone | replace(' ', '') }}">{{ phone }}</a>{% endif %}
+        {% if company_email %}<a href="mailto:{{ company_email }}" class="d-none d-md-inline">{{ company_email }}</a>{% endif %}
+      </span>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if layout == 'drawer' %}
+  <nav class="navbar site-header site-header--drawer">
+    <div class="ob-wrap ob-bar">
+      {{ brand_link() }}
+      <div class="ob-bar-end">
+        <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+        {{ cta('d-none d-md-inline-flex') }}
+        <button class="ob-menu-btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#obDrawer" aria-controls="obDrawer"><span class="ob-menu-lines" aria-hidden="true"></span>{{ t('Menu') }}</button>
+      </div>
+    </div>
+  </nav>
+  {% elif layout == 'centered' %}
+  <nav class="navbar navbar-expand-lg site-header site-header--centered">
+    <div class="ob-wrap ob-bar">
+      <div class="ob-center-row">
+        <span class="d-none d-lg-block">{{ cta() }}</span>
+        {{ brand_link() }}
+        <div class="ob-bar-end">
+          <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+          {{ chrome_collapse_toggle(nav_id) }}
+        </div>
+      </div>
+      <div class="collapse navbar-collapse" id="{{ nav_id }}">
+        <ul class="navbar-nav align-items-lg-center">{{ chrome_nav_items() }}{{ chrome_menu_actions() }}</ul>
+        {{ cta('d-lg-none mt-2') }}
+      </div>
+    </div>
+  </nav>
+  {% else %}
+  <nav class="navbar navbar-expand-lg site-header site-header--{{ layout }}"{% if layout == 'transparent' %} id="obBarTransparent"{% endif %}>
+    <div class="ob-wrap ob-bar">
+      {{ brand_link() }}
+      <div class="ob-bar-end order-lg-last">
+        <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+        {{ cta('d-none d-lg-inline-flex') }}
+        {{ chrome_collapse_toggle(nav_id) }}
+      </div>
+      <div class="collapse navbar-collapse" id="{{ nav_id }}">
+        <ul class="navbar-nav ms-lg-auto me-lg-3 align-items-lg-center">{{ chrome_nav_items() }}{{ chrome_menu_actions() }}</ul>
+        {{ cta('d-lg-none mt-2 mb-2') }}
+      </div>
+    </div>
+  </nav>
+  {% if layout == 'transparent' %}
+  <div data-component="ObsidianHeaderScroll" data-props='{"id": "obBarTransparent", "threshold": {{ settings.get('scroll_threshold') | int(24) }}}'></div>
+  {% endif %}
+  {% endif %}
+</div>
+
+{% if layout == 'drawer' %}
+<div class="offcanvas offcanvas-end ob-drawer ob-stage" tabindex="-1" id="obDrawer" aria-labelledby="obDrawerLabel">
+  <div class="offcanvas-header ob-wrap">
+    <span class="ob-kicker m-0" id="obDrawerLabel">{{ t('Menu') }}</span>
+    <button type="button" class="ob-menu-btn" data-bs-dismiss="offcanvas">{{ t('Close') }}<i class="bi bi-x-lg" aria-hidden="true"></i></button>
+  </div>
+  <div class="offcanvas-body ob-wrap">
+    <ol class="ob-drawer-nav">
+      {% for item in nav_items or [] %}
+      <li>
+        <a href="{{ item.url or '#' }}"{% if item.open_in_new_tab %} target="_blank" rel="noopener"{% endif %}><span class="ob-num">{{ '%02d' | format(loop.index) }}</span>{{ t(item.label) }}</a>
+        {% if item.children %}<ul class="ob-drawer-sub">{% for child in item.children %}<li><a href="{{ child.url or '#' }}">{{ t(child.label) }}</a></li>{% endfor %}</ul>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    <div class="ob-drawer-foot">
+      {{ cta('btn-lg') }}
+      {% if phone %}<a href="tel:{{ phone | replace(' ', '') }}" class="ob-link">{{ phone }}</a>{% endif %}
+      {% if company_email %}<a href="mailto:{{ company_email }}" class="ob-link">{{ company_email }}</a>{% endif %}
+      <ul class="navbar-nav flex-row flex-wrap align-items-center gap-2">{{ chrome_menu_actions() }}</ul>
+    </div>
+  </div>
+</div>
+{% endif %}

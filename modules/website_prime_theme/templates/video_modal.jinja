@@ -1,0 +1,35 @@
+{#- Video pop-up: a rounded still (the theme's illustration when there is no thumbnail) with a soft
+    round play button. The player is written with data-src so a closed dialog fetches nothing; the
+    website module's modal handler swaps it in and out. -#}
+{%- set size = (settings.play_button_size | int) or 80 -%}
+{%- set scrim = settings.get('overlay_opacity') -%}
+{%- if scrim is none or scrim == '' %}{% set scrim = 0.2 %}{% endif -%}
+{%- set img = (settings.thumbnail or '') | string -%}
+{%- set art = not img or img.startswith('/website_prime_theme/static/images/') -%}
+<section class="pm-sec pm-sec--band">
+  <div class="pm-wrap">
+    {% if settings.heading or settings.subheading %}
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <figure class="pm-video" style="max-width: {{ (settings.max_width or '1040px') | css_px }};" data-pm-reveal>
+      <div class="pm-video-frame">
+        {% if art %}<div class="pm-art" aria-hidden="true"><img src="{{ img or '/website_prime_theme/static/images/pm-studio.svg' }}" alt="" style="object-position: center 70%;"></div>
+        {% else %}<img src="{{ settings.thumbnail | image(1024) }}" srcset="{{ settings.thumbnail | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 70vw" alt="{{ t(settings.thumbnail_alt or 'Video thumbnail') }}" loading="lazy" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;">
+        <span style="position: absolute; inset: 0; background: rgba(0, 0, 0, {{ scrim | float }});"></span>{% endif %}
+        <button type="button" class="pm-play" data-bs-toggle="modal" data-bs-target="#videoModal-{{ section_id }}" aria-label="{{ t('Play video') }}" style="--pm-play: {{ size }}px;{% if settings.play_button_color %} --pm-play-bg: {{ settings.play_button_color | css_px }};{% endif %}">
+          <span class="pm-play-btn"><i class="bi bi-play-fill" aria-hidden="true"></i></span>
+        </button>
+      </div>
+      {% if settings.caption %}<figcaption>{{ t(settings.caption) }}</figcaption>{% endif %}
+    </figure>
+  </div>
+  <div class="modal fade" id="videoModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl"><div class="modal-content bg-black border-0">
+      <div class="modal-header border-0 pb-0"><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="{{ t('Close') }}"></button></div>
+      <div class="modal-body p-0"><div class="ratio ratio-16x9">{{ video_player(settings, src_attr='data-src', force_autoplay=true, iframe_class='video-iframe', video_class='video-element') }}</div></div>
+    </div></div>
+  </div>
+</section>

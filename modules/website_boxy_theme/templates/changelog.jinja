@@ -1,0 +1,29 @@
+{#- Changelog: what's new, pinned up like notices on the yard board. Each entry a card with its version and
+    date on stickers, a headline, a line about it and the changes as ticks. -#}
+{%- set releases = settings.get('releases') or [] -%}
+<section class="bx-sec">
+  <div class="bx-wrap">
+    <div class="bx-split bx-split--top">
+      <header class="bx-head">
+        {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+        {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.link_text %}<a href="{{ settings.link or '#' }}" class="bx-more">{{ t(settings.link_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+      </header>
+      <ol class="bx-log">
+        {% for r in releases %}
+        <li class="bx-box bx-box--pad bx-log-entry">
+          <div class="bx-log-meta">
+            {% if r.version %}<span class="bx-tag{% if not loop.first %} bx-tag--plain{% endif %}">{{ t(r.version) }}</span>{% endif %}
+            {% if r.date %}<time class="bx-muted bx-small">{{ t(r.date) }}</time>{% endif %}
+          </div>
+          {% if r.title %}<h3 class="bx-h3">{{ t(r.title) }}</h3>{% endif %}
+          {% if r.summary %}<p class="m-0">{{ t(r.summary) }}</p>{% endif %}
+          {% set changes = t(r.changes_text or '').split('\n') | map('trim') | select | list %}
+          {% if changes %}<ul class="bx-ticks bx-ticks--sm">{% for c in changes %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+  </div>
+</section>

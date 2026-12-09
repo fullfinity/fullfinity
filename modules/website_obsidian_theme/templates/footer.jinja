@@ -1,92 +1,84 @@
-{#- Obsidian Theme: Footer - Light/Dark mode support -#}
+{#- Footer: every footer style from one template, picked by the style the site chose, on the stage.
+    The studio's name closes the page set across its full width, like the last frame of a film.
 
-<footer class="section-footer" style="background: var(--theme-footer_bg); padding: 4rem 0 0; border-top: 1px solid var(--theme-border);">
-    <div class="container">
-        <div class="row g-4 g-lg-5">
-            <div class="col-lg-4">
-                {% if settings.logo %}
-                <img src="{{ settings.logo|image(512) }}" alt="{{ t(settings.company_name or 'Logo') }}" style="height: 24px; width: auto; margin-bottom: 1rem;">
-                {% else %}
-                <div style="font-size: 1.125rem; font-weight: 600; color: var(--theme-heading_color); margin-bottom: 1rem;">
-                    {{ t(settings.company_name or 'Company') }}
-                </div>
-                {% endif %}
+    footer    brand line, description and social beside the link columns, then the name
+    mega      the same, with the Newsletter app's sign-up when that app is installed
+    cta       a closing title card ("Got a brief?") with its last word outlined, then the columns
+    minimal   the name and the bottom row alone
 
-                {% if settings.description %}
-                <p style="font-size: 0.875rem; color: var(--theme-footer_text_muted); max-width: 280px; line-height: 1.6; margin-bottom: 1.5rem;">
-                    {{ t(settings.description) }}
-                </p>
-                {% endif %}
-
-                {% if settings.show_social %}
-                <div class="d-flex gap-2">
-                    {% if settings.social_twitter %}
-                    <a href="{{ settings.social_twitter }}" target="_blank" rel="noopener" class="footer-social-link" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); color: var(--theme-footer_text_muted);" aria-label="X">
-                        <i class="bi bi-twitter-x" style="font-size: 0.75rem;"></i>
-                    </a>
-                    {% endif %}
-                    {% if settings.social_linkedin %}
-                    <a href="{{ settings.social_linkedin }}" target="_blank" rel="noopener" class="footer-social-link" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); color: var(--theme-footer_text_muted);" aria-label="LinkedIn">
-                        <i class="bi bi-linkedin" style="font-size: 0.75rem;"></i>
-                    </a>
-                    {% endif %}
-                    {% if settings.social_github %}
-                    <a href="{{ settings.social_github }}" target="_blank" rel="noopener" class="footer-social-link" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); color: var(--theme-footer_text_muted);" aria-label="GitHub">
-                        <i class="bi bi-github" style="font-size: 0.75rem;"></i>
-                    </a>
-                    {% endif %}
-                    {% if settings.social_facebook %}
-                    <a href="{{ settings.social_facebook }}" target="_blank" rel="noopener" class="footer-social-link" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); color: var(--theme-footer_text_muted);" aria-label="Facebook">
-                        <i class="bi bi-facebook" style="font-size: 0.75rem;"></i>
-                    </a>
-                    {% endif %}
-                    {% if settings.social_instagram %}
-                    <a href="{{ settings.social_instagram }}" target="_blank" rel="noopener" class="footer-social-link" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); color: var(--theme-footer_text_muted);" aria-label="Instagram">
-                        <i class="bi bi-instagram" style="font-size: 0.75rem;"></i>
-                    </a>
-                    {% endif %}
-                </div>
-                {% endif %}
-            </div>
-
-            {% for column in settings.link_columns or [] %}
-            <div class="col-6 col-lg-2">
-                <h6 style="font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--theme-footer_text_muted); margin-bottom: 1rem;">
-                    {{ t(column.title) }}
-                </h6>
-                <ul style="list-style: none; padding: 0; margin: 0;">
-                    {% for link in column.links or [] %}
-                    <li style="margin-bottom: 0.5rem;">
-                        <a href="{{ link.url or '#' }}" style="font-size: 0.8125rem; color: var(--theme-footer_text);">
-                            {{ t(link.label) }}
-                        </a>
-                    </li>
-                    {% endfor %}
-                </ul>
-            </div>
-            {% endfor %}
-        </div>
-
-        <div style="border-top: 1px solid var(--theme-border); padding: 1.5rem 0; margin-top: 3rem;">
-            <div class="row align-items-center">
-                <div class="col-md-6">
-                    <p style="font-size: 0.75rem; color: var(--theme-footer_text_muted); margin: 0;">
-                        {{ t(settings.copyright or '© ' ~ now.year ~ ' ' ~ (settings.company_name or 'Company') ~ '. All rights reserved.') }}
-                    </p>
-                </div>
-                {% if settings.show_legal_links %}
-                <div class="col-md-6">
-                    <div class="d-flex gap-4 justify-content-md-end mt-3 mt-md-0">
-                        {% if settings.privacy_link %}
-                        <a href="{{ settings.privacy_link }}" style="font-size: 0.75rem; color: var(--theme-footer_text_muted);">{{ t('Privacy') }}</a>
-                        {% endif %}
-                        {% if settings.terms_link %}
-                        <a href="{{ settings.terms_link }}" style="font-size: 0.75rem; color: var(--theme-footer_text_muted);">{{ t('Terms') }}</a>
-                        {% endif %}
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-        </div>
+    Link columns are a title and `Label|URL` lines, the key every footer style stores them under. -#}
+{%- set layout = (chrome_identifier or 'footer') | replace('footer_', '') -%}
+{%- set brand = settings.company_name or brand_name or website_name or site_name or '' -%}
+{%- set year = (now.year if now else '') | string -%}
+{%- set copyright = (t(settings.copyright) | replace('{year}', year)) if settings.copyright else ('© ' ~ year ~ ' ' ~ brand) -%}
+{%- macro social() -%}
+{%- if settings.show_social and (settings.social_facebook or settings.social_twitter or settings.social_linkedin or settings.social_instagram or settings.social_youtube or settings.social_tiktok or settings.social_github) %}
+<div class="ob-social">
+  {% if settings.social_instagram %}<a href="{{ settings.social_instagram }}" target="_blank" rel="noopener">{{ t('Instagram') }}</a>{% endif %}
+  {% if settings.social_linkedin %}<a href="{{ settings.social_linkedin }}" target="_blank" rel="noopener">{{ t('LinkedIn') }}</a>{% endif %}
+  {% if settings.social_twitter %}<a href="{{ settings.social_twitter }}" target="_blank" rel="noopener">{{ t('X') }}</a>{% endif %}
+  {% if settings.social_youtube %}<a href="{{ settings.social_youtube }}" target="_blank" rel="noopener">{{ t('YouTube') }}</a>{% endif %}
+  {% if settings.social_tiktok %}<a href="{{ settings.social_tiktok }}" target="_blank" rel="noopener">{{ t('TikTok') }}</a>{% endif %}
+  {% if settings.social_facebook %}<a href="{{ settings.social_facebook }}" target="_blank" rel="noopener">{{ t('Facebook') }}</a>{% endif %}
+  {% if settings.social_github %}<a href="{{ settings.social_github }}" target="_blank" rel="noopener">{{ t('GitHub') }}</a>{% endif %}
+</div>
+{%- endif -%}
+{%- endmacro -%}
+<footer class="ob-footer ob-stage ob-footer--{{ layout }}">
+  <div class="ob-wrap">
+    {% if layout == 'cta' and (settings.cta_heading or settings.cta_text) %}
+    {%- set heading = t(settings.cta_heading or '') -%}
+    {%- set words = heading.split(' ') -%}
+    <div class="ob-footer-cta">
+      {% if heading %}<h2 class="ob-display ob-display--cta">{% if words | length > 1 %}{{ words[:-1] | join(' ') }} <span class="ob-outline">{{ words[-1] }}</span>{% else %}{{ heading }}{% endif %}</h2>{% endif %}
+      <div class="ob-cta-foot">
+        {% if settings.cta_text %}<p class="ob-lead">{{ t(settings.cta_text) }}</p>{% endif %}
+        {% if settings.cta_button_label %}<a href="{{ settings.cta_button_url or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.cta_button_label) }}<i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>{% endif %}
+      </div>
     </div>
+    {% endif %}
+
+    {% if layout in ('footer', 'mega') %}
+    <div class="ob-footer-top">
+      <div class="ob-footer-intro">
+        {% if settings.logo %}<a href="/" class="ob-footer-logo"><img src="{{ settings.logo | image(512) }}" alt="{{ brand }}"></a>{% endif %}
+        {% if settings.description %}<p class="ob-footer-desc">{{ t(settings.description) }}</p>{% endif %}
+        {{ social() }}
+      </div>
+      <div class="ob-footer-cols">
+        {% for column in settings.get('link_columns') or [] %}
+        <div>
+          <p class="ob-kicker">{{ t(column.title) }}</p>
+          <ul class="ob-footer-links">
+            {% if column.links %}{% for link in column.links %}<li><a href="{{ link.url }}">{{ t(link.label) }}</a></li>{% endfor %}
+            {% else %}
+              {%- for line in t(column.links_text or '').split('\n') %}{%- set parts = line.split('|') %}{%- if parts | length > 1 and parts[0].strip() %}
+              <li><a href="{{ parts[1].strip() | safe_url }}">{{ parts[0].strip() }}</a></li>
+              {%- endif %}{%- endfor %}
+            {% endif %}
+          </ul>
+        </div>
+        {% endfor %}
+        {% if layout == 'mega' and settings.show_newsletter and newsletter_signup %}
+        <div class="ob-footer-news">
+          <p class="ob-kicker">{{ t(settings.newsletter_title or 'Stay in the loop') }}</p>
+          {% if settings.newsletter_text %}<p class="ob-footer-desc">{{ t(settings.newsletter_text) }}</p>{% endif %}
+          <div data-component="{{ newsletter_signup.component }}" data-props='{{ {"sectionId": None, "buttonText": settings.newsletter_cta or "Subscribe"} | tojson }}'></div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if brand %}<p class="ob-footer-name" aria-hidden="true" style="--ob-chars: {{ brand | length + 1 }};">{{ brand }}<span class="ob-brand-square"></span></p>{% endif %}
+
+    <div class="ob-footer-bottom">
+      <span>{{ copyright }}</span>
+      <div class="ob-footer-bottom-links">
+        {% if settings.show_legal_links %}<a href="{{ settings.privacy_link or '#' }}">{{ t('Privacy Policy') }}</a><a href="{{ settings.terms_link or '#' }}">{{ t('Terms of Service') }}</a>{% endif %}
+        {% if layout in ('cta', 'minimal') %}{{ social() }}{% endif %}
+        <a href="#" class="ob-top" data-ob-top>{{ t('Back to top') }}<i class="bi bi-arrow-up" aria-hidden="true"></i></a>
+      </div>
+    </div>
+  </div>
 </footer>

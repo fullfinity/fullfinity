@@ -1,0 +1,35 @@
+{#- Outcomes: reviews led by what changed for the customer, the figure painted big on a hi-vis slab with
+    its label, then the quote and the customer's initials on a tile when there is no photo. -#}
+{%- set stories = settings.get('stories') or [] -%}
+<section class="bx-sec bx-sec--band">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--center">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="bx-grid" style="--bx-cols: {{ [[stories | length, 1] | max, 3] | min }};">
+      {% for s in stories %}
+      <figure class="bx-box bx-outcome m-0">
+        {% if s.outcome or s.outcome_label %}
+        <div class="bx-outcome-figure bx-hivis">
+          {% if s.outcome %}<b class="bx-num">{{ t(s.outcome) }}</b>{% endif %}
+          {% if s.outcome_label %}<span>{{ t(s.outcome_label) }}</span>{% endif %}
+        </div>
+        {% endif %}
+        <div class="bx-outcome-body">
+          {% if s.quote %}<blockquote class="m-0"><p class="m-0">{{ t(s.quote) }}</p></blockquote>{% endif %}
+          <figcaption class="bx-person">
+            {% if s.avatar %}<img src="{{ s.avatar | image(128) }}" alt="" class="bx-avatar" loading="lazy">
+            {% else %}<span class="bx-mono bx-avatar" aria-hidden="true">{% for w in (s.name or '').split()[:2] %}{{ w[:1] | upper }}{% endfor %}</span>{% endif %}
+            <span><b>{{ s.name }}</b>{% if s.detail %}<small>{{ t(s.detail) }}</small>{% endif %}</span>
+          </figcaption>
+        </div>
+      </figure>
+      {% endfor %}
+    </div>
+    {% if settings.cta_text %}<div class="mt-5 text-center"><a href="{{ settings.cta_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.cta_text) }}</a></div>{% endif %}
+  </div>
+</section>

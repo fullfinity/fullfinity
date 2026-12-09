@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from ._email_text import plaintext_email_to_html
 import json
 import re
 import urllib.parse
@@ -192,6 +193,10 @@ class EmailMessage(Model):
             raise InternalError(  # i18n: diagnostic — API misuse, read by the developer
                 f"queue_email: layout must be one of {EMAIL_LAYOUTS}, got {layout!r}."
             )
+        # Every email is sent as HTML. A body written as plain text — paragraphs separated by
+        # blank lines, a link on its own — arrived as one run-on block with the link bare, so it
+        # is turned into paragraphs and links here, the one door every email comes through.
+        body = plaintext_email_to_html(body)
         if message is not None:
             await message.update(
                 delivery_channel="Email",

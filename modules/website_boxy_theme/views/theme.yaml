@@ -1,15 +1,19 @@
 - data_type: WebsiteTheme
   identifier: website_boxy_theme
   name: Boxy
-  description: An editorial theme — the page sits as a sheet on a warm canvas, with fine
-    rules, hard offset shadows instead of blur and small-caps labels above each section. Full
-    width and the original black-rule treatment are both a setting away.
+  description: Built for local trades and home services, plumbers, electricians, builders and cleaners, and
+    painted like a work van. Chunky Rubik headings over Work Sans, solid 2px ink outlines, hard offset
+    shadows with no blur, flat fills and rounded-square corners. Hi-vis yellow on ink by default, with Pipe
+    Blue, Brick and Fern palettes. Signature details are the chevron livery stripe, slightly rotated sticker
+    badges, a stamped guarantee roundel, a big tap-to-call number wherever a customer decides to ring, tick
+    lists, flat illustrations of the van, the house and the job, and a before-and-after slider you can drag
+    or move with the arrow keys (it runs right to left on a right-to-left site). It draws every shared
+    section in the same livery, among them a price list with starting prices, a service area with a map
+    and response times, an emergency booking band, credentials as badge tiles with a stamp, and a visit
+    timetable.
   theme_module: website_boxy_theme
-  # The drawer header is base chrome no other pack claims — this theme ships no header of
-  # its own, so adopting one is the design. The footer is a different case: this pack ships
-  # and styles its own colophon (.bx-colophon), and defaulting to the base CTA footer left
-  # every new site rendering markup none of that CSS targets. Exercising a base variant is
-  # a coverage concern; it does not outrank a theme showing its own footer.
+  # The drawer header keeps the bar short enough for the tap-to-call number and the quote button to sit on
+  # it at every width, which is what a trades site needs above the fold.
   default_header: header_drawer
   default_footer: footer
   supports_dark_mode: true
@@ -17,10 +21,8 @@
   - css/main.css
   js_files:
   - js/main.js
-  # Left empty deliberately: this theme carries both a light and a dark palette, and a flat
-  # map cannot express two modes — a single injected value would override both. The palettes
-  # live in main.css under :root and [data-theme="dark"]; the base template has an explicit
-  # branch for exactly this case. Presets below DO use the light/dark form, which is injected.
+  # Empty on purpose: the light and dark palettes live in main.css under :root and
+  # :root[data-theme="dark"]. A flat map cannot carry two modes and would override both.
   css_variables: {}
   settings_schema:
   - name: Typography
@@ -28,166 +30,267 @@
     - type: font
       id: heading_font
       label: Heading Font
-      default: '''Space Grotesk'', sans-serif'
+      info: A chunky, rounded sans reads like sign-writing on a van. Set as bold as the font allows.
+      default: '''Rubik'', system-ui, sans-serif'
     - type: font
       id: body_font
       label: Body Font
-      default: '''IBM Plex Sans'', sans-serif'
+      default: '''Work Sans'', system-ui, sans-serif'
   - name: Colors
     settings:
+    - type: header
+      content: Livery
     - type: color
       id: primary
+      label: Primary
+      info: The van colour. Buttons, icon tiles, stickers and the livery stripe.
+      default: '#ffd60a'
+    - type: color
+      id: primary-foreground
+      label: Text on Primary
+      info: Must stay readable on Primary.
+      default: '#141414'
+    - type: color
+      id: accent
       label: Accent
-      default: '#c2410c'
+      info: The second sticker colour and the urgent call-out.
+      default: '#ff5a1f'
+    - type: color
+      id: secondary
+      label: Secondary
+      info: Secondary buttons and marks.
+      default: '#3b3a36'
+    - type: header
+      content: Text
     - type: color
       id: heading_color
-      label: Heading Color
-      default: '#1c1917'
+      label: Headings
+      default: '#141414'
+    - type: color
+      id: subheading_color
+      label: Introductions
+      info: The lead paragraph under each section title.
+      default: '#2f2e2a'
     - type: color
       id: text
       label: Body Text
-      default: '#292524'
-  - name: Background & Border
+      default: '#262522'
+    - type: color
+      id: text_muted
+      label: Secondary Text
+      default: '#5b5850'
+  - name: Surfaces
     settings:
-    - type: select
-      id: border_radius
-      label: Border Radius
-      info: Small keeps the edges crisp without the wireframe look; None is the original
-        square treatment.
-      options:
-      - value: none
-        label: None
-      - value: small
-        label: Small
-      default: small
     - type: color
       id: background
       label: Page
-      default: '#faf7f2'
+      default: '#fbf8f0'
     - type: color
       id: surface
       label: Card
-      info: Raised surfaces. Must be lighter than Page.
+      info: Cards, tiles and the form. Keep it lighter than Page.
       default: '#ffffff'
     - type: color
       id: band
       label: Section Band
-      info: Tinted strips — alternating sections, table headers
-      default: '#f2ece2'
+      info: Tinted sections and table headings.
+      default: '#fff1b8'
     - type: color
       id: border
-      label: Border
-      info: Rules, card edges and the offset shadows are all drawn in this colour.
-      default: '#d6d0c7'
+      label: Outline
+      info: The 2px outlines and the hard offset shadows are drawn in this colour.
+      default: '#141414'
+  - name: Header
+    settings:
+    - type: color
+      id: navbar_bg
+      label: Background
+      default: '#ffffff'
+    - type: color
+      id: navbar_text
+      label: Text
+      default: '#141414'
+  - name: Footer
+    settings:
+    - type: color
+      id: footer_bg
+      label: Background
+      info: Also the ink sections, and the outline of the illustrations.
+      default: '#141414'
+    - type: color
+      id: footer_text
+      label: Text
+      default: '#f4f1e8'
+    - type: color
+      id: footer_text_muted
+      label: Secondary Text
+      default: '#b7b2a5'
   - name: Layout
     settings:
     - type: select
       id: content_width
       label: Page Width
-      info: Boxed centres the page as a sheet on a canvas — this pack's character. Full
-        width drops the canvas and runs edge to edge.
+      info: Boxed centres the page on a canvas. Full width runs the livery edge to edge.
       options:
       - value: none
         label: Full width
       - value: 1400px
-        label: Boxed — wide (1400px)
+        label: Boxed, wide (1400px)
       - value: 1200px
-        label: Boxed — standard (1200px)
+        label: Boxed, standard (1200px)
       - value: 1024px
-        label: Boxed — narrow (1024px)
-      default: 1200px
+        label: Boxed, narrow (1024px)
+      default: none
     - type: color
       id: canvas
       label: Canvas
-      info: The ground outside the box.
-      default: '#e7ded1'
+      info: The ground outside the box. Only visible on a boxed layout.
+      default: '#efe8d6'
     - type: text
       id: gutter
       label: Content Gutter
       info: Inline padding inside the box, e.g. 2rem.
       default: 2rem
+  - name: Shape
+    settings:
+    - type: select
+      id: border_radius
+      label: Corners
+      info: Medium gives the chunky rounded-square look. None is fully square.
+      options:
+      - value: none
+        label: None
+      - value: small
+        label: Small
+      - value: medium
+        label: Medium
+      - value: large
+        label: Large
+      default: medium
   presets:
-  - name: Default
-    description: Warm ink on paper, terracotta accent
+  - name: Hi-Vis
+    description: Safety yellow on ink, with a hi-vis orange
     settings: {}
-  - name: Ink
-    description: Monochrome — black rules on bone
+  - name: Pipe Blue
+    description: Plumber's blue and white, with a brass yellow
     settings:
       light:
-        primary: '#1c1917'
-        heading_color: '#1c1917'
-        text: '#292524'
-        background: '#f7f6f4'
+        primary: '#1f5bd8'
+        primary-foreground: '#ffffff'
+        accent: '#ffb800'
+        secondary: '#33405a'
+        heading_color: '#0f1a2e'
+        subheading_color: '#28324a'
+        text: '#1d2638'
+        text_muted: '#4e5a70'
+        background: '#f5f8fd'
         surface: '#ffffff'
-        band: '#eceae6'
-        border: '#1c1917'
-        canvas: '#dedbd5'
-        footer_bg: '#1c1917'
-        footer_text: '#e7e5e4'
-        footer_text_muted: '#a8a29e'
+        band: '#dfe9ff'
+        border: '#0f1a2e'
+        navbar_bg: '#ffffff'
+        navbar_text: '#0f1a2e'
+        footer_bg: '#0f1a2e'
+        footer_text: '#eef3ff'
+        footer_text_muted: '#a7b3cc'
+        canvas: '#e2e9f6'
       dark:
-        primary: '#fafaf9'
-        heading_color: '#fafaf9'
-        text: '#e7e5e4'
-        background: '#141312'
-        surface: '#1c1b1a'
-        band: '#0d0c0c'
-        border: '#3f3d3a'
-        canvas: '#0a0a09'
-        footer_bg: '#0d0c0c'
-        footer_text: '#e7e5e4'
-        footer_text_muted: '#9b9691'
-  - name: Press
-    description: Newsprint greys with a signal red
+        primary: '#7aa5ff'
+        primary-foreground: '#0b1220'
+        accent: '#ffc533'
+        secondary: '#b3c0da'
+        heading_color: '#f1f5ff'
+        subheading_color: '#d3dcee'
+        text: '#dbe3f3'
+        text_muted: '#99a6bf'
+        background: '#0c1220'
+        surface: '#141c2e'
+        band: '#13203d'
+        border: '#c3d1ee'
+        navbar_bg: '#0c1220'
+        navbar_text: '#f1f5ff'
+        footer_bg: '#060a13'
+        footer_text: '#dbe3f3'
+        footer_text_muted: '#8f9cb6'
+        canvas: '#05080f'
+  - name: Brick
+    description: Brick red and mustard, for builders and roofers
     settings:
       light:
-        primary: '#b91c1c'
-        heading_color: '#171717'
-        text: '#333333'
-        background: '#f5f5f4'
+        primary: '#b8401c'
+        primary-foreground: '#ffffff'
+        accent: '#f2b705'
+        secondary: '#5a463d'
+        heading_color: '#2a1812'
+        subheading_color: '#3e2b24'
+        text: '#33231d'
+        text_muted: '#6b5850'
+        background: '#fbf6f0'
         surface: '#ffffff'
-        band: '#e9e8e6'
-        border: '#171717'
-        canvas: '#d9d7d3'
-        footer_bg: '#171717'
-        footer_text: '#e5e5e5'
-        footer_text_muted: '#a3a3a3'
+        band: '#f8e0d2'
+        border: '#2a1812'
+        navbar_bg: '#ffffff'
+        navbar_text: '#2a1812'
+        footer_bg: '#2a1812'
+        footer_text: '#f7ede7'
+        footer_text_muted: '#c4ada3'
+        canvas: '#efe2d6'
       dark:
-        primary: '#f87171'
-        heading_color: '#fafafa'
-        text: '#e5e5e5'
-        background: '#131313'
-        surface: '#1b1b1b'
-        band: '#0c0c0c'
-        border: '#3d3d3d'
-        canvas: '#090909'
-        footer_bg: '#0c0c0c'
-        footer_text: '#e5e5e5'
-        footer_text_muted: '#9a9a9a'
-  - name: Cyan
-    description: Cold paper with an electric edge
+        primary: '#f28a5c'
+        primary-foreground: '#1d100c'
+        accent: '#f6c64a'
+        secondary: '#cdb5aa'
+        heading_color: '#fcf0e9'
+        subheading_color: '#e4d1c8'
+        text: '#ebdad1'
+        text_muted: '#b29c92'
+        background: '#160f0c'
+        surface: '#211713'
+        band: '#2c1a13'
+        border: '#e5d3c9'
+        navbar_bg: '#160f0c'
+        navbar_text: '#fcf0e9'
+        footer_bg: '#0c0806'
+        footer_text: '#ebdad1'
+        footer_text_muted: '#a8928a'
+        canvas: '#080504'
+  - name: Fern
+    description: Garden green and coral, for landscapers and cleaners
     settings:
       light:
-        primary: '#0e7490'
-        heading_color: '#0c1a1f'
-        text: '#26343a'
-        background: '#f4f8f9'
+        primary: '#1f7a3d'
+        primary-foreground: '#ffffff'
+        accent: '#ff7a59'
+        secondary: '#3e5446'
+        heading_color: '#13261a'
+        subheading_color: '#2a3d30'
+        text: '#1f3024'
+        text_muted: '#526456'
+        background: '#f5f8f0'
         surface: '#ffffff'
-        band: '#e4eff2'
-        border: '#0c1a1f'
-        canvas: '#d5e4e8'
-        footer_bg: '#0c1a1f'
-        footer_text: '#d6e6ea'
-        footer_text_muted: '#93a8ae'
+        band: '#dff0d5'
+        border: '#13261a'
+        navbar_bg: '#ffffff'
+        navbar_text: '#13261a'
+        footer_bg: '#13261a'
+        footer_text: '#eef6ec'
+        footer_text_muted: '#a9bfad'
+        canvas: '#e3ecdc'
       dark:
-        primary: '#67e8f9'
-        heading_color: '#f0fafc'
-        text: '#dbe9ec'
-        background: '#0f1417'
-        surface: '#171e21'
-        band: '#0a0e10'
-        border: '#39464b'
-        canvas: '#080b0d'
-        footer_bg: '#0a0e10'
-        footer_text: '#dbe9ec'
-        footer_text_muted: '#94a5aa'
+        primary: '#72d38f'
+        primary-foreground: '#0b1a10'
+        accent: '#ff9c80'
+        secondary: '#b2c8b7'
+        heading_color: '#eef8ef'
+        subheading_color: '#cfe0d2'
+        text: '#d9e8db'
+        text_muted: '#9ab1a0'
+        background: '#0e1610'
+        surface: '#162119'
+        band: '#16291b'
+        border: '#cbe2cf'
+        navbar_bg: '#0e1610'
+        navbar_text: '#eef8ef'
+        footer_bg: '#070d09'
+        footer_text: '#d9e8db'
+        footer_text_muted: '#8ea596'
+        canvas: '#050906'

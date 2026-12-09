@@ -1,36 +1,38 @@
-{#- Business Theme: Team — portraits on the open grid, no card frame.
-
-    Base wraps each person in a bordered card. Here the portrait itself carries the elevation —
-    rounded, shadowed, filling its cell — with the name and role set beneath it. It reflows
-    rather than being cut to a fixed four-up, so a team of five does not leave a hole.
-
-    `linkedin` and `twitter` are in the shared schema and the base template drops both.
-    Vocabulary is the base module's: heading, subheading, members ->
-    name/role/bio/image/linkedin/twitter. -#}
-<section class="section-team py-5">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="biz-head biz-head-center" data-animate>
-            {% if settings.eyebrow %}<div class="biz-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="biz-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-        <div class="biz-roster">
-            {% for m in settings.members or [] %}
-            <div data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
-                {% if m.image %}<img src="{{ m.image|image(512) }}" srcset="{{ m.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 100vw, 33vw" alt="{{ t(m.name) }}" class="biz-roster-photo">{% endif %}
-                <h3 class="biz-roster-name">{{ t(m.name) }}</h3>
-                {% if m.role %}<div class="biz-roster-role">{{ t(m.role) }}</div>{% endif %}
-                {% if m.bio %}<p class="biz-roster-bio">{{ t(m.bio) }}</p>{% endif %}
-                {% if m.linkedin or m.twitter %}
-                <div class="biz-roster-links">
-                    {% if m.linkedin %}<a href="{{ m.linkedin }}" aria-label="{{ t('LinkedIn') }}"><i class="bi bi-linkedin"></i></a>{% endif %}
-                    {% if m.twitter %}<a href="{{ m.twitter }}" aria-label="{{ t('X') }}"><i class="bi bi-twitter-x"></i></a>{% endif %}
-                </div>
-                {% endif %}
-            </div>
-            {% endfor %}
-        </div>
+{#- Team: portrait plates, or the person's initials set in the serif on a tinted monogram plate when
+    there is no photograph. Name, role in small caps, a line, their links. -#}
+{%- set members = settings.get('members') or [] -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow or 'People') }}</span></div>
+    <div>
+      {% if settings.heading or settings.subheading %}
+      <header class="bz-head bz-head--split" data-bz-reveal>
+        {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      </header>
+      {% endif %}
+      <div class="bz-people" style="--bz-n: {{ 3 if (members | length) % 3 == 0 and (members | length) < 6 else 4 }};">
+        {% for member in members %}
+        {%- set parts = (member.name or '?').split() -%}
+        <article class="bz-member" data-bz-reveal>
+          <div class="bz-mono">
+            <b aria-hidden="true">{{ (parts[0][:1] ~ (parts[-1][:1] if parts | length > 1 else '')) | upper }}</b>
+            {% if member.image %}<img src="{{ member.image | image(512) }}" srcset="{{ member.image | image_srcset(256, 512, 1024) }}" sizes="(max-width: 991px) 50vw, 22vw" alt="{{ member.name }}" loading="lazy">{% endif %}
+          </div>
+          <div>
+            <h3>{{ member.name }}</h3>
+            {% if member.role %}<span class="bz-label">{{ t(member.role) }}</span>{% endif %}
+          </div>
+          {% if member.bio %}<p>{{ t(member.bio) }}</p>{% endif %}
+          {% if member.linkedin or member.twitter %}
+          <div class="bz-socials">
+            {% if member.linkedin %}<a href="{{ member.linkedin }}" target="_blank" rel="noopener" aria-label="{{ t('LinkedIn') }}"><i class="bi bi-linkedin" aria-hidden="true"></i></a>{% endif %}
+            {% if member.twitter %}<a href="{{ member.twitter }}" target="_blank" rel="noopener" aria-label="{{ t('X') }}"><i class="bi bi-twitter-x" aria-hidden="true"></i></a>{% endif %}
+          </div>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </div>
     </div>
+  </div>
 </section>

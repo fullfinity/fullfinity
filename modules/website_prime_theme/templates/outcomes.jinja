@@ -1,0 +1,29 @@
+{#- Outcomes: each story leads with its result in a soft badge, the figure or phrase set large in
+    Fraunces, then the patient's words and who they are. With three or more, the first is the large one. -#}
+{%- set stories = settings.get('stories') or [] -%}
+<section class="pm-sec">
+  <span class="pm-blob pm-blob--deep" style="width: 34rem; height: 28rem; inset-inline-end: -14rem; top: -6rem;" aria-hidden="true"></span>
+  <div class="pm-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="{{ 'pm-outcomes' if stories | length > 2 else 'pm-grid pm-grid--2' }}">
+      {% for story in stories %}
+      <figure class="pm-card pm-quote m-0" data-pm-reveal>
+        {% if story.outcome %}<div class="pm-outcome"><b>{{ t(story.outcome) }}</b>{% if story.outcome_label %}<span>{{ t(story.outcome_label) }}</span>{% endif %}</div>{% endif %}
+        {% if story.quote %}<blockquote>{{ t(story.quote) }}</blockquote>{% endif %}
+        <figcaption class="pm-person">
+          {% if story.avatar %}<img src="{{ story.avatar | image(128) }}" alt="" loading="lazy">
+          {% else %}<span class="pm-initials" aria-hidden="true">{{ (story.name or '?')[:1] | upper }}</span>{% endif %}
+          <span class="pm-person-meta"><b>{{ story.name }}</b>{% if story.detail %}<span>{{ t(story.detail) }}</span>{% endif %}</span>
+        </figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+    {% if settings.cta_text %}<div class="pm-center mt-5"><a href="{{ settings.cta_link or '#' }}" class="pm-link">{{ t(settings.cta_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+  </div>
+</section>

@@ -1,46 +1,30 @@
-{#- Boxy: Process — numbered steps, the rules doing the connecting.
-
-    Other themes draw a connector: a dotted line, an arrow, a gradient bar between circles.
-    This theme already has a connector — the 2px rule — so `show_connectors` maps onto the
-    dividing rules themselves rather than adding a decoration beside them. Turn it off and the
-    steps separate into free-standing blocks; turn it on and they close into one ruled run.
-
-    `layout` is honoured: horizontal sets the steps as a ruled strip of columns, vertical as a
-    ruled ledger with the numeral in a left gutter. `show_numbers` drops the numeral in either.
-    Vocabulary is the base module's: heading, subheading, layout, show_numbers,
-    show_connectors, steps -> title/description/icon. -#}
+{#- Process: numbered steps on big van-coloured numerals, joined by arrows (horizontal) or a dashed run
+    of pipe (vertical). -#}
+{%- set steps = settings.get('steps') or [] -%}
 {%- set vertical = settings.layout == 'vertical' -%}
-{%- set joined = settings.show_connectors -%}
-
-<section class="section-process">
-    <div class="container">
-        {% if settings.heading or settings.subheading %}
-        <div class="bx-slab-head">
-            {% if settings.heading %}<h2 class="bx-rail-heading">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="bx-rail-sub">{{ t(settings.subheading) }}</p>{% endif %}
+<section class="bx-sec bx-sec--band">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--center">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <ol class="bx-process{% if vertical %} bx-process--v{% endif %}{% if settings.show_connectors %} bx-process--joined{% endif %}" style="--bx-n: {{ [[steps | length, 1] | max, 4] | min }};">
+      {% for step in steps %}
+      <li class="bx-process-step">
+        <div class="bx-process-mark">
+          {% if settings.show_numbers %}<span class="bx-bignum bx-num">{{ loop.index }}</span>
+          {% else %}<span class="bx-icon"><i class="bi bi-{{ step.icon or 'check2' }}" aria-hidden="true"></i></span>{% endif %}
         </div>
-        {% endif %}
-
-        <div class="bx-steps {% if vertical %}bx-steps-down{% else %}bx-steps-across{% endif %}{% if joined %} bx-steps-joined{% endif %}">
-            {% for step in settings.steps or [] %}
-            <div class="bx-step" data-animate data-animate-delay="{{ (loop.index0 % 4) * 60 }}">
-                <div class="bx-step-mark">
-                    {% if settings.show_numbers %}
-                    <span class="bx-step-number">{{ '%02d' % loop.index }}</span>
-                    {% endif %}
-                    {% if step.icon %}
-                    <i class="bi bi-{{ step.icon }} bx-step-icon" aria-hidden="true"></i>
-                    {% endif %}
-                </div>
-
-                <div class="bx-step-body">
-                    <h3 class="bx-step-title">{{ t(step.title) }}</h3>
-                    {% if step.description %}
-                    <p class="bx-step-text">{{ t(step.description) }}</p>
-                    {% endif %}
-                </div>
-            </div>
-            {% endfor %}
+        <div class="bx-box bx-box--pad">
+          {% if settings.show_numbers and step.icon %}<i class="bi bi-{{ step.icon }} bx-process-icon" aria-hidden="true"></i>{% endif %}
+          <h3 class="bx-h3">{{ t(step.title) }}</h3>
+          {% if step.description %}<p class="m-0 mt-2">{{ t(step.description) }}</p>{% endif %}
         </div>
-    </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
 </section>

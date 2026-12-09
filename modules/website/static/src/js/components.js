@@ -231,6 +231,75 @@ if (document.readyState === "loading") {
   revealBackLinks();
 }
 
+// =========================================================================
+// The header menu stays on one row: what does not fit moves under "More".
+//
+// Every header draws its links through `chrome_nav_items()`, which marks each item
+// `data-nav-index` and appends a hidden "More" item (`data-nav-more`) holding a copy of every
+// item (`data-nav-overflow`). Here: show everything, and if the row wraps or spills out of its
+// container, show More and hide items from the end until it fits; the copies of the hidden items
+// appear in More's dropdown. Re-run when the header's size changes (window, fonts loading, a
+// different font in the theme). A collapsed menu (a phone, a drawer) lays its items out as a
+// column and is left whole. Keyed on markup, not on a theme.
+// =========================================================================
+// Every item in the row counts — a theme may draw its account controls in the same list as the
+// menu — but only menu items are ever moved.
+function navRowFits(ul) {
+  const shown = Array.from(ul.children).filter((li) => !li.hidden);
+  if (!shown.length) return true;
+  // On a second row an item starts below the first one's bottom. Tops are not compared: in a
+  // centred row a taller control (a round mode toggle) sits a few pixels off the links' top.
+  const firstBottom = shown[0].getBoundingClientRect().bottom;
+  if (shown.some((li) => li.getBoundingClientRect().top >= firstBottom - 1)) return false;
+  const box = (ul.closest(".navbar-collapse") || ul.parentElement).getBoundingClientRect();
+  const row = ul.getBoundingClientRect();
+  return row.left >= box.left - 1 && row.right <= box.right + 1;
+}
+
+function fitNavMenu(ul) {
+  // Lifts the base template's no-wrap hold first, so the row is measured as it really lays
+  // out; nothing paints between here and the end of the fit.
+  ul.setAttribute("data-nav-fitted", "");
+  const items = Array.from(ul.querySelectorAll(":scope > [data-nav-index]"));
+  const more = ul.querySelector(":scope > [data-nav-more]");
+  if (!more || !items.length) return;
+  const copies = Array.from(more.querySelectorAll("[data-nav-overflow]"));
+  items.forEach((li) => { li.hidden = false; });
+  more.hidden = true;
+  copies.forEach((li) => { li.hidden = true; });
+  if (getComputedStyle(ul).flexDirection.startsWith("column")) return;
+  if (navRowFits(ul)) return;
+  more.hidden = false;
+  const moved = new Set();
+  for (let i = items.length - 1; i > 0 && !navRowFits(ul); i--) {
+    items[i].hidden = true;
+    moved.add(items[i].dataset.navIndex);
+  }
+  copies.forEach((li) => { li.hidden = !moved.has(li.dataset.navOverflow); });
+}
+
+function fitNavMenus() {
+  document.querySelectorAll("[data-nav-more]").forEach((more) => fitNavMenu(more.parentElement));
+}
+
+function watchNavMenus() {
+  if (!document.querySelector("[data-nav-more]")) return;
+  let pending = 0;
+  const refit = () => {
+    if (pending) return;
+    pending = requestAnimationFrame(() => { pending = 0; fitNavMenus(); });
+  };
+  fitNavMenus();
+  window.addEventListener("resize", refit);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
+  window.addEventListener("load", refit);
+}
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", watchNavMenus);
+} else {
+  watchNavMenus();
+}
+
 document.addEventListener("show.bs.modal", (event) => {
   const modal = event.target;
   const tile = event.relatedTarget;

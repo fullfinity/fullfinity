@@ -1,35 +1,24 @@
-{#- Crisp Theme: Timeline — a dated list, read down one column.
-
-    Base alternates entries either side of a centre spine, which halves the measure, forces
-    every entry short, and collapses to one column on a phone regardless. The dates run in a
-    fixed left column instead, so they line up and can be scanned — which is the only thing
-    anyone does with a timeline.
-
-    settings.get('items'), not settings.items: `settings` is a dict and Jinja resolves
-    attributes before subscripts, so `.items` is the dict's own method.
-    Vocabulary is the base module's: heading, subheading, items -> date/title/description/icon. -#}
-<section class="section-timeline py-5" style="background: var(--theme-background);">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="mb-5" style="max-width: 42rem;" data-animate>
-            {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="crisp-aside-text mb-0">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        <div class="crisp-hairlines">
-            {% for item in settings.get('items') or [] %}
-            <div class="crisp-hairline crisp-log" data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
-                <div class="crisp-log-date">{% if item.date %}{{ t(item.date) }}{% endif %}</div>
-                <div>
-                    <h3 class="crisp-hairline-title">
-                        {% if item.icon %}<i class="bi bi-{{ item.icon }} me-2" aria-hidden="true"></i>{% endif %}
-                        {{ t(item.title) }}
-                    </h3>
-                    {% if item.description %}<p class="crisp-hairline-text">{{ t(item.description) }}</p>{% endif %}
-                </div>
-            </div>
-            {% endfor %}
-        </div>
+{#- Timeline: a vertical rail with a gradient line, each milestone's date as a mono chip, its icon on
+    the rail, and the card beside it. -#}
+<section class="cr-section">
+  <div class="cr-wrap cr-wrap--narrow">
+    {% if settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
+    {% endif %}
+    <ol class="cr-timeline">
+      {% for item in settings.get('items') or [] %}
+      <li data-cr-reveal>
+        <span class="cr-timeline-dot{% if loop.last %} is-now{% endif %}" aria-hidden="true">{% if item.icon %}<i class="bi bi-{{ item.icon }}"></i>{% endif %}</span>
+        <div class="cr-timeline-body">
+          {% if item.date %}<span class="cr-chip{% if loop.last %} cr-chip--new{% endif %}">{{ t(item.date) }}</span>{% endif %}
+          <h3 class="cr-h4 mt-2">{{ t(item.title) }}</h3>
+          {% if item.description %}<p class="cr-muted m-0">{{ t(item.description) }}</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
 </section>

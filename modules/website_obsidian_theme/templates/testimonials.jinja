@@ -1,48 +1,36 @@
-{#- Obsidian: one quote at full size, the rest ruled beneath it.
-
-    All four packs shipped the same three-card row. A dark pack can do what a light one
-    cannot: give the first quote the whole width at display size, unboxed, with the
-    attribution as a line under it, and let the remaining quotes sit small and ruled below.
-    The hierarchy is the design.
-
-    Vocabulary unchanged: testimonials[].quote/name/title/avatar, eyebrow, heading,
-    subheading. -#}
-{%- set quotes = settings.testimonials or [] -%}
-<section class="section-testimonials">
-    <div class="container">
-        {% if settings.eyebrow or settings.heading or settings.subheading %}
-        <div class="obs-head">
-            {% if settings.eyebrow %}<div class="obs-label">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        {% if quotes %}
-        <figure class="obs-lead-quote" data-animate>
-            <blockquote>{{ t(quotes[0].quote or '') }}</blockquote>
-            <figcaption>
-                {% if quotes[0].avatar %}<img src="{{ quotes[0].avatar|image(256) }}" alt="{{ quotes[0].name or '' }}">{% endif %}
-                <span>
-                    {% if quotes[0].name %}<strong>{{ quotes[0].name }}</strong>{% endif %}
-                    {% if quotes[0].title %}<span class="obs-quote-role">{{ t(quotes[0].title) }}</span>{% endif %}
-                </span>
-            </figcaption>
-        </figure>
-        {% endif %}
-
-        {% if quotes | length > 1 %}
-        <div class="obs-quote-rows">
-            {% for testimonial in quotes[1:] %}
-            <figure class="obs-quote-row" data-animate>
-                <blockquote>{{ t(testimonial.quote or '') }}</blockquote>
-                <figcaption>
-                    {% if testimonial.name %}<strong>{{ testimonial.name }}</strong>{% endif %}
-                    {% if testimonial.title %}<span class="obs-quote-role">{{ t(testimonial.title) }}</span>{% endif %}
-                </figcaption>
-            </figure>
-            {% endfor %}
-        </div>
-        {% endif %}
+{#- Testimonials: the first quote set large across the page, the rest beneath it in ruled columns,
+    each signed with a round portrait and the person's name and role. -#}
+{%- set items = settings.get('testimonials') or [] -%}
+{%- macro sign(item) -%}
+<footer class="ob-sign">
+  {% if item.avatar %}<img src="{{ item.avatar | image(256) }}" alt="" loading="lazy" width="48" height="48">
+  {% elif item.name %}<span class="ob-initials" aria-hidden="true">{{ item.name[:1] }}</span>{% endif %}
+  <span><b>{{ t(item.name or '') }}</b>{% if item.title %}<span class="ob-muted">{{ t(item.title) }}</span>{% endif %}</span>
+</footer>
+{%- endmacro -%}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
     </div>
+    {% endif %}
+    {% if items %}
+    <blockquote class="ob-quote ob-quote--lead" data-ob-reveal>
+      <p>{{ t(items[0].quote or '') }}</p>
+      {{ sign(items[0]) }}
+    </blockquote>
+    {% if items | length > 1 %}
+    <div class="ob-quotes">
+      {% for item in items[1:] %}
+      <blockquote class="ob-quote" data-ob-reveal>
+        <p>{{ t(item.quote or '') }}</p>
+        {{ sign(item) }}
+      </blockquote>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% endif %}
+  </div>
 </section>

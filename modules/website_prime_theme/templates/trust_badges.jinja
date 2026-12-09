@@ -1,59 +1,25 @@
-{#- Prime: trust badges — the credentials, presented as credentials.
-
-    The base pack treats these as a logo strip. On a service site they are the answer to the
-    only question a stranger has before phoning — are you licensed, insured, guaranteed,
-    local — so each one is a card with its icon, the claim, and the small print beneath it.
-    A badge that carries an image (an accreditation mark) shows the mark instead.
-
-    Vocabulary is the base module's (badges[].title/description/icon/image, heading,
-    subheading, columns, background_style). -#}
-{#- A select stores its choice as text ("4"), so it is read as a number. -#}
-{%- set columns = (settings.columns | int) or 4 -%}
-<section{% if settings.background_style == 'band' %} class="section-band"{% endif %}>
-  <div class="container">
+{#- Trust badges: an image badge at the chosen height (grey if asked), or an icon in a soft well with
+    its title. Inline as a row, or a grid of the chosen columns; on cards or bare; on the page or on the
+    light band. -#}
+{%- set badges = settings.get('badges') or [] -%}
+{%- set inline = settings.layout != 'grid' -%}
+{%- set height = (settings.badge_height or 60) | css_px -%}
+<section class="pm-sec pm-sec--tight{% if settings.background_style == 'light' %} pm-sec--band{% endif %}">
+  <div class="pm-wrap">
     {% if settings.heading or settings.subheading %}
-    <div class="prime-section-head">
-      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
-      {% if settings.subheading %}<p class="lead">{{ t(settings.subheading) }}</p>{% endif %}
-    </div>
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.heading %}<h2 class="pm-title" style="font-size: clamp(1.6rem, 1.2rem + 1.4vw, 2.3rem);">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
     {% endif %}
-
-    {% if settings.layout == 'inline' %}
-    {# Logos only, in a single row — an accreditation strip, where the marks are the message
-       and a claim beside each one would be repeating what the mark already says. #}
-    <div class="d-flex flex-wrap align-items-center justify-content-center gap-4 prime-badge-strip">
-      {% for badge in settings.badges or [] %}
-      {% if badge.image %}
-      <img src="{{ badge.image|image(512) }}" alt="{{ t(badge.title or '') }}"
-           class="{% if settings.grayscale %}prime-badge-muted{% endif %}"
-           style="max-height: {{ settings.badge_height or 40 }}px;">
-      {% elif badge.icon %}
-      <i class="bi bi-{{ badge.icon }} {% if settings.grayscale %}prime-badge-muted{% endif %}"></i>
-      {% endif %}
-      {% endfor %}
-    </div>
-    {% else %}
-    <div class="row g-3">
-      {% for badge in settings.badges or [] %}
-      <div class="col-sm-6 col-lg-{{ 12 // columns }}">
-        {# Cards off leaves the same badges on the page background — the right call on a band,
-           where a card inside a tinted strip is a box drawn around a box. #}
-        <div class="prime-badge{% if settings.show_cards %} prime-badge-card{% endif %}">
-          {% if badge.image %}
-          <img src="{{ badge.image|image(512) }}" alt="{{ t(badge.title or '') }}"
-               class="{% if settings.grayscale %}prime-badge-muted{% endif %}"
-               style="max-height: {{ settings.badge_height or 40 }}px;">
-          {% elif badge.icon %}
-          <i class="bi bi-{{ badge.icon }} {% if settings.grayscale %}prime-badge-muted{% endif %}"></i>
-          {% endif %}
-          <div>
-            {% if badge.title %}<div class="prime-badge-title">{{ t(badge.title) }}</div>{% endif %}
-            {% if badge.description %}<div class="prime-badge-note">{{ t(badge.description) }}</div>{% endif %}
-          </div>
-        </div>
+    <div class="pm-trust {{ 'pm-trust--inline' if inline else 'pm-trust--grid' }}{% if settings.show_cards %} pm-trust--cards{% endif %}{% if settings.grayscale %} pm-trust--gray{% endif %}" style="--pm-cols: {{ (settings.columns | int) or 4 }}; --pm-badge-h: {{ height }};" data-pm-reveal>
+      {% for badge in badges %}
+      <div class="pm-trust-item">
+        {% if badge.image %}<img src="{{ badge.image | image(256) }}" alt="{{ t(badge.title or '') }}" loading="lazy">
+        {% elif badge.icon %}<span class="pm-well"><i class="bi bi-{{ badge.icon }}" aria-hidden="true"></i></span>{% endif %}
+        {% if badge.title or badge.description %}<div>{% if badge.title %}<b>{{ t(badge.title) }}</b>{% endif %}{% if badge.description %}<span>{{ t(badge.description) }}</span>{% endif %}</div>{% endif %}
       </div>
       {% endfor %}
     </div>
-    {% endif %}
   </div>
 </section>

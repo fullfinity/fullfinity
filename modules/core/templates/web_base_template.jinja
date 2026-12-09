@@ -437,6 +437,23 @@
       background-color: var(--theme-canvas, var(--theme-background));
     }
 
+    /* A header menu with a More item is fitted to one row by a script that runs only once the
+       page's scripts load, after the first paint. Until then it may not wrap: a two-row header
+       that then snaps to one row is what a visitor saw. Its items stay on one row and the ones
+       past the edge are clipped, so the script only swaps those for More. The row starts at
+       its first item while held: More takes items from the END, so that is the end to clip
+       (a right-aligned menu would otherwise show its first item cut in half). Gated on `ff-js`
+       (set in the head below), so without scripts the menu wraps and hides nothing.
+       `!important` because themes let their menu wrap (their no-script fallback) with selectors
+       more specific than this one, and a third-party theme cannot be edited here; the hold
+       lasts only until the fit, which removes it. */
+    .ff-js ul:has(> [data-nav-more]):not([data-nav-fitted]) {
+      flex-wrap: nowrap !important;
+      justify-content: flex-start !important;
+      overflow: clip;
+      min-width: 0;
+    }
+
     body > header,
     body > main,
     body > footer {
@@ -1109,8 +1126,10 @@
       border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%;
       animation: ff-busy-spin 0.75s linear infinite;
     }
-    /* The button's own icon gives way to the spinner, so the label does not shift twice. */
-    button[aria-busy="true"] > i.bi:first-child, .btn[aria-busy="true"] > i.bi:first-child { display: none; }
+    /* The button's own icon — a font icon or an inline SVG — gives way to the spinner, so the
+       label does not shift twice and the button never shows icon and spinner side by side. */
+    button[aria-busy="true"] > :is(i.bi, svg):first-child,
+    .btn[aria-busy="true"] > :is(i.bi, svg):first-child { display: none; }
     @keyframes ff-busy-spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) {
       button[aria-busy="true"]::before, .btn[aria-busy="true"]::before { animation-duration: 2.25s; }
@@ -1221,6 +1240,7 @@
   <!-- Detect iframe context for preview widgets (disables animations) -->
   <!-- Hide animated elements before paint to prevent FOUC -->
   <script>
+    document.documentElement.classList.add('ff-js');
     if (window.self !== window.top) {
       document.documentElement.classList.add('in-iframe');
     } else if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -1255,6 +1275,38 @@
     })();
   </script>
   {% endif %}
+
+  <!-- A picture with a light and a dark rendition is ONE <picture> whose dark <source> says
+       `(prefers-color-scheme: dark)` in its media. The browser reads that before any script
+       runs, so only one rendition downloads — two <img>s with one hidden by CSS download
+       both, and near the top of a page the hidden one slows the visible one.
+
+       The system preference is only the browser's guess: the page's own choice is
+       data-theme (a visitor's toggle, or a site without dark mode, which is light). So once
+       the page is parsed, and whenever data-theme changes, each such source is rewritten to
+       follow it — its colour-scheme term made always-true when it matches, the whole source
+       switched off when it does not. The authored media is kept to rewrite from. -->
+  <script>
+    (function() {
+      var SCHEME = /\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/;
+      function sync() {
+        var page = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+        var sources = document.querySelectorAll('source[media*="prefers-color-scheme"], source[data-ff-scheme-media]');
+        for (var i = 0; i < sources.length; i++) {
+          var s = sources[i];
+          var authored = s.getAttribute('data-ff-scheme-media') || s.getAttribute('media');
+          var term = authored.match(SCHEME);
+          if (!term) continue;
+          s.setAttribute('data-ff-scheme-media', authored);
+          var media = term[1] === page ? authored.replace(term[0], '(min-width: 0px)') : 'not all';
+          if (s.getAttribute('media') !== media) s.setAttribute('media', media);
+        }
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync);
+      else sync();
+      new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    })();
+  </script>
 
   <style>
     /* Island boot primitive: any data-component mount that hasn't hydrated yet
@@ -1865,6 +1917,12 @@
   <!-- ALTCHA proof-of-work solver (global; used by the Altcha island + auth forms) -->
   <script src="{{ '/core/static/src/js/altcha.js'|asset }}"></script>
 
+  <!-- Module scripts that only register islands: the framework imports each the first time
+       the page draws one of its islands (engine/island_scripts.py). Read before it starts. -->
+  {% if island_scripts %}
+  <script type="application/json" id="ff-island-scripts">{{ island_scripts|tojson }}</script>
+  {% endif %}
+
   <!-- Fullfinity Framework (Preact-based) -->
   {{ framework_scripts() }}
 
@@ -1904,9 +1962,15 @@
     (function () {
       var header = document.querySelector('body > header');
       if (!header) return;
+      // `.fixed-top`/`.sticky-top` too: a theme that builds its own bar pins ITS wrapper with
+      // those classes (`<div class="ob-header fixed-top">`), and that wrapper is neither a
+      // nav nor a .navbar — measuring only those published 0px, and the hero under an
+      // overlay header put its first line behind the bar.
       function candidates() {
         return [header].concat(
-          Array.prototype.slice.call(header.querySelectorAll('nav, .navbar, .site-header'))
+          Array.prototype.slice.call(
+            header.querySelectorAll('nav, .navbar, .site-header, .fixed-top, .sticky-top')
+          )
         );
       }
       function sync() {

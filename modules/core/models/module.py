@@ -16,9 +16,12 @@ from fullfinity.modules.core.models.model import ModelRegistry
 from fullfinity.engine.action_builder import clear_view_cache, LIST_COMMAND_PROPS
 from fullfinity.engine.ormcache import invalidate_all_caches
 from fullfinity.engine.yaml_data import load_data_yaml
+from fullfinity.engine.shipped_revisions import SEED_SUBDIRS, resolve_file_references, revise_if_unedited
 from fullfinity.engine.progress import StepProgress
 from fullfinity.engine.model_registry_dump import dump_model_registry
-from fullfinity.engine.version_gate import engine_major, is_engine_compatible
+from fullfinity.engine.version_gate import (
+    engine_major, is_engine_compatible, manifest_requirement, meets_release,
+)
 from fullfinity.engine.integration_release_gate import is_withdrawn
 from fullfinity.engine.license_gate import scope_license
 from fullfinity.engine.db import quote_identifier
@@ -439,7 +442,10 @@ def get_dependency_file_path(file_path: str, depends: str, extension: str = "") 
 _MODULE_IDENTIFIER_INDEX: dict[str, dict[str, str]] = {}
 
 # Subdirectories a module's seed records are read from, in import order.
-IMPORT_SUBDIRS = ["views", "data", "security", "templates", "demo"]
+IMPORT_SUBDIRS = list(SEED_SUBDIRS)  # one list, shared with engine/shipped_revisions.py
+
+# The Apps tile of a module that declares no icon (only modules we ship must declare one).
+DEFAULT_MODULE_ICON = "Package"
 
 
 def _module_identifier_index(module_path: str) -> dict[str, str]:
@@ -458,7 +464,7 @@ def _module_identifier_index(module_path: str) -> dict[str, str]:
 
     index: dict[str, str] = {}
     for subdir in IMPORT_SUBDIRS:
-        fs_path = f"{module_path}.{subdir}".replace(".", "/")
+        fs_path = os.path.join(module_path, subdir)
         if not os.path.isdir(fs_path):
             continue
         for file_name in sorted(os.listdir(fs_path)):
@@ -689,12 +695,17 @@ def _discover_module_catalog(module_paths=None):
             category = manifest_data.get("category", None)
             if category == "":
                 raise ValueError(f"Manifest file for {folder_name} does not contain a category identifier")
+            # An unreadable `requires` is the manifest gate's to report; here it falls back to the
+            # running engine, as a manifest with no declaration does.
+            requirement = manifest_requirement(manifest_data)
             catalog[identifier] = {
                 "identifier": identifier,
                 "name": module_name,
                 "path": path,
                 "category": category,
-                "icon": manifest_data.get("icon", ""),
+                # A module of somebody's own may leave the icon out (the manifest gate requires
+                # it only of ours); Apps then shows a plain one instead of a blank tile.
+                "icon": manifest_data.get("icon") or DEFAULT_MODULE_ICON,
                 "description": manifest_data.get("description", ""),
                 "publisher": manifest_data.get("publisher", ""),
                 "license": manifest_data.get("license") or scope_license(path) or "",
@@ -705,7 +716,8 @@ def _discover_module_catalog(module_paths=None):
                 # Engine major this app targets (defaults to the running engine's major when
                 # a manifest predates the field — keeps old installs compatible; the manifest
                 # gate requires it on shipped modules).
-                "requires_engine": manifest_data.get("requires_engine", engine_major()),
+                "requires_engine": requirement[0] or engine_major(),
+                "requires_release": requirement[1] or "",
                 "manifest": manifest_data,
             }
     return catalog
@@ -982,6 +994,11 @@ class Module(Model):
         on_delete="CASCADE",
     )
     icon = Char(max_length=100, required=True, description="App Icon")
+    # Whether we ship it. To the people using a server every tile in Apps is the product, so one
+    # somebody else built says so: "by <publisher>" and a Custom badge (fullfinity/fullfinity#327).
+    first_party = Boolean(store=False, calculate="_compute_made_by", description="Made by Fullfinity")
+    made_by = Char(max_length=160, store=False, calculate="_compute_made_by", description="Made By")
+    custom_label = Char(max_length=20, store=False, calculate="_compute_made_by", description="Custom")
     color = Char(
         max_length=100,
         store=False,
@@ -1011,6 +1028,12 @@ class Module(Model):
         description="Fiscal Localization",
         hint="A country pack that brings a chart of accounts and taxes, offered by the Fiscal "
         "Localization setting. Declared by the manifest.",
+    )
+    requires_release = Char(
+        max_length=20,
+        description="Needs Release",
+        hint="The lowest Fullfinity release this app runs on (its manifest's `requires`). Install "
+        "refuses it on an older one. Blank: any release of its engine.",
     )
     requires_engine = Integer(
         default=1,
@@ -1042,6 +1065,20 @@ class Module(Model):
         """Compute module color deterministically based on module name."""
         for record in self:
             record.color = get_deterministic_color(record.name)
+
+    @Model.calculate("path", "publisher")
+    async def _compute_made_by(self):
+        """Whether we ship the module, and for one somebody else built, "by <publisher>" — what
+        the Apps screen shows so its users can tell (fullfinity/fullfinity#327)."""
+        from fullfinity.engine.gate_scope import is_first_party
+
+        for record in self:
+            ours = bool(record.path) and is_first_party(record.path)
+            record.first_party = ours
+            record.made_by = (t("by {publisher}", publisher=record.publisher)
+                              if not ours and record.publisher else "")
+            # Blank for ours, so the badge shows only on a module somebody else built.
+            record.custom_label = "" if ours else t("Custom")
 
     @Model.calculate("identifier")
     async def _compute_enterprise_label(self):
@@ -1477,6 +1514,7 @@ class Module(Model):
                     "application": entry["application"],
                     "fiscal_localization": entry["fiscal_localization"],
                     "requires_engine": entry["requires_engine"],
+                    "requires_release": entry["requires_release"],
                 }
                 module = await get_model("Module").filter(identifier=identifier).first()
                 if module:
@@ -2553,19 +2591,10 @@ class Module(Model):
                 if "identifier" not in data or not data["identifier"]:
                     raise ValueError(f"Missing identifer found in file {file_path} {data}")
 
-                # Load file content for string fields that reference template files
-                # Only load files with known template extensions
-                template_extensions = {"jinja", "jinja2", "html", "xml", "txt", "md", "css", "js"}
-                for key, value in list(data.items()):
-                    if isinstance(value, str) and "." in value:
-                        ext = value.rsplit(".", 1)[-1].lower()
-                        if ext in template_extensions and not value.startswith(("http://", "https://", "/")):
-                            try:
-                                file_content_path = get_dependency_file_path(file_path, value, "")
-                                with open(file_content_path, "r") as content_file:
-                                    data[key] = content_file.read()
-                            except FileNotFoundError:
-                                raise ValueError(f"File not found for field '{key}': {value}")
+                # A string value naming a template file (`content: ../templates/x.jinja`) is
+                # replaced by the file's contents. One resolver, shared with the shipped-revision
+                # scan, so a fingerprint is taken of exactly what is stored.
+                resolve_file_references(data, file_path)
 
                 class_name = data["data_type"]
 
@@ -2579,6 +2608,11 @@ class Module(Model):
                 # apply_once: false (default) = always create/overwrite (for code-driven records)
                 apply_once = data.pop("apply_once", False)
                 if apply_once and exists:
+                    # Unless nobody edited it: a record still holding a version some release
+                    # shipped follows the current one (its `_shipped_text_fields` only). Without
+                    # this a reworded template reached fresh installs alone, silently.
+                    if current_env(class_name)._shipped_text_fields:
+                        await revise_if_unedited(exists, data, file_path)
                     # Left as the user made it, but still DECLARED: a managed record skipped here
                     # without being counted would read as dropped and be deleted below.
                     if class_name in _MANAGED_TYPES:
@@ -2851,6 +2885,15 @@ class Module(Model):
                         ).items():
                             update_data.setdefault(_name, _default)
 
+                    # A seeded record's `active` is applied when it is CREATED, and after that it
+                    # is the administrator's: switching off a shipped scheduled job, or archiving
+                    # a shipped record, is a decision an update must not undo. Rewriting it here
+                    # switched every shipped job back on at each update, with nothing said (one
+                    # was switched off because it was creating cloud servers, and two updates in
+                    # one day started it again). Dropped after the undeclared-field resets, so
+                    # those cannot put it back to its default either. (fullfinity/fullfinity#372)
+                    update_data.pop("active", None)
+
                     # WebsiteSectionTemplate uses composite key - don't update source_module
                     if class_name == "WebsiteSectionTemplate":
                         update_data.pop("source_module", None)
@@ -2894,7 +2937,9 @@ class Module(Model):
                             break
 
                     if has_changes:
-                        await exists.update(**update_data)
+                        # The same mark `create` gets below, so a model's `update` can tell a
+                        # data file re-writing its record from an edit made in the app.
+                        await exists.with_ctx(from_data_file=True).update(**update_data)
 
                     if is_managed:
                         imported_views.append((class_name, exists.id))
@@ -2952,8 +2997,7 @@ class Module(Model):
         # Collect all files to process
         all_files = []
         for subdir in subdirs:
-            module_full_path = f"{self.path}.{subdir}"
-            fs_path = module_full_path.replace(".", "/")
+            fs_path = os.path.join(self.path, subdir)
             if os.path.isdir(fs_path):
                 # Sorted, not raw listdir order: the sequence files are imported in must be
                 # the same on every machine, or an install is reproducible only by luck.
@@ -3127,21 +3171,34 @@ class Module(Model):
                 if vanished:
                     raise ValueError(f"Module code not found on disk: {', '.join(vanished)}")
 
-                # Engine-compatibility gate: every app declares the engine MAJOR it targets
-                # (`requires_engine`). Refuse to install one built for a different major —
-                # backward-compat holds within a major and breaks across one, so a mismatch means
-                # the app's code may not compose against this engine. Covers dependencies pulled in.
+                # Engine-compatibility gate: every app declares the engine MAJOR it was built for
+                # (`requires_engine`) and runs on that major and later ones (fullfinity#335).
+                # Refuse one built for a NEWER major than this engine. Covers dependencies pulled in.
                 incompatible = [
                     f"{mid}: built for engine major {catalog[mid]['requires_engine']}"
                     for mid in sorted(modules_to_install)
                     if not is_engine_compatible(catalog[mid]["requires_engine"])
                 ]
+                # And the lowest release it needs (`requires`, fullfinity-core#261): an app built
+                # on 0.11's features must not half-install on 0.10.
+                too_old = [
+                    f"{mid}: needs Fullfinity {catalog[mid].get('requires_release')}"
+                    for mid in sorted(modules_to_install)
+                    if not meets_release(catalog[mid].get("requires_release"))
+                ]
+                if too_old:
+                    from fullfinity.engine import __version__ as _engine_version
+                    raise ConfigurationError(
+                        f"Refusing to install: this server runs Fullfinity {_engine_version}, older "
+                        f"than these module(s) need. Update the server first:\n  - "
+                        + "\n  - ".join(too_old)
+                    )
                 if incompatible:
                     from fullfinity.engine import __version__ as _engine_version
                     raise ConfigurationError(
-                        f"Refusing to install: module(s) are not compatible with this engine "
-                        f"(major {engine_major()}, version {_engine_version}). Each needs a build "
-                        f"that declares `requires_engine: {engine_major()}`:\n  - "
+                        f"Refusing to install: module(s) are built for a newer engine than this one "
+                        f"(major {engine_major()}, version {_engine_version}). Update the server, or "
+                        f"use a build that declares `requires_engine: {engine_major()}` or lower:\n  - "
                         + "\n  - ".join(incompatible)
                     )
 
@@ -3539,10 +3596,10 @@ class Module(Model):
             await resolve_ledger_hook(entry["hook"], entry.get("module"))(env)
 
     def _validate_engine_compatibility(cls, installed):
-        """Refuse to upgrade when an installed app targets a different engine MAJOR than the one
-        now running. On a MAJOR engine bump, an app that hasn't shipped a build declaring the new
-        major is — by the backward-compat contract — potentially broken against it. Fail loudly
-        before composing it, rather than crash mid-upgrade. Cheap: one integer compare per module."""
+        """Refuse to upgrade when an installed app was built for a NEWER engine major than the one
+        now running (a downgrade of the engine under it). An app built for an older major is
+        fine: what a release breaks is caught by the broken-reference check, not the number
+        (fullfinity#335). Cheap: one integer compare per module."""
         bad = [
             f"{m.identifier}: built for engine major {m.requires_engine}"
             for m in installed
@@ -3551,9 +3608,8 @@ class Module(Model):
         if bad:
             from fullfinity.engine import __version__ as engine_version
             raise ConfigurationError(
-                f"Refusing to upgrade: installed module(s) are not compatible with engine major "
-                f"{engine_major()} (version {engine_version}). Each must ship a build that "
-                f"declares `requires_engine: {engine_major()}`. Offending:\n  - " + "\n  - ".join(bad)
+                f"Refusing to upgrade: installed module(s) are built for a newer engine than major "
+                f"{engine_major()} (version {engine_version}). Offending:\n  - " + "\n  - ".join(bad)
             )
 
     def _validate_third_party_baselines(cls, env, installed):
@@ -4762,8 +4818,7 @@ class Module(Model):
             await owned.delete()
 
         # Remove groups and security records OWNED by this module
-        module_full_path = f"{self.path}.security"
-        fs_path = module_full_path.replace(".", "/")
+        fs_path = os.path.join(self.path, "security")
         if os.path.isdir(fs_path):
             config_files = [f for f in os.listdir(fs_path) if f.endswith((".json", ".yaml", ".yml"))]
             for file_name in config_files:

@@ -23,7 +23,6 @@ from fullfinity.engine.template_compiler import currency_display_dict
 from fullfinity.engine.utils import bounded_int, image_srcset, image_url
 from fullfinity.engine.env import Env
 from fullfinity.engine.jinja_filters import install_translation_global, template_bytecode_cache
-from fullfinity.engine.module_registry import stamped_asset_url
 
 from ._storefront import apply_website_company, prices_visible, sign_in_url
 from ._pricing import (
@@ -83,20 +82,6 @@ class EcommerceShopController(Controller):
     """
 
     __inherit__ = "web"
-
-    async def _build_render_context(self, page, layout_entries, request_context):
-        context = await super()._build_render_context(page, layout_entries, request_context)
-        # Not on a database without the shop: this hook runs for every page on every site
-        # (see `shop_installed_here`), so an unguarded append puts a stylesheet belonging to
-        # an uninstalled module in the <head> of a site that has no storefront.
-        if not shop_installed_here():
-            return context
-        # Stamped: the storefront stylesheet is served at a stable url, so an unstamped
-        # link leaves a browser rendering new shop markup against the previous CSS.
-        context.setdefault("theme_css", []).append(
-            stamped_asset_url("/ecommerce/static/src/css/ecommerce.css")
-        )
-        return context
 
     async def navbar_actions(self, render_context: dict) -> list:
         """The shop's controls in the site header: the cart, a wishlist, a currency picker.

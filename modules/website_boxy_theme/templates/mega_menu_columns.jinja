@@ -1,64 +1,33 @@
-{#- Boxy: Mega menu columns — ruled cells inside the dropdown.
-
-    The dropdown already carries this theme's chrome (square, 2px rule, hard offset shadow),
-    so the panel inside it is built the same way as a section: columns divided by rules rather
-    than floated apart by whitespace, and the featured promo closing the row as its own cell on
-    the band tint.
-
-    Vocabulary is the base module's: heading, description, columns -> title/icon/links (each
-    link: label/url/icon/description), featured_show, featured_title, featured_description,
-    featured_image, featured_button_text, featured_button_url. -#}
+{#- Mega menu, columns: links with an icon tile under a sticker per column, and an offer card in the van
+    colour with the van on it. -#}
+{%- set columns = settings.get('columns') or [] -%}
+{%- set fimg = (settings.featured_image or '') | string -%}
+{%- set van_name = brand_name or website_name or site_name or '' -%}
+{%- set van_phone = '' -%}
 <div class="bx-mega">
-    {% if settings.heading or settings.description %}
-    <div class="bx-mega-head">
-        {% if settings.heading %}<div class="section-eyebrow bx-mega-kicker">{{ t(settings.heading) }}</div>{% endif %}
-        {% if settings.description %}<p class="bx-mega-desc">{{ t(settings.description) }}</p>{% endif %}
-    </div>
-    {% endif %}
-
-    <div class="bx-mega-grid">
-        {% for column in settings.columns or [] %}
-        <div class="bx-mega-column">
-            {% if column.title %}
-            <h3 class="bx-mega-title">
-                {% if column.icon %}<i class="bi bi-{{ column.icon }}" aria-hidden="true"></i>{% endif %}
-                {{ t(column.title) }}
-            </h3>
-            {% endif %}
-
-            <ul class="bx-mega-list">
-                {% for link in column.links or [] %}
-                <li>
-                    <a href="{{ link.url }}" class="bx-mega-link">
-                        {% if link.icon %}<i class="bi bi-{{ link.icon }} bx-mega-link-icon" aria-hidden="true"></i>{% endif %}
-                        <span>
-                            <span class="bx-mega-link-label">{{ t(link.label) }}</span>
-                            {% if link.description %}
-                            <span class="bx-mega-link-desc">{{ t(link.description) }}</span>
-                            {% endif %}
-                        </span>
-                    </a>
-                </li>
-                {% endfor %}
-            </ul>
-        </div>
+  <div class="bx-wrap">
+    {% if settings.heading or settings.description %}<div class="mb-3">{% if settings.heading %}<b class="bx-h3">{{ t(settings.heading) }}</b>{% endif %}{% if settings.description %}<span class="bx-muted ms-2">{{ t(settings.description) }}</span>{% endif %}</div>{% endif %}
+    <div class="bx-mega-grid" style="--bx-cols: {{ [columns | length, 4] | min or 3 }};{% if settings.featured_show %} --bx-feature: minmax(0, 1.15fr);{% endif %}">
+      {% for column in columns %}
+      <div class="bx-mega-col">
+        <span class="bx-tag bx-tag--plain">{% if column.icon %}<i class="bi bi-{{ column.icon }}" aria-hidden="true"></i>{% endif %}{{ t(column.title) }}</span>
+        {% for link in column.links or [] %}
+        <a href="{{ link.url }}" class="bx-mega-link">
+          <span class="bx-icon bx-icon--sm"><i class="bi bi-{{ link.icon or column.icon or 'arrow-right' }}" aria-hidden="true"></i></span>
+          <span><b>{{ t(link.label) }}</b>{% if link.description %}<small>{{ t(link.description) }}</small>{% endif %}</span>
+        </a>
         {% endfor %}
-
-        {% if settings.featured_show %}
-        <div class="bx-mega-column bx-mega-featured">
-            {% if settings.featured_image %}
-            <img src="{{ settings.featured_image|image(512) }}" alt="{{ t(settings.featured_title or '') }}" class="bx-mega-featured-image">
-            {% endif %}
-            {% if settings.featured_title %}
-            <h3 class="bx-mega-title">{{ t(settings.featured_title) }}</h3>
-            {% endif %}
-            {% if settings.featured_description %}
-            <p class="bx-mega-link-desc">{{ t(settings.featured_description) }}</p>
-            {% endif %}
-            {% if settings.featured_button_text %}
-            <a href="{{ settings.featured_button_url or '#' }}" class="btn btn-primary bx-mega-featured-cta">{{ t(settings.featured_button_text) }}</a>
-            {% endif %}
-        </div>
-        {% endif %}
+      </div>
+      {% endfor %}
+      {% if settings.featured_show %}
+      <div class="bx-box bx-box--hivis bx-hivis bx-mega-feature">
+        {% if fimg %}<img src="{{ fimg if fimg.startswith('/website_boxy_theme/') else (settings.featured_image | image(512)) }}" alt="" loading="lazy">
+        {% else %}<div class="bx-mega-art"><span class="bx-art bx-art--van"><svg viewBox="0 0 680 290" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path class="ot" d="M8 120h60M22 150h52M0 180h66" /><g transform="translate(70 10) scale(1.0)"><rect class="g n" x="30" y="236" width="550" height="14" rx="7"/><rect class="l" x="70" y="22" width="290" height="12" rx="4"/><path class="ot" d="M95 22v12"/><path class="ot" d="M135 22v12"/><path class="ot" d="M175 22v12"/><path class="ot" d="M215 22v12"/><path class="ot" d="M255 22v12"/><path class="ot" d="M295 22v12"/><path class="ot" d="M335 22v12"/><path class="o" d="M100 34v10M330 34v10"/><rect class="p" x="40" y="44" width="372" height="176" rx="16"/><path class="p" d="M404 84h86c10 0 18 5 23 13l40 62c6 8 9 16 9 26v23c0 7-5 12-12 12H404z"/><path class="l" d="M424 98h62c5 0 9 2 12 7l30 47H424z"/><path class="o" d="M412 92v128M468 164h22"/><rect class="k" x="420" y="170" width="18" height="7" rx="3"/><rect class="k" x="526" y="120" width="10" height="26" rx="4"/><rect class="l" x="548" y="176" width="14" height="16" rx="4"/><rect class="k" x="520" y="214" width="52" height="16" rx="6"/><path class="k" d="M40 178h524v28H40z"/><path class="p n" d="M48 182h14l12 10-12 10h-14l12-10zM82 182h14l12 10-12 10h-14l12-10zM116 182h14l12 10-12 10h-14l12-10zM150 182h14l12 10-12 10h-14l12-10zM184 182h14l12 10-12 10h-14l12-10zM218 182h14l12 10-12 10h-14l12-10zM252 182h14l12 10-12 10h-14l12-10zM286 182h14l12 10-12 10h-14l12-10zM320 182h14l12 10-12 10h-14l12-10zM354 182h14l12 10-12 10h-14l12-10zM388 182h14l12 10-12 10h-14l12-10zM422 182h14l12 10-12 10h-14l12-10zM456 182h14l12 10-12 10h-14l12-10zM490 182h14l12 10-12 10h-14l12-10zM524 182h14l12 10-12 10h-14l12-10z"/><path class="o" d="M40 178h524M40 206h524" fill="none"/><path class="ot" d="M62 52v118"/><text class="t" x="84" y="104" font-size="40"{% if van_name | length > 13 %} textLength="300" lengthAdjust="spacingAndGlyphs"{% endif %}>{{ van_name }}</text>{% if van_phone %}<rect class="l" x="84" y="122" width="{{ (van_phone | length) * 13 + 28 }}" height="34" rx="8"/><text class="tk" x="98" y="146" font-size="21">{{ van_phone }}</text>{% endif %}<circle class="k" cx="132" cy="224" r="36"/><circle class="l" cx="132" cy="224" r="15"/><circle class="k n" cx="132" cy="224" r="5"/><circle class="k" cx="468" cy="224" r="36"/><circle class="l" cx="468" cy="224" r="15"/><circle class="k n" cx="468" cy="224" r="5"/></g></svg></span></div>{% endif %}
+        {% if settings.featured_title %}<b class="bx-h3">{{ t(settings.featured_title) }}</b>{% endif %}
+        {% if settings.featured_description %}<p class="m-0 bx-small">{{ t(settings.featured_description) }}</p>{% endif %}
+        {% if settings.featured_button_text and settings.featured_button_url %}<a href="{{ settings.featured_button_url }}" class="btn bx-btn-ink btn-sm align-self-start">{{ t(settings.featured_button_text) }}</a>{% endif %}
+      </div>
+      {% endif %}
     </div>
+  </div>
 </div>

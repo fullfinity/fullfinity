@@ -1,0 +1,40 @@
+{#- Profiles: an arch portrait for each person (or a botanical drawing with their initials), the name in
+    Fraunces, the role in italic, credentials as small pills, languages and availability, and ways to
+    reach or book them. -#}
+{%- set people = settings.get('people') or [] -%}
+<section class="pm-sec pm-sec--band">
+  <div class="pm-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="pm-head pm-head--split" data-pm-reveal>
+      <div>
+        {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="pm-title mb-0">{{ t(settings.heading) }}</h2>{% endif %}
+      </div>
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="pm-people mt-5" style="--pm-n: {{ [[people | length, 1] | max, 4] | min }};">
+      {% for person in people %}
+      {%- set initials = (person.name or '').split() | map('first') | join('') | upper -%}
+      <article class="pm-person-card" data-pm-reveal>
+        {% if person.image %}<div class="pm-arch"><img src="{{ person.image | image(512) }}" srcset="{{ person.image | image_srcset(256, 512, 1024) }}" sizes="(max-width: 991px) 45vw, 22vw" alt="{{ person.name }}" loading="lazy"></div>
+        {% else %}<div class="pm-arch pm-placeholder" aria-hidden="true"><span class="pm-bot pm-bot--{{ (loop.index0 % 3) + 1 }}"></span><span class="pm-placeholder-initials">{{ initials[:2] }}</span></div>{% endif %}
+        <h3>{{ person.name }}</h3>
+        {% if person.role %}<span class="pm-role">{{ t(person.role) }}</span>{% endif %}
+        {% if person.bio %}<p>{{ t(person.bio) }}</p>{% endif %}
+        {% if person.credentials_text %}<ul class="pm-quals">{% for line in t(person.credentials_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+        {% if person.languages or person.availability %}
+        <ul class="pm-facts">
+          {% if person.availability %}<li><i class="bi bi-calendar3" aria-hidden="true"></i><span class="visually-hidden">{{ t('In clinic') }}: </span>{{ t(person.availability) }}</li>{% endif %}
+          {% if person.languages %}<li><i class="bi bi-translate" aria-hidden="true"></i><span class="visually-hidden">{{ t('Languages') }}: </span>{{ t(person.languages) }}</li>{% endif %}
+        </ul>
+        {% endif %}
+        <div class="d-flex flex-wrap align-items-center gap-3 mt-1">
+          {% if person.link_text %}<a class="pm-link" href="{{ person.link or '#' }}">{{ t(person.link_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+          {% if person.email %}<a class="pm-mail" href="mailto:{{ person.email }}" aria-label="{{ t('Email {name}', name=person.name) }}"><i class="bi bi-envelope" aria-hidden="true"></i></a>{% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>

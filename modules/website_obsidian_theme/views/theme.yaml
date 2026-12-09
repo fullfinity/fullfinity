@@ -1,18 +1,25 @@
 - data_type: WebsiteTheme
   identifier: website_obsidian_theme
   name: Obsidian
-  description: A minimalist, elegant theme with automatic light/dark mode support. Features clean typography and refined styling
-    inspired by Linear.
+  description: Built for agencies and creative studios, and made to read like a studio reel. Syne set huge and
+    tight over DM Sans, near-black with a signal-red accent (and a complete light mode), square corners and
+    thin full-width rules. Signature details are a ticker band that scrolls the studio's disciplines, an
+    outlined display word, numbered index lists that reveal on hover, a series of abstract grain-textured
+    artworks as case-study covers, and project credits set like the end of a film. It draws every
+    shared section in that language, case studies, a project spotlight with credits, a client logo
+    wall, a before-and-after slider, price lists, partner profiles and a studio journal among them.
   theme_module: website_obsidian_theme
+  # The reel opens on a full-bleed dark stage with the bar floating over it.
   default_header: header_transparent
-  # This pack's own footer — the base minimal one carries none of the class hooks this
-  # theme's CSS styles, so a fresh site rendered an unstyled footer under a styled page.
+  # This pack's own column footer, which its CSS styles.
   default_footer: footer
   supports_dark_mode: true
   css_files:
   - css/main.css
   js_files:
   - js/main.js
+  # Empty on purpose: the light and dark palettes live in main.css under :root and
+  # :root[data-theme="dark"]. A flat map cannot carry two modes and would override both.
   css_variables: {}
   settings_schema:
   - name: Typography
@@ -20,13 +27,85 @@
     - type: font
       id: heading_font
       label: Heading Font
-      default: '''Sora'', sans-serif'
+      info: Set very large and tight. A wide, characterful display face suits it best.
+      default: '''Syne'', system-ui, sans-serif'
     - type: font
       id: body_font
       label: Body Font
-      default: '''Inter'', sans-serif'
+      default: '''DM Sans'', system-ui, sans-serif'
+  - name: Colors
+    settings:
+    - type: color
+      id: primary
+      label: Signal
+      info: The accent. Buttons, the ticker's markers, index numbers and the outlined word on hover.
+      default: '#ff3d1f'
+    - type: color
+      id: primary-foreground
+      label: Text on Signal
+      info: Must stay readable on the accent.
+      default: '#0a0a0a'
+    - type: color
+      id: heading_color
+      label: Headings
+      default: '#0a0a0a'
+    - type: color
+      id: text
+      label: Body Text
+      default: '#1f1e1c'
+    - type: color
+      id: text_muted
+      label: Secondary Text
+      default: '#5f5c57'
+  - name: Surfaces
+    settings:
+    - type: color
+      id: background
+      label: Page
+      default: '#f3f2ef'
+    - type: color
+      id: surface
+      label: Card
+      info: Forms and raised panels. Keep it lighter than Page.
+      default: '#fbfaf8'
+    - type: color
+      id: band
+      label: Section Band
+      default: '#e8e6e1'
+    - type: color
+      id: border
+      label: Rules
+      info: The thin full-width lines between rows and sections.
+      default: '#d6d3cc'
+    - type: color
+      id: footer_bg
+      label: Stage
+      info: The dark ground of the hero, the ticker, the spotlight and the footer.
+      default: '#0a0a0a'
+    - type: color
+      id: footer_text
+      label: Text on Stage
+      default: '#efede8'
+    - type: color
+      id: footer_text_muted
+      label: Secondary Text on Stage
+      default: '#9a968f'
   - name: Layout
     settings:
+    - type: select
+      id: border_radius
+      label: Corners
+      info: Obsidian is square by design. Rounding softens cards, buttons and images.
+      options:
+      - value: none
+        label: Square
+      - value: small
+        label: Small
+      - value: medium
+        label: Medium
+      - value: large
+        label: Large
+      default: none
     - type: select
       id: content_width
       label: Page Width
@@ -35,93 +114,140 @@
       - value: none
         label: Full width
       - value: 1400px
-        label: Boxed — wide (1400px)
+        label: Boxed, wide (1400px)
       - value: 1200px
-        label: Boxed — standard (1200px)
+        label: Boxed, standard (1200px)
       - value: 1024px
-        label: Boxed — narrow (1024px)
+        label: Boxed, narrow (1024px)
       default: none
     - type: color
       id: canvas
       label: Canvas
       info: The ground outside the box. Only visible on a boxed layout.
+      default: '#d9d6cf'
     - type: text
       id: gutter
       label: Content Gutter
       info: Inline padding inside the box, e.g. 1.5rem.
-  - name: Shape
+      default: 1.5rem
+  - name: Motion
     settings:
     - type: select
-      id: border_radius
-      label: Border Radius
+      id: ticker_speed
+      label: Ticker Speed
+      info: How fast the ticker bands scroll. Visitors who ask for reduced motion always see them still.
       options:
-      - value: none
-        label: None
-      - value: small
-        label: Small
-      - value: medium
+      - value: 60s
+        label: Slow
+      - value: 36s
         label: Medium
-      - value: large
-        label: Large
-      default: small
+      - value: 22s
+        label: Fast
+      default: 36s
+    - type: select
+      id: grain
+      label: Film Grain
+      info: The fine noise over the dark stages, like a frame of film.
+      options:
+      - value: '1'
+        label: Show
+      - value: '0'
+        label: Hide
+      default: '1'
   presets:
-  - name: Default
-    description: Clean neutrals with white/black backgrounds
+  - name: Obsidian
+    description: Near-black stage with a signal-red accent
     settings: {}
-  - name: Charcoal
-    description: Softer dark mode with charcoal tones
+  - name: Bone
+    description: Warm white throughout, the accent is ink
     settings:
       light:
-        background: '#f8f8f8'
-        surface: '#ffffff'
-        band: '#ededed'
-        border: '#e0e0e0'
-        text: '#4a4a4a'
-        text_muted: '#7a7a7a'
-        heading_color: '#1a1a1a'
+        primary: '#121110'
+        primary-foreground: '#f3eee5'
+        heading_color: '#0e0d0c'
+        text: '#2a2622'
+        text_muted: '#665e54'
+        background: '#efe9df'
+        surface: '#f8f4ed'
+        band: '#e4dccf'
+        border: '#cfc5b5'
+        footer_bg: '#e0d7c7'
+        footer_text: '#121110'
+        footer_text_muted: '#5c5449'
+        canvas: '#ddd4c5'
       dark:
-        background: '#121212'
-        surface: '#1e1e1e'
-        band: '#1d1d1d'
-        border: '#2a2a2a'
-        text: '#b0b0b0'
-        text_muted: '#808080'
-        heading_color: '#f0f0f0'
-  - name: Slate
-    description: Cool blue-grey tones
+        primary: '#efe9df'
+        primary-foreground: '#121110'
+        heading_color: '#f6f1e8'
+        text: '#d8d0c2'
+        text_muted: '#9a9183'
+        background: '#121110'
+        surface: '#1b1916'
+        band: '#0c0b0a'
+        border: '#302c26'
+        footer_bg: '#0a0908'
+        footer_text: '#e6dfd2'
+        footer_text_muted: '#958c7e'
+        canvas: '#070606'
+  - name: Cobalt
+    description: Electric blue on midnight
     settings:
       light:
-        background: '#f1f5f9'
-        surface: '#f8fafc'
-        band: '#eaeff5'
-        border: '#e2e8f0'
-        text: '#475569'
-        text_muted: '#64748b'
-        heading_color: '#0f172a'
+        primary: '#2340ff'
+        primary-foreground: '#ffffff'
+        heading_color: '#070b18'
+        text: '#1b2030'
+        text_muted: '#566075'
+        background: '#f1f3f8'
+        surface: '#fbfcfe'
+        band: '#e3e7f1'
+        border: '#d0d6e4'
+        footer_bg: '#060a1c'
+        footer_text: '#e8ecf8'
+        footer_text_muted: '#8f98b2'
+        canvas: '#d5dbea'
       dark:
-        background: '#0f172a'
-        surface: '#1e293b'
-        band: '#1f2a3d'
-        border: '#334155'
-        text: '#94a3b8'
-        text_muted: '#64748b'
-        heading_color: '#f1f5f9'
-  - name: Warm
-    description: Warm cream and sepia tones
+        primary: '#5068ff'
+        primary-foreground: '#ffffff'
+        heading_color: '#f3f5fc'
+        text: '#cfd5e6'
+        text_muted: '#8a93ab'
+        background: '#050816'
+        surface: '#0d1224'
+        band: '#03050f'
+        border: '#1e2640'
+        footer_bg: '#03050f'
+        footer_text: '#cfd5e6'
+        footer_text_muted: '#8a93ab'
+        canvas: '#020309'
+  - name: Orchid
+    description: Hot orchid on aubergine black
     settings:
       light:
-        background: '#fef7ed'
-        surface: '#fffbf5'
-        band: '#f4ece2'
-        border: '#e8dfd4'
-        text: '#5c534a'
-        text_muted: '#8b7f72'
-        heading_color: '#2c2620'
+        primary: '#c93be6'
+        primary-foreground: '#ffffff'
+        heading_color: '#100912'
+        text: '#251c27'
+        text_muted: '#675a6b'
+        background: '#f5f0f4'
+        surface: '#fdfbfd'
+        band: '#ebe2ea'
+        border: '#dacfd9'
+        footer_bg: '#120914'
+        footer_text: '#f2eaf3'
+        footer_text_muted: '#a094a3'
+        canvas: '#e2d6e0'
       dark:
-        background: '#1c1917'
-        surface: '#292524'
-        band: '#2e2b28'
-        border: '#44403c'
-        text: '#a8a29e'
-        text_muted: '#78716c'
-        heading_color: '#fafaf9'
+        primary: '#e27bff'
+        primary-foreground: '#150818'
+        heading_color: '#f8f2f9'
+        text: '#dcd0de'
+        text_muted: '#9c8fa0'
+        background: '#0d070f'
+        surface: '#170f1a'
+        band: '#08040a'
+        border: '#2e2232'
+        footer_bg: '#08040a'
+        footer_text: '#dcd0de'
+        footer_text_muted: '#9c8fa0'
+        canvas: '#050206'

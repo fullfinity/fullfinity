@@ -1,0 +1,47 @@
+{#- Profiles: a card per person, the portrait or a monogram plate (their initials set in the serif)
+    beside the name, role and a short note, with a ruled particulars list across the card:
+    qualifications, languages, availability, email. -#}
+{%- set people = settings.get('people') or [] -%}
+{%- macro head(settings, split=true) -%}
+{% if settings.heading or settings.subheading %}
+<header class="bz-head{% if split %} bz-head--split{% endif %}" data-bz-reveal>
+  {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+  {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+</header>
+{% endif %}
+{%- endmacro -%}
+<section class="bz-sec bz-sec--band">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow) if settings.eyebrow else t('People') }}</span></div>
+    <div>
+      {{ head(settings) }}
+      <div class="bz-partners">
+        {% for p in people %}
+        {%- set parts = (p.name or '?').split() -%}
+        <article class="bz-partner" data-bz-reveal>
+          <div class="bz-mono">
+            <b aria-hidden="true">{{ (parts[0][:1] ~ (parts[-1][:1] if parts | length > 1 else '')) | upper }}</b>
+            {% if p.image %}<img src="{{ p.image | image(512) }}" srcset="{{ p.image | image_srcset(256, 512) }}" sizes="(max-width: 575px) 30vw, 160px" alt="{{ p.name }}" loading="lazy">{% endif %}
+          </div>
+          <div class="bz-partner-body">
+            <div>
+              <h3 class="bz-h3">{{ p.name }}</h3>
+              {% if p.role %}<span class="bz-label" style="color: var(--bz-brass);">{{ t(p.role) }}</span>{% endif %}
+            </div>
+            {% if p.bio %}<p>{{ t(p.bio) }}</p>{% endif %}
+            {% if p.link_text %}<a href="{{ p.link or '#' }}" class="bz-link bz-small" style="justify-self: start;">{{ t(p.link_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+          </div>
+          {% if p.credentials_text or p.languages or p.availability or p.email %}
+          <dl class="bz-dl">
+            {% if p.credentials_text %}<dt>{{ t('Qualified') }}</dt><dd>{% for line in t(p.credentials_text).split('\n') if line.strip() %}<span>{{ line.strip() }}</span>{% endfor %}</dd>{% endif %}
+            {% if p.languages %}<dt>{{ t('Languages') }}</dt><dd>{{ t(p.languages) }}</dd>{% endif %}
+            {% if p.availability %}<dt>{{ t('Available') }}</dt><dd>{{ t(p.availability) }}</dd>{% endif %}
+            {% if p.email %}<dt>{{ t('Email') }}</dt><dd><a href="mailto:{{ p.email }}">{{ p.email }}</a></dd>{% endif %}
+          </dl>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>

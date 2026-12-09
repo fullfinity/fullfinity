@@ -1,72 +1,38 @@
-{#- Boxy: Contact — details in the rail, the form in a ruled panel.
-
-    The section's two halves are not equal: the contact details are reference, the form is the
-    thing you act on. So the details take the rail (heading, prose, then a ruled list of
-    channels) and the form sits in the one raised panel on the section — surface, 2px rule,
-    hard offset shadow — which is this theme's mark for "act here".
-
-    The Preact island is passed through verbatim: `data-component="ContactForm"` and the same
-    `data-props` payload, because the island owns the fields, ALTCHA and the submit. Changing
-    its wrapper is a theme's business; changing its contract is not.
-    Vocabulary is the base module's: heading, description, show_info, contact_email, phone,
-    address, button_text, fields. -#}
+{#- Contact, set up as a quote request: the promise on a hi-vis card (the call button, email and yard
+    address) beside the request form on an outlined card. The form is the website's ContactForm island, so submission, spam checking and CRM
+    capture are the platform's. -#}
 {%- set show_info = settings.show_info if settings.show_info is defined else true -%}
-
-{%- macro form_panel(settings, section_id) -%}
-<div class="bx-form-panel">
-    <div data-component="ContactForm"
-         data-props='{{ {"sectionId": section_id, "fields": settings.fields or [], "buttonText": settings.button_text or "Send Message"} | tojson }}'></div>
+{%- macro form(settings, section_id) -%}
+<div class="bx-box bx-box--pad bx-form">
+  <div data-component="ContactForm"
+       data-props='{{ {"sectionId": section_id, "fields": settings.fields or [], "buttonText": settings.button_text or "Send Message"} | tojson }}'></div>
 </div>
 {%- endmacro -%}
-
-<section class="section-contact bx-band" id="contact-section-{{ section_id }}">
-    <div class="container">
-        {% if show_info %}
-        <div class="row g-0 bx-rail-row">
-            <div class="col-lg-5 bx-rail">
-                {% if settings.heading %}
-                <h2 class="bx-rail-heading">{{ t(settings.heading) }}</h2>
-                {% endif %}
-                {% if settings.description %}
-                <p class="bx-rail-sub">{{ t(settings.description) }}</p>
-                {% endif %}
-
-                <div class="bx-channels">
-                    {% if settings.contact_email %}
-                    <div class="bx-channel">
-                        <span class="bx-channel-label">{{ t('Email') }}</span>
-                        <a href="mailto:{{ settings.contact_email }}" class="bx-channel-value">{{ settings.contact_email }}</a>
-                    </div>
-                    {% endif %}
-                    {% if settings.phone %}
-                    <div class="bx-channel">
-                        <span class="bx-channel-label">{{ t('Phone') }}</span>
-                        <a href="tel:{{ settings.phone }}" class="bx-channel-value">{{ settings.phone }}</a>
-                    </div>
-                    {% endif %}
-                    {% if settings.address %}
-                    <div class="bx-channel">
-                        <span class="bx-channel-label">{{ t('Address') }}</span>
-                        <span class="bx-channel-value">{{ settings.address | nl2br }}</span>
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
-
-            <div class="col-lg-7 bx-contact-form">
-                {{ form_panel(settings, section_id) }}
-            </div>
-        </div>
-        {% else %}
-        <div class="bx-contact-solo">
-            {% if settings.heading %}
-            <h2 class="bx-rail-heading">{{ t(settings.heading) }}</h2>
-            {% endif %}
-            {% if settings.description %}
-            <p class="bx-rail-sub">{{ t(settings.description) }}</p>
-            {% endif %}
-            {{ form_panel(settings, section_id) }}
-        </div>
+<section class="bx-sec bx-sec--band" id="contact-section-{{ section_id }}">
+  <div class="bx-wrap">
+    {% if show_info %}
+    <div class="bx-quote">
+      <div class="bx-box bx-box--pad bx-box--hivis bx-hivis bx-quote-card">
+        {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.description %}<p class="bx-lead">{{ t(settings.description) }}</p>{% endif %}
+        {% if settings.phone %}<a class="bx-call bx-call--lg" href="tel:{{ settings.phone | replace(' ', '') }}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span><small>{{ t('Rather talk?') }}</small>{{ settings.phone }}</span></a>{% endif %}
+        {% if settings.contact_email or settings.address %}
+        <ul class="bx-office-list">
+          {% if settings.contact_email %}<li><i class="bi bi-envelope-fill" aria-hidden="true"></i><span><small>{{ t('Email') }}</small><a href="mailto:{{ settings.contact_email }}">{{ settings.contact_email }}</a></span></li>{% endif %}
+          {% if settings.address %}<li><i class="bi bi-geo-alt-fill" aria-hidden="true"></i><span><small>{{ t('Yard') }}</small>{{ settings.address | nl2br }}</span></li>{% endif %}
+        </ul>
         {% endif %}
+      </div>
+      {{ form(settings, section_id) }}
     </div>
+    {% else %}
+    <div class="mx-auto" style="max-width: 760px;">
+      <header class="bx-head bx-head--center">
+        {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.description %}<p class="bx-lead">{{ t(settings.description) }}</p>{% endif %}
+      </header>
+      {{ form(settings, section_id) }}
+    </div>
+    {% endif %}
+  </div>
 </section>

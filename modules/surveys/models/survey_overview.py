@@ -91,7 +91,7 @@ class SurveyOverview(Model):
         qmap = {q.id: q for q in real_qs}
         SurveyResponse = get_model("SurveyResponse")
         responses = await SurveyResponse.filter(
-            survey=survey.id, state="Completed",
+            survey=survey.id, state="Completed", is_test=False,
         ).prefetch_related("answers", "answers__selected_choices").all()
 
         rows = []

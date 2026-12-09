@@ -5,6 +5,7 @@ from . import salary_structure_payroll
 from . import tax_bracket
 from . import payslip
 from . import payslip_input_type
+from . import payroll_year_opening
 from . import contract_salary_line_payroll
 from . import overtime_payroll
 from . import payroll_overview

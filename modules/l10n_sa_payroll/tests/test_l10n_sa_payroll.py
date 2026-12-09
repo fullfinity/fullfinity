@@ -162,3 +162,9 @@ class SaudiPayrollTest(TestCase):
         await get_model("Contract").update([contract], social_insurance_wage=7000.0)
         _slip, lines = await self._month(employee, contract)
         self.assertEqual((lines["gosi_annuity_ee"], lines["hazards_er"]), (630.0, 140.0))
+
+    async def test_loans_are_recovered_within_article_92(self):
+        """Labor Law art. 92: a loan from the employer may take at most 10% of the wage from
+        a payslip. The standard structure carries the limit; Employee Advances applies it."""
+        saudi = await get_model("SalaryStructure").filter(identifier="l10n_sa_payroll_structure").first()
+        self.assertEqual(saudi.loan_recovery_cap, 10.0)

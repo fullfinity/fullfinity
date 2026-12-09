@@ -100,7 +100,7 @@ class LandedCostValuationBase(TestCase):
     async def _landed_cost(self, receipt, amount, currency=None):
         LandedCost = get_model("LandedCost")
         LandedCostLine = get_model("LandedCostLine")
-        lc = await LandedCost.create(company=self.company, currency=currency or self.currency)
+        lc = await LandedCost.create(company=self.company, applies_to="Receipts", currency=currency or self.currency)
         await lc.update(transfers=[["link", receipt.id]])
         await LandedCostLine.create(
             landed_cost=lc.id, description="Freight", amount=amount,

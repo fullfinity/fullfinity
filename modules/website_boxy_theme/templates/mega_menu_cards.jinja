@@ -1,54 +1,20 @@
-{# Mega Menu - Cards Layout #}
-{# A card-based mega menu for visual navigation #}
-{%- set cards = settings.cards or [] -%}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#1a1a1a' -%}
-
-{# Semantic color map — 'primary' follows the theme (monochrome by default);
-   the rest keep their standard semantic hues; values are hex literals because
-   they're used as inline styles with an appended alpha suffix ({{color}}10). #}
-{%- set color_map = {
-  'primary': primary,
-  'secondary': '#6c757d',
-  'success': '#198754',
-  'danger': '#dc3545',
-  'warning': '#ffc107',
-  'info': '#0dcaf0'
-} -%}
-
-<div class="mega-menu-cards p-4">
-  <div class="container-fluid">
-    {% if settings.heading %}
-    <h5 class="fw-bold mb-3">{{ t(settings.heading) }}</h5>
-    {% endif %}
-
-    <div class="row g-3">
-      {% for card in cards %}
-      {%- set card_color = color_map[card.color] or primary -%}
-      <div class="col-lg-3 col-md-6">
-        <a href="{{ card.url }}" class="mega-menu-card d-block p-3 rounded-3 text-decoration-none h-100" style="background: {{ card_color }}10; border: 1px solid {{ card_color }}20; transition: all var(--theme-transition);">
-          {% if card.icon %}
-          <div class="mega-menu-card-icon mb-2" style="width: 40px; height: 40px; background: {{ card_color }}20; border-radius: var(--theme-radius); display: flex; align-items: center; justify-content: center;">
-            <i class="bi bi-{{ card.icon }}" style="font-size: 1.25rem; color: {{ card_color }};"></i>
-          </div>
-          {% endif %}
-          <h6 class="fw-bold mb-1 text-dark">{{ t(card.title) }}</h6>
-          {% if card.description %}
-          <p class="small text-muted mb-0">{{ t(card.description) }}</p>
-          {% endif %}
-        </a>
-      </div>
+{#- Mega menu, cards: outlined cards on hard shadows, each led by an icon on a tile in the card's colour,
+    mapped onto the theme's roles. -#}
+{%- set inks = {'primary': 'var(--theme-primary)', 'secondary': 'var(--theme-band)', 'success': 'var(--theme-success)',
+                'danger': 'var(--theme-accent)', 'warning': 'var(--theme-primary)', 'info': 'var(--theme-band)'} -%}
+{%- set fgs = {'primary': 'var(--theme-primary-foreground)', 'secondary': 'var(--theme-heading_color)', 'success': 'var(--theme-success-foreground)',
+                'danger': 'var(--theme-primary-foreground)', 'warning': 'var(--theme-primary-foreground)', 'info': 'var(--theme-heading_color)'} -%}
+<div class="bx-mega">
+  <div class="bx-wrap">
+    {% if settings.heading %}<b class="bx-h3 d-block mb-3">{{ t(settings.heading) }}</b>{% endif %}
+    <div class="bx-mega-cards">
+      {% for card in settings.get('cards') or [] %}
+      <a href="{{ card.url or '#' }}" class="bx-box bx-box--pad bx-mega-card">
+        {% if card.icon %}<span class="bx-icon" style="background: {{ inks.get(card.color, 'var(--theme-primary)') }}; color: {{ fgs.get(card.color, 'var(--theme-primary-foreground)') }};"><i class="bi bi-{{ card.icon }}" aria-hidden="true"></i></span>{% endif %}
+        <b>{{ t(card.title) }}</b>
+        {% if card.description %}<span class="bx-muted bx-small">{{ t(card.description) }}</span>{% endif %}
+      </a>
       {% endfor %}
     </div>
   </div>
 </div>
-
-<style>
-.mega-menu-cards .mega-menu-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--theme-shadow-sm);
-}
-.mega-menu-cards .mega-menu-card:hover h6 {
-  color: var(--theme-primary, {{ primary }}) !important;
-}
-</style>

@@ -1,42 +1,23 @@
-{#- Prime: process — how a job actually goes.
-
-    "Call us, we quote, we fix it, you pay." A service business is bought on certainty about
-    the sequence, so the steps are numbered and joined by a rule that shows they are one
-    path rather than four features. The connector is drawn only on wide layouts; stacked on
-    a phone, a line between vertically stacked cards reads as a stray border.
-
-    Vocabulary is the base module's (steps[].title/description/icon, show_numbers,
-    show_connectors, layout). -#}
-<section>
-  <div class="container">
+{#- Process: steps in soft round stones joined by a dashed path, numbered in italic Fraunces (or
+    carrying their icon when numbers are off). Horizontal or vertical, as chosen. -#}
+{%- set steps = settings.get('steps') or [] -%}
+{%- set layout = 'vertical' if settings.layout == 'vertical' else 'horizontal' -%}
+<section class="pm-sec pm-sec--band">
+  <div class="pm-wrap">
     {% if settings.heading or settings.subheading %}
-    <div class="prime-section-head">
-      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
-      {% if settings.subheading %}<p class="lead">{{ t(settings.subheading) }}</p>{% endif %}
-    </div>
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
     {% endif %}
-
-    {# `layout` chooses between the steps running across the page and running down it —
-       a vertical sequence suits four or more steps, which is when a row starts to crush. #}
-    <div class="row g-4{% if settings.layout == 'vertical' %} flex-column{% endif %}">
-      {% for step in settings.steps or [] %}
-      <div class="{% if settings.layout == 'vertical' %}col-12{% else %}col-md-6 col-lg{% endif %}">
-        <div class="h-100">
-          <div class="d-flex align-items-center">
-            {% if settings.show_numbers is not defined or settings.show_numbers %}
-            <span class="prime-step-number">{{ loop.index }}</span>
-            {% elif step.icon %}
-            <span class="prime-icon mb-0"><i class="bi bi-{{ step.icon }}"></i></span>
-            {% endif %}
-            {% if settings.show_connectors and not loop.last %}
-            <span class="prime-step-rule d-none d-lg-block"></span>
-            {% endif %}
-          </div>
-          {% if step.title %}<h3 class="prime-card-title mt-3">{{ t(step.title) }}</h3>{% endif %}
-          {% if step.description %}<p class="text-muted mb-0">{{ t(step.description) }}</p>{% endif %}
-        </div>
-      </div>
+    <ol class="pm-steps pm-steps--{{ layout }}{% if settings.show_connectors %} pm-steps--lines{% endif %}" style="--pm-n: {{ [[steps | length, 1] | max, 6] | min }};">
+      {% for step in steps %}
+      <li class="pm-step" data-pm-reveal>
+        <span class="pm-step-dot">{% if settings.show_numbers %}{{ loop.index }}{% else %}<i class="bi bi-{{ step.icon or 'circle' }}" aria-hidden="true"></i>{% endif %}</span>
+        <h3>{{ t(step.title) }}</h3>
+        {% if step.description %}<p>{{ t(step.description) }}</p>{% endif %}
+      </li>
       {% endfor %}
-    </div>
+    </ol>
   </div>
 </section>

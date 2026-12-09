@@ -1,30 +1,19 @@
-{#- Prime: content beside an image — the "about us" of a local business.
-
-    A photograph of the people, a couple of paragraphs, one link. The image carries the same
-    soft frame as the hero so the page has one visual language for photography, and the copy
-    column is held to a readable measure rather than running the full half.
-
-    Vocabulary is the base module's (heading, content, image, image_alt, image_position,
-    button_text, button_link). -#}
-{%- set image_left = settings.image_position == 'left' -%}
-<section>
-  <div class="container">
-    <div class="row align-items-center g-4 g-lg-5{% if image_left %} flex-row-reverse{% endif %}">
-      <div class="col-lg-6">
-        <div class="prime-measure">
-          {% if settings.heading %}<h2 class="mb-3">{{ t(settings.heading) }}</h2>{% endif %}
-          {% if settings.content %}<div class="prime-prose">{{ settings.content | sanitize_html }}</div>{% endif %}
-          {% if settings.button_text %}
-          <a href="{{ settings.button_link or '#' }}" class="btn btn-primary mt-4">{{ t(settings.button_text) }}</a>
-          {% endif %}
-        </div>
-      </div>
-      <div class="col-lg-6">
-        {% if settings.image %}
-        <div class="prime-hero-figure">
-          <img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}">
-        </div>
-        {% endif %}
+{#- Content with image: rich text beside a tall arch with a soft blob behind it. -#}
+{%- set img = (settings.image or '') | string -%}
+{%- set art = img.startswith('/website_prime_theme/static/images/') -%}
+<section class="pm-sec">
+  <div class="pm-wrap">
+    <div class="pm-split{% if settings.image_position != 'left' %} pm-split--flip{% endif %}">
+      <figure class="pm-figure" data-pm-reveal>
+        <span class="pm-blob pm-blob--c" aria-hidden="true"></span>
+        {% if not img or art %}<div class="pm-arch pm-art"><img src="{{ img or '/website_prime_theme/static/images/pm-courtyard.svg' }}" alt="{{ t(settings.image_alt or '') }}" loading="lazy"></div>
+        {% else %}<div class="pm-arch"><img src="{{ settings.image | image(1024) }}" srcset="{{ settings.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 90vw, 30rem" alt="{{ t(settings.image_alt or settings.heading or '') }}" loading="lazy"></div>{% endif %}
+        <span class="pm-bot pm-bot--3" aria-hidden="true"></span>
+      </figure>
+      <div class="pm-copy" data-pm-reveal>
+        {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.content %}<div class="pm-prose">{{ settings.content | sanitize_html }}</div>{% endif %}
+        {% if settings.button_text %}<a href="{{ settings.button_link or '#' }}" class="btn pm-btn-soft btn-lg mt-3">{{ t(settings.button_text) }}</a>{% endif %}
       </div>
     </div>
   </div>

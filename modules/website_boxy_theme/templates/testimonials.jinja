@@ -1,30 +1,26 @@
-{#- Boxy: quotes as a ruled index.
-
-    All four packs shipped a row of three quote cards. This pack does not use cards for
-    anything else — its device is the rule and the label — so the quotes are an index:
-    numbered, divided, the attribution set as a caption in the label face.
-
-    Vocabulary unchanged: testimonials[].quote/name/title/avatar, heading, subheading. -#}
-<section class="section-testimonials">
-  <div class="container">
-    {% if settings.heading or settings.subheading %}
-    <div class="bx-index-head">
-      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
-      {% if settings.subheading %}<p>{{ t(settings.subheading) }}</p>{% endif %}
-    </div>
+{#- Testimonials: reviews as cards with five stars, a big quote mark and the customer's initials on a
+    tile when there is no photo. -#}
+<section class="bx-sec bx-sec--band">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--split">
+      {% if settings.eyebrow %}<span class="bx-tag"><i class="bi bi-star-fill" aria-hidden="true"></i>{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
     {% endif %}
-
-    <div class="bx-quote-index">
-      {% for testimonial in settings.testimonials or [] %}
-      <figure class="bx-quote-entry">
-        <span class="bx-quote-number">{{ '%02d' | format(loop.index) }}</span>
-        <blockquote>{{ t(testimonial.quote or '') }}</blockquote>
-        <figcaption>
-          {% if testimonial.avatar %}
-          <img class="bx-quote-avatar" src="{{ testimonial.avatar|image(256) }}" alt="{{ testimonial.name or '' }}">
-          {% endif %}
-          {% if testimonial.name %}<span class="bx-quote-name">{{ testimonial.name }}</span>{% endif %}
-          {% if testimonial.title %}<span class="bx-quote-role">{{ t(testimonial.title) }}</span>{% endif %}
+    <div class="bx-grid">
+      {% for item in settings.get('testimonials') or [] %}
+      <figure class="bx-box bx-box--pad bx-review m-0">
+        <div class="d-flex justify-content-between align-items-center">
+          <span class="bx-icon bx-icon--sm" aria-hidden="true"><i class="bi bi-quote"></i></span>
+          <div class="bx-stars" role="img" aria-label="{{ t('5 out of 5 stars') }}"><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i></div>
+        </div>
+        <blockquote class="m-0"><p class="m-0">{{ t(item.quote) }}</p></blockquote>
+        <figcaption class="bx-person">
+          {% if item.avatar %}<img src="{{ item.avatar | image(128) }}" alt="" class="bx-avatar" loading="lazy">
+          {% else %}<span class="bx-mono bx-avatar" aria-hidden="true">{% for w in (item.name or '').split()[:2] %}{{ w[:1] | upper }}{% endfor %}</span>{% endif %}
+          <span><b>{{ item.name }}</b>{% if item.title %}<small>{{ t(item.title) }}</small>{% endif %}</span>
         </figcaption>
       </figure>
       {% endfor %}

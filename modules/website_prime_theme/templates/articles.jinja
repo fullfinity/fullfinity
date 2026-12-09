@@ -1,0 +1,37 @@
+{#- Articles: journal notes as cards with an arch-topped picture (the theme's drawings in the palette's
+    duotone, an owner's photograph as it is, or a botanical drawing when there is none), the category in
+    a soft pill, the title in Fraunces and the date and reading time beneath. -#}
+{%- set articles = settings.get('articles') or [] -%}
+<section class="pm-sec pm-sec--band">
+  <div class="pm-wrap">
+    <header class="pm-head pm-head--split" data-pm-reveal>
+      <div>
+        {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="pm-title mb-0">{{ t(settings.heading) }}</h2>{% endif %}
+      </div>
+      <div>
+        {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.view_all_text %}<a class="pm-link mt-3" href="{{ settings.view_all_link or '#' }}">{{ t(settings.view_all_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+      </div>
+    </header>
+    <div class="pm-grid pm-grid--{{ [[articles | length, 1] | max, 3] | min }} mt-5">
+      {% for a in articles %}
+      {%- set img = (a.image or '') | string -%}
+      {%- set art = img.startswith('/website_prime_theme/static/images/') -%}
+      <article class="pm-article" data-pm-reveal>
+        <a href="{{ a.link or '#' }}" class="pm-article-pic{% if art %} pm-art{% elif not img %} pm-placeholder{% endif %}" tabindex="-1" aria-hidden="true">
+          {% if art %}<img src="{{ img }}" alt="" loading="lazy">
+          {% elif img %}<img src="{{ a.image | image(512) }}" srcset="{{ a.image | image_srcset(512, 1024) }}" sizes="(max-width: 767px) 90vw, 30vw" alt="" loading="lazy">
+          {% else %}<span class="pm-bot pm-bot--{{ (loop.index0 % 3) + 1 }}"></span>{% endif %}
+        </a>
+        <div class="pm-article-body">
+          {% if a.category %}<span class="pm-badge">{{ t(a.category) }}</span>{% endif %}
+          <h3><a href="{{ a.link or '#' }}">{{ t(a.title) }}</a></h3>
+          {% if a.excerpt %}<p>{{ t(a.excerpt) }}</p>{% endif %}
+          {% if a.date or a.reading_time %}<p class="pm-article-meta">{% if a.date %}<span>{{ t(a.date) }}</span>{% endif %}{% if a.reading_time %}<span>{{ t(a.reading_time) }}</span>{% endif %}</p>{% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>

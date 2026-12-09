@@ -1,0 +1,26 @@
+{#- Logo grid: the brands and partners as outlined plates in the chosen number of columns. A logo sits on
+    the plate; with none the name is set as a wordmark. The category rides on a sticker, a line under it. -#}
+{%- set items = settings.get('items') or [] -%}
+{%- set cols = (settings.columns | int) or 4 -%}
+<section class="bx-sec">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--center">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <ul class="bx-logogrid" style="--bx-cols: {{ cols }};">
+      {% for it in items %}
+      <li class="bx-box bx-logoplate">
+        {% if it.link %}<a href="{{ it.link }}" target="_blank" rel="noopener" class="stretched-link" aria-label="{{ t(it.name or '') }}"></a>{% endif %}
+        {% if it.category %}<span class="bx-logoplate-cat">{{ t(it.category) }}</span>{% endif %}
+        <span class="bx-logoplate-mark">{% if it.logo %}<img src="{{ it.logo | image(256) }}" alt="{{ t(it.name or '') }}" loading="lazy">{% else %}<span class="bx-wordmark">{{ t(it.name or '') }}</span>{% endif %}</span>
+        {% if it.description %}<p class="m-0 bx-small bx-muted">{{ t(it.description) }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% if settings.cta_text %}<div class="mt-5 text-center"><a href="{{ settings.cta_link or '#' }}" class="btn bx-btn-line btn-lg">{{ t(settings.cta_text) }}</a></div>{% endif %}
+  </div>
+</section>

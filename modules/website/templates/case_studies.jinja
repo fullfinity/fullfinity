@@ -1,0 +1,25 @@
+{#- Case Studies: a grid of projects with client, tags and year. -#}
+<section class="py-5">
+  <div class="container">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="text-center mb-5 mx-auto" style="max-width: 46rem;">
+      {% if settings.eyebrow %}<p class="text-uppercase small fw-semibold text-primary mb-2">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="display-6 fw-bold mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead text-muted mb-0">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="row g-4">
+      {% for c in settings.get('cases') or [] %}
+      <div class="col-md-6">
+        <a href="{{ c.link or '#' }}" class="d-block text-decoration-none text-reset">
+          {% if c.image %}<img src="{{ c.image|image(1024) }}" srcset="{{ c.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 767px) 100vw, 50vw" alt="{{ t(c.image_alt or c.title or '') }}" class="img-fluid rounded-3 mb-3 w-100" style="aspect-ratio: 4 / 3; object-fit: cover;" loading="lazy">{% else %}<div class="rounded-3 mb-3 bg-body-tertiary border" style="aspect-ratio: 4 / 3;"></div>{% endif %}
+          <div class="d-flex justify-content-between text-muted small"><span>{{ t(c.client or '') }}</span><span>{{ c.year or '' }}</span></div>
+          <h3 class="h5 fw-bold mt-1">{{ t(c.title) }}</h3>
+          {% if c.tags %}<div class="text-muted small">{{ t(c.tags) }}</div>{% endif %}
+        </a>
+      </div>
+      {% endfor %}
+    </div>
+    {% if settings.button_text %}<div class="text-center mt-4"><a href="{{ settings.button_link or '#' }}" class="btn btn-outline-primary">{{ t(settings.button_text) }}</a></div>{% endif %}
+  </div>
+</section>

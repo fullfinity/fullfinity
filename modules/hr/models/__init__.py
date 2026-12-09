@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+from . import configuration_hr
 from . import department
 from . import employee
 from . import evaluation_template

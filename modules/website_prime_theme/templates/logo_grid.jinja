@@ -1,0 +1,27 @@
+{#- Logo grid: soft cards in the chosen number of columns, each led by the partner's logo (or its
+    initial in a round well), its name, a category pill and a line about the arrangement. -#}
+{%- set items = settings.get('items') or [] -%}
+{%- set cols = settings.columns if settings.columns in ('3', '4', '6') else '4' -%}
+<section class="pm-sec">
+  <div class="pm-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="pm-logos-grid" style="--pm-cols: {{ cols }};">
+      {% for item in items %}
+      {% if item.link %}<a class="pm-card pm-card--lift pm-partner" href="{{ item.link }}" data-pm-reveal>{% else %}<div class="pm-card pm-partner" data-pm-reveal>{% endif %}
+        <div class="d-flex align-items-center gap-3">
+          {% if item.logo %}<img class="pm-partner-logo" src="{{ item.logo | image(256) }}" alt="" loading="lazy">{% else %}<span class="pm-initials" aria-hidden="true">{{ (item.name or '?')[:1] | upper }}</span>{% endif %}
+          <span><b>{{ item.name }}</b>{% if item.category %}<span class="pm-badge mt-1">{{ t(item.category) }}</span>{% endif %}</span>
+        </div>
+        {% if item.description %}<p class="pm-muted pm-small">{{ t(item.description) }}</p>{% endif %}
+      {% if item.link %}</a>{% else %}</div>{% endif %}
+      {% endfor %}
+    </div>
+    {% if settings.cta_text %}<div class="pm-center mt-5"><a href="{{ settings.cta_link or '#' }}" class="pm-link">{{ t(settings.cta_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+  </div>
+</section>

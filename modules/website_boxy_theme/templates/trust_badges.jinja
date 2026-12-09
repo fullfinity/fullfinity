@@ -1,61 +1,24 @@
-{#- Boxy: Trust badges — the same ruled strip the logos and figures use.
-
-    Three sections on a page do the same job (logos, figures, badges) and here they share one
-    construction, so a page reading down doesn't meet three different treatments of "a row of
-    small things". `layout: inline` is the strip; `layout: grid` is the ruled matrix, which is
-    what a badge with a title and description needs.
-
-    All six of the base schema's presentation settings are honoured: layout, columns,
-    background_style, show_cards, grayscale, badge_height. `show_cards` is the one place this
-    theme will raise a badge onto a surface, since that is exactly what the setting asks for.
-    Vocabulary is the base module's: heading, subheading, badges -> image/icon/title/description. -#}
-{%- set grid = settings.layout == 'grid' -%}
-{%- set cols = settings.columns or 4 -%}
-{%- set height = settings.badge_height or (80 if grid else 60) -%}
-
-<section class="section-badges{% if settings.background_style == 'light' %} bx-band{% endif %}">
-    <div class="container">
-        {% if settings.heading %}
-        <div class="section-eyebrow">{{ t(settings.heading) }}</div>
-        {% endif %}
-        {% if settings.subheading %}
-        <p class="bx-rail-sub bx-quotes-sub">{{ t(settings.subheading) }}</p>
-        {% endif %}
-
-        {% if grid %}
-        <div class="bx-matrix bx-matrix-wide" style="--bx-cols: {{ cols }};">
-            {% for badge in settings.badges or [] %}
-            <div class="bx-matrix-cell bx-badge{% if settings.show_cards %} bx-badge-raised{% endif %}"
-                 data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
-                {% if badge.image %}
-                <img src="{{ badge.image|image(512) }}" alt="{{ t(badge.title or '') }}" class="bx-badge-image{% if settings.grayscale %} bx-muted-mark{% endif %}"
-                     style="max-height: {{ height }}px;">
-                {% elif badge.icon %}
-                <i class="bi bi-{{ badge.icon }} bx-badge-icon{% if settings.grayscale %} bx-badge-icon-muted{% endif %}" aria-hidden="true"></i>
-                {% endif %}
-
-                {% if badge.title %}
-                <h3 class="bx-matrix-title">{{ t(badge.title) }}</h3>
-                {% endif %}
-                {% if badge.description %}
-                <p class="bx-matrix-text">{{ t(badge.description) }}</p>
-                {% endif %}
-            </div>
-            {% endfor %}
-        </div>
-        {% else %}
-        <div class="bx-marks" data-animate>
-            {% for badge in settings.badges or [] %}
-            <div class="bx-mark">
-                {% if badge.image %}
-                <img src="{{ badge.image|image(512) }}" alt="{{ t(badge.title or '') }}" class="bx-mark-image{% if not settings.grayscale %} bx-mark-plain{% endif %}"
-                     style="max-height: {{ height }}px;">
-                {% elif badge.icon %}
-                <i class="bi bi-{{ badge.icon }} bx-badge-icon{% if settings.grayscale %} bx-badge-icon-muted{% endif %}" aria-hidden="true"></i>
-                {% endif %}
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
-    </div>
+{#- Trust badges: outlined tiles with an icon or the body's own logo, inline as a strip or as a grid. -#}
+{%- set badges = settings.get('badges') or [] -%}
+{%- set cols = (settings.columns | int) or 4 -%}
+{%- set height = (settings.badge_height | int) or 48 -%}
+<section class="bx-sec bx-sec--tight{% if settings.background_style == 'light' %} bx-sec--band{% endif %}">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--center mb-4">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-h3" style="font-size: 1.6rem;">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <ul class="bx-badges{% if settings.layout == 'grid' %} bx-badges--grid{% endif %}{% if not settings.show_cards %} bx-badges--bare{% endif %}{% if settings.grayscale %} bx-badges--gray{% endif %}" style="--bx-cols: {{ cols }}; --bx-badge-h: {{ height }}px;">
+      {% for badge in badges %}
+      <li class="bx-badge-tile">
+        {% if badge.image %}<img src="{{ badge.image | image(256) }}" alt="{{ t(badge.title or '') }}" loading="lazy">
+        {% elif badge.icon %}<span class="bx-icon bx-icon--sm"><i class="bi bi-{{ badge.icon }}" aria-hidden="true"></i></span>{% endif %}
+        <span>{% if badge.title %}<b>{{ t(badge.title) }}</b>{% endif %}{% if badge.description %}<small>{{ t(badge.description) }}</small>{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
 </section>

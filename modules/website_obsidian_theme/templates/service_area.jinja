@@ -1,0 +1,38 @@
+{#- Service area: where the studio works. The base and the key times as figures on a rule, the
+    areas as index rows with their codes and response, a note and the phone; beside them the map
+    in a frame. Without a map the list takes the full width. -#}
+{%- set phone = settings.phone or company_phone or '' -%}
+{%- set times = settings.get('times') or [] -%}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      <div>
+        {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      </div>
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
+    </div>
+    {% endif %}
+    <div class="ob-area{% if not settings.map_image %} ob-area--solo{% endif %}">
+      <div data-ob-reveal>
+        {% if settings.base %}<p class="ob-area-base"><i class="bi bi-geo-alt-fill" aria-hidden="true"></i>{{ t(settings.base) }}</p>{% endif %}
+        {% if times %}
+        <dl class="ob-outcomes ob-outcomes--plain">{% for f in times %}<div><dd>{{ t(f.value or '') }}</dd><dt>{{ t(f.label or '') }}</dt></div>{% endfor %}</dl>
+        {% endif %}
+        <ul class="ob-area-list">
+          {% for a in settings.get('areas') or [] %}
+          <li><span class="ob-num">{{ '%02d' | format(loop.index) }}</span><span class="ob-area-name"><b>{{ t(a.name or '') }}</b>{% if a.codes %}<span class="ob-muted">{{ a.codes }}</span>{% endif %}</span>{% if a.response %}<span class="ob-tag">{{ t(a.response) }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% if settings.note %}<p class="ob-muted mt-3">{{ t(settings.note) }}</p>{% endif %}
+        {% if phone %}<a href="tel:{{ phone | replace(' ', '') }}" class="btn btn-primary btn-lg mt-2"><i class="bi bi-telephone" aria-hidden="true"></i>{{ phone }}</a>{% endif %}
+      </div>
+      {% if settings.map_image %}
+      <figure class="ob-split-media m-0" data-ob-reveal>
+        <div class="ob-frame ob-area-map"><img class="ob-media" src="{{ settings.map_image | image(1024) }}" srcset="{{ settings.map_image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t('Map of the areas we cover') }}" loading="lazy"></div>
+      </figure>
+      {% endif %}
+    </div>
+  </div>
+</section>

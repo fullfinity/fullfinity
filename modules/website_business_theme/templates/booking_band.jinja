@@ -1,0 +1,28 @@
+{#- Booking band: on the deep-ink ground, what the first meeting covers as a lettered list, beside a
+    booking slip with the open times, the telephone, the button and the small print. -#}
+{%- set points = t(settings.points_text or '').split('\n') | map('trim') | select | list -%}
+{%- set phone = settings.phone or company_phone or '' -%}
+{%- set slots = settings.get('slots') or [] -%}
+<section class="bz-sec bz-ink">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow) if settings.eyebrow else t('Consultation') }}</span></div>
+    <div class="bz-consult">
+      <div data-bz-reveal>
+        <header class="bz-head">
+          {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+          {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        </header>
+        {% if points %}<ol class="bz-consult-list">{% for line in points %}<li>{{ line }}</li>{% endfor %}</ol>{% endif %}
+      </div>
+      <aside class="bz-slip" data-bz-reveal>
+        {% if slots %}
+        <span class="bz-label">{{ t(settings.slots_title) if settings.slots_title else t('Next available') }}</span>
+        {% for s in slots %}<div class="bz-slip-row"><span><b class="d-block">{{ t(s.day or '') }}</b><span class="bz-small bz-muted">{{ t(s.label or '') }}</span></span><b class="bz-num">{{ t(s.time or '') }}</b></div>{% endfor %}
+        {% endif %}
+        {% if phone %}<div><span class="bz-label d-block mb-1">{{ t('Telephone') }}</span><a class="bz-slip-phone bz-num" href="tel:{{ phone | replace(' ', '') }}">{{ phone }}</a></div>{% endif %}
+        {% if settings.button_text %}<a href="{{ settings.button_link or '#' }}" class="btn btn-primary btn-lg w-100">{{ t(settings.button_text) }}</a>{% endif %}
+        {% if settings.note %}<p class="bz-small bz-muted">{{ t(settings.note) }}</p>{% endif %}
+      </aside>
+    </div>
+  </div>
+</section>

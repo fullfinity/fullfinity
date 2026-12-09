@@ -132,7 +132,7 @@ class TestHostDatabases(TestCase):
             self.assertTrue(any(c.startswith(f"{name}=") for c in cleared), name)
 
         # A background request from a tab of shop_a learns the same answer in JSON.
-        xhr = _stale_db_response(
+        xhr = await _stale_db_response(
             _request("shop-b.example", "db=shop_a", accept="application/json"), "shop_a")
         self.assertEqual(409, xhr.status_code)
         self.assertIn(b'"redirect":"/"', xhr.body)
@@ -146,9 +146,9 @@ class TestHostDatabases(TestCase):
         self.assertEqual(1, int(resolve_auth_session(token, "shop_a")))
         self.assertIsNone(resolve_auth_session(token, "shop_b"))
 
-    def test_a_missing_tied_database_does_not_bounce_back_to_itself(self):
+    async def test_a_missing_tied_database_does_not_bounce_back_to_itself(self):
         # `/` on a host tied to a database that is not there would land straight back here.
         self._with_config(HOST_DATABASES={"shop-b.example": "shop_b"}, DEFAULT_DB=None,
                           STALE_DB_REDIRECT_URL=None)
-        response = _stale_db_response(_request("shop-b.example"), "shop_b")
+        response = await _stale_db_response(_request("shop-b.example"), "shop_b")
         self.assertNotEqual("/", response.headers["location"])

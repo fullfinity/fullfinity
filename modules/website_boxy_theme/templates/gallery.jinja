@@ -1,58 +1,39 @@
-{#- Boxy: Gallery — captions on a ruled bar, not floating on the picture.
-
-    Base lays a dark gradient over the bottom of each photograph and sets the caption in white
-    on top of it. That is the soft-theme idiom: it needs a blur to be legible and it damages
-    the image to hold text. Here the caption sits below the picture on its own ruled bar, so
-    the photograph is never covered and the type is read at full contrast — which is also the
-    only way a caption stays legible over a light image.
-
-    The lightbox contract is preserved exactly (`.gallery-lightbox`, `data-image`,
-    `data-caption`, `#galleryModal-<section_id>`, `.gallery-modal-image`,
-    `.gallery-modal-caption`), because the script that drives it is not this theme's.
-    Vocabulary is the base module's: heading, subheading, columns, columns_tablet,
-    columns_mobile, aspect_ratio, gap, enable_lightbox, show_captions,
-    images -> image/alt/caption. -#}
-<section class="section-gallery">
-  <div class="container">
-    {% if settings.heading or settings.subheading %}
-    <div class="bx-slab-head">
-      {% if settings.heading %}<h2 class="bx-rail-heading">{{ t(settings.heading) }}</h2>{% endif %}
-      {% if settings.subheading %}<p class="bx-rail-sub">{{ t(settings.subheading) }}</p>{% endif %}
-    </div>
+{#- Gallery: outlined tiles on hard shadows in a grid that follows Columns (desktop), Tablet Columns and
+    Mobile Columns, the chosen aspect ratio and gap; captions on a sticker across the bottom corner. The
+    lightbox is the website module's, keyed on the modal markup and data attributes kept here. -#}
+{%- set gaps = {'1': '0.5rem', '2': '1rem', '3': '1.5rem', '4': '2.25rem'} -%}
+<section class="bx-sec">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--split">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
     {% endif %}
-
-    <div class="row g-{{ settings.gap or '3' }}">
-      {% for image in settings.images or [] %}
-      <div class="col-{{ (settings.columns_mobile | int) or 6 }} col-md-{{ 12 // ((settings.columns_tablet | int) or 3) }} col-lg-{{ 12 // ((settings.columns | int) or 3) }}">
-        <figure class="bx-plate" data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
-          <a href="{{ image.image }}"
-             class="bx-plate-frame gallery-item{% if settings.enable_lightbox %} gallery-lightbox{% endif %}"
-             {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section_id }}" data-image="{{ image.image }}" data-caption="{{ t(image.caption) }}"{% endif %}
-             style="aspect-ratio: {{ settings.aspect_ratio or '1/1' }};">
-            <img src="{{ image.image|image(512) }}" srcset="{{ image.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 50vw, 33vw"
-                 alt="{{ t(image.alt or image.caption or 'Gallery image') }}"
-                 class="bx-plate-image">
-          </a>
-          {% if image.caption and settings.show_captions %}
-          <figcaption class="bx-plate-caption">{{ t(image.caption) }}</figcaption>
-          {% endif %}
-        </figure>
-      </div>
+    <div class="bx-gallery" style="--bx-cols: {{ (settings.columns | int) or 3 }}; --bx-cols-md: {{ (settings.columns_tablet | int) or 3 }}; --bx-cols-sm: {{ 12 // ((settings.columns_mobile | int) or 6) }}; --bx-gap: {{ gaps.get(settings.gap | string, '1.5rem') }};">
+      {% for image in settings.get('images') or [] %}
+      {%- set src = (image.image or '') | string -%}
+      {%- set own = src.startswith('/website_boxy_theme/static/images/') -%}
+      {%- set big = src if own else (image.image | image(2048)) -%}
+      <figure class="bx-gallery-item">
+        <a href="{{ big }}" class="bx-frame bx-gallery-frame gallery-item{% if settings.enable_lightbox %} gallery-lightbox{% endif %}"
+           {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section_id }}" data-image="{{ big }}" data-caption="{{ t(image.caption or '') }}"{% endif %}
+           style="aspect-ratio: {{ settings.aspect_ratio or '1/1' }};">
+          {% if own %}<img src="{{ src }}" alt="{{ t(image.alt or image.caption or 'Gallery image') }}" loading="lazy">
+          {% else %}<img src="{{ image.image | image(512) }}" srcset="{{ image.image | image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 50vw, 33vw" alt="{{ t(image.alt or image.caption or 'Gallery image') }}" loading="lazy">{% endif %}
+        </a>
+        {% if settings.show_captions and image.caption %}<figcaption class="bx-tag bx-tag--plain">{{ t(image.caption) }}</figcaption>{% endif %}
+      </figure>
       {% endfor %}
     </div>
   </div>
-
   {% if settings.enable_lightbox %}
-  <div class="modal fade" id="galleryModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-xl">
-      <div class="modal-content bg-transparent border-0">
-        <div class="modal-body p-0 text-center">
-          <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3" data-bs-dismiss="modal" aria-label="Close"></button>
-          <img src="" alt="" class="img-fluid gallery-modal-image">
-          <p class="text-white mt-3 gallery-modal-caption"></p>
-        </div>
-      </div>
-    </div>
+  <div class="modal fade bx-lightbox" id="galleryModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl"><div class="modal-content"><div class="modal-body p-0 text-center">
+      <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3" data-bs-dismiss="modal" aria-label="{{ t('Close') }}"></button>
+      <img src="" alt="" class="img-fluid gallery-modal-image"><p class="mt-3 gallery-modal-caption"></p>
+    </div></div></div>
   </div>
   {% endif %}
 </section>

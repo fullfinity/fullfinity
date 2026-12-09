@@ -1,0 +1,45 @@
+{#- Price list as a fee schedule: items grouped under small-caps headings, each a ruled line with the
+    name, a dotted leader and the fee in tabular figures; the note and a link close the schedule. -#}
+{%- set items = settings.get('items') or [] -%}
+{%- set groups = [] -%}{%- for i in items %}{% if (i.group or '') not in groups %}{% set _ = groups.append(i.group or '') %}{% endif %}{% endfor -%}
+{%- macro head(settings, split=true) -%}
+{% if settings.heading or settings.subheading %}
+<header class="bz-head{% if split %} bz-head--split{% endif %}" data-bz-reveal>
+  {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+  {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+</header>
+{% endif %}
+{%- endmacro -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow) if settings.eyebrow else t('Fees') }}</span></div>
+    <div>
+      {{ head(settings) }}
+      <div class="bz-fees{% if groups | length > 1 %} bz-fees--grouped{% endif %}">
+        {% for g in groups %}
+        <div class="bz-fee-group" data-bz-reveal>
+          {% if g %}<h3 class="bz-fee-head">{{ t(g) }}</h3>{% endif %}
+          {% for i in items if (i.group or '') == g %}
+          <div class="bz-fee{% if i.featured %} bz-fee--featured{% endif %}">
+            <div class="bz-fee-line">
+              <span class="bz-fee-name">{{ t(i.name) }}{% if i.tag %} <span class="bz-badge">{{ t(i.tag) }}</span>{% endif %}</span>
+              <span class="bz-fee-dots" aria-hidden="true"></span>
+              <span class="bz-fee-price bz-num">{{ t(i.price or '') }}{% if i.price_note %}<small>{{ t(i.price_note) }}</small>{% endif %}</span>
+            </div>
+            {% if i.description or i.duration %}<p>{% if i.duration %}<span class="bz-num bz-fee-dur">{{ t(i.duration) }}</span>{% endif %}{{ t(i.description or '') }}</p>{% endif %}
+            {% if i.features_text %}<ul class="bz-matters">{% for line in t(i.features_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+            {% if i.link_text %}<a href="{{ i.link or '#' }}" class="bz-link bz-small mt-2">{{ t(i.link_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      {% if settings.note or settings.cta_text %}
+      <div class="bz-fee-foot" data-bz-reveal>
+        {% if settings.note %}<p class="bz-muted bz-small m-0">{{ t(settings.note) }}</p>{% endif %}
+        {% if settings.cta_text %}<a href="{{ settings.cta_link or '#' }}" class="btn btn-primary">{{ t(settings.cta_text) }}</a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>

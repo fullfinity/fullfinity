@@ -1,51 +1,31 @@
-{#- Boxy: Features with image — picture one side, a ruled list the other.
-
-    Base stacks icon-and-text blocks in a column beside the picture. Here the features are a
-    ruled list: numbered, divided by 2px rules, reading down against the image's flat edge.
-    It is the ledger device at half width, which is what makes it sit with the roster and the
-    FAQ rather than looking like a third way of presenting the same thing.
-
-    Vocabulary is the base module's: heading, subheading, image, image_alt, image_position,
-    features -> title/description/icon. -#}
-{%- set image_left = settings.image_position == 'left' -%}
-
-<section class="section-features">
-    <div class="container">
-        <div class="row g-0 bx-split-row{% if image_left %} flex-lg-row-reverse{% endif %}">
-            <div class="col-lg-7 bx-split-copy{% if image_left %} bx-split-copy-right{% endif %}">
-                {% if settings.heading %}
-                <h2 class="bx-split-heading bx-split-heading-sm">{{ t(settings.heading) }}</h2>
-                {% endif %}
-                {% if settings.subheading %}
-                <p class="bx-split-sub">{{ t(settings.subheading) }}</p>
-                {% endif %}
-
-                <div class="bx-runlist">
-                    {% for feature in settings.features or [] %}
-                    <div class="bx-run" data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
-                        <div class="bx-run-mark">
-                            {% if feature.icon %}
-                            <i class="bi bi-{{ feature.icon }}" aria-hidden="true"></i>
-                            {% else %}
-                            <span class="bx-index">{{ '%02d' % loop.index }}</span>
-                            {% endif %}
-                        </div>
-                        <div>
-                            <h3 class="bx-run-title">{{ t(feature.title) }}</h3>
-                            {% if feature.description %}
-                            <p class="bx-run-text">{{ t(feature.description) }}</p>
-                            {% endif %}
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-
-            <div class="col-lg-5 bx-split-figure">
-                {% if settings.image %}
-                <img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" class="bx-split-image">
-                {% endif %}
-            </div>
-        </div>
+{#- Features with image: the steps as a numbered job sheet beside the picture in an outlined frame. -#}
+{%- set img = (settings.image or '') | string -%}
+{%- macro bx_pic(src, alt, sizes='(max-width: 991px) 100vw, 50vw', w=1024) -%}
+{%- if (src | string).startswith('/website_boxy_theme/static/images/') %}<img src="{{ src }}" alt="{{ alt }}" loading="lazy">
+{%- else %}<img src="{{ src | image(w) }}" srcset="{{ src | image_srcset(512, 1024, 2048) }}" sizes="{{ sizes }}" alt="{{ alt }}" loading="lazy">{% endif -%}
+{%- endmacro -%}
+<section class="bx-sec bx-sec--band">
+  <div class="bx-wrap">
+    <div class="bx-split{% if settings.image_position == 'left' %} bx-split--flip{% endif %}">
+      <div>
+        <header class="bx-head mb-4">
+          {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+          {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+          {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        </header>
+        <ol class="bx-steps">
+          {% for feature in settings.get('features') or [] %}
+          <li>
+            <span class="bx-icon bx-icon--sm"><i class="bi bi-{{ feature.icon or 'check2' }}" aria-hidden="true"></i></span>
+            <div><h3 class="bx-h3">{{ t(feature.title) }}</h3>{% if feature.description %}<p class="m-0">{{ t(feature.description) }}</p>{% endif %}</div>
+          </li>
+          {% endfor %}
+        </ol>
+      </div>
+      <div class="bx-split-media">
+        {% if img %}<div class="bx-frame bx-frame--4x3">{{ bx_pic(settings.image, t(settings.image_alt or settings.heading or '')) }}</div>
+        {% else %}<div class="bx-frame bx-frame--art"><span class="bx-art bx-art--toolbox"><svg viewBox="0 0 420 290" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><rect class="g n" x="40" y="262" width="340" height="16" rx="8"/><path class="l" d="M300 40c-22 0-36 20-30 40l-104 150c-6 10 6 22 16 14l112-140c20 8 42-6 42-28l-18 10-16-14 8-20c-4-2-6-2-10-2z"/><path class="k" d="M150 108h120c8 0 14 6 14 14v18h-22v-14H158v14h-22v-18c0-8 6-14 14-14z"/><rect class="p" x="60" y="138" width="300" height="130" rx="14"/><rect class="a" x="60" y="138" width="300" height="34" rx="10"/><rect class="l" x="186" y="160" width="48" height="26" rx="5"/><path class="o" d="M60 200h300"/><path class="a" d="M92 138 70 64c-2-8 8-12 12-6l32 80z"/><path class="o" d="M80 66 60 18"/></svg></span></div>{% endif %}
+      </div>
     </div>
+  </div>
 </section>

@@ -45,6 +45,22 @@ class SalaryComponentIndia(Model):
                          "outside the wages PF and ESI are charged on.")
 
 
+class PayrollYearOpeningIndia(Model):
+    """The tax year so far, for a company starting mid-year or a new joiner: what a previous
+    employer or system paid and deducted (for a joiner, the figures declared on joining).
+    Same names as the payslip's, so the year's total is one sum (`Payslip._year_to_date`)."""
+
+    __inherit__ = "PayrollYearOpening"
+
+    in_taxable_salary = Monetary(currency_field="currency", description="Taxable Salary",
+                                 hint="Salary taxed in the tax year up to the As Of date, before deductions.")
+    in_tds = Monetary(currency_field="currency", description="Income Tax Deducted",
+                      hint="Income tax deducted at source in the tax year up to the As Of date.")
+    in_professional_tax = Monetary(currency_field="currency", description="Professional Tax",
+                                   hint="Professional tax paid in the tax year up to the As Of date. "
+                                   "Deducted from taxable salary under the old tax regime.")
+
+
 class PayslipIndia(Model):
     """India's statutory deductions as formula functions, and the figures each payslip keeps
     so the rest of the tax year — and the PF return — can read them."""
@@ -73,8 +89,9 @@ class PayslipIndia(Model):
         return super()._payslip_function_docs() + [(f"{name}()", name, t(doc)) for name, doc in names.items()]
 
     async def _india_basis(cls, contract, d_from, slip):
-        """The structure's component flags, the company's state, and what the employee's
-        earlier payslips of the tax year taxed and deducted."""
+        """The structure's component flags, the company's state, and what the tax year so
+        far taxed and deducted (`Payslip._year_to_date`: earlier payslips, and a year-to-date
+        opening for pay before them)."""
         await contract.fetch_related("employee", "company", "company__state")
         structure_id = (slip.salary_structure_id if slip is not None and slip.salary_structure_id else None) \
             or contract.salary_structure_id
@@ -85,13 +102,10 @@ class PayslipIndia(Model):
                     components[component.code] = component
         year = {"taxable": 0.0, "tds": 0.0, "pt": 0.0}
         if contract.employee_id:
-            start = _india.tax_year_start(d_from)
-            earlier = await get_model("Payslip").filter(
-                employee=contract.employee_id, state__in=["Computed", "Locked"],
-                date_from__gte=start, date_to__lt=d_from,
-            ).all()
-            year = {"taxable": sum(p.in_taxable_salary for p in earlier), "tds": sum(p.in_tds for p in earlier),
-                    "pt": sum(p.in_professional_tax for p in earlier)}
+            year = await get_model("Payslip")._year_to_date(
+                contract.employee_id, _india.tax_year_start(d_from), d_from,
+                {"taxable": "in_taxable_salary", "tds": "in_tds", "pt": "in_professional_tax"},
+            )
         return components, year
 
     def _india_for_month(cls, contract, d_from, d_to, amounts, components, year):

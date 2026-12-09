@@ -1,0 +1,47 @@
+# A cash advance settled by the expense claim that followed it: 600 handed over for a
+# conference trip, 520 spent and claimed (the report reimburses nothing — the advance
+# covered it), and the 80 left over handed back.
+- data_type: EmployeeAdvance
+  identifier: demo_hr_advance_mendes_conference
+  kind: Cash Advance
+  employee: demo_employee_carlos_mendes
+  amount: 600.0
+  date: "@today-40d"
+  due_date: "@today-10d"
+  reason: Travel and hotel for the regional suppliers' conference.
+  recovery_method: Expense Claim
+  state: Settled
+  apply_once: true
+- {data_type: AdvanceMovement, identifier: demo_hr_advance_mendes_paid, advance: demo_hr_advance_mendes_conference, kind: Disbursement, date: "@today-38d", amount: 600.0, apply_once: true}
+
+- data_type: ExpenseReport
+  identifier: demo_hr_exp_report_mendes_conference
+  name: Suppliers' Conference — Lyon
+  employee: demo_employee_carlos_mendes
+  date: "@today-25d"
+  accounting_date: "@today-25d"
+  advance: demo_hr_advance_mendes_conference
+  advance_settled: 520.0
+  state: Reimbursed
+  apply_once: true
+- data_type: Expense
+  identifier: demo_hr_exp_line_mendes_train
+  report: demo_hr_exp_report_mendes_conference
+  description: Return train ticket
+  category: demo_hr_exp_cat_travel
+  date: "@today-33d"
+  amount: 184.0
+  payment_mode: Employee (to reimburse)
+  apply_once: true
+- data_type: Expense
+  identifier: demo_hr_exp_line_mendes_hotel
+  report: demo_hr_exp_report_mendes_conference
+  description: Hotel — 2 nights
+  category: demo_hr_exp_cat_accommodation
+  date: "@today-32d"
+  amount: 336.0
+  payment_mode: Employee (to reimburse)
+  apply_once: true
+
+- {data_type: AdvanceMovement, identifier: demo_hr_advance_mendes_settled, advance: demo_hr_advance_mendes_conference, kind: Expense Settlement, date: "@today-25d", amount: -520.0, expense_report: demo_hr_exp_report_mendes_conference, apply_once: true}
+- {data_type: AdvanceMovement, identifier: demo_hr_advance_mendes_refund, advance: demo_hr_advance_mendes_conference, kind: Repayment, date: "@today-22d", amount: -80.0, apply_once: true}

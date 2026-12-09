@@ -1,0 +1,75 @@
+{#- Feature tabs: a row of pill tabs over a two-column panel, the copy and ticked points on one side
+    and an app window for that tab on the other. Real ARIA tabs: the CrispTabs island moves focus
+    with the arrow keys, Home and End, and CSS shows the selected panel. Without a script every
+    panel is listed, one under the other, so nothing is unreachable. A tab without a screenshot
+    gets a drawn window; the drawings cycle through five app screens in tab order. -#}
+{%- set tabs = settings.get('tabs') or [] -%}
+{%- set tid = 'crTabs-' ~ (section_id or 'x') -%}
+{%- set kinds = ['cards', 'receipts', 'approvals', 'reports', 'dashboard'] -%}
+{%- macro window(kind) -%}
+<div class="cr-tabwin cr-tabwin--{{ kind }}" aria-hidden="true">
+  {% if kind == 'cards' %}
+  <div class="cr-vcard"><span class="cr-vcard-chip"></span><span class="cr-vcard-num" data-fig="•••• •••• •••• 4821"></span><span class="cr-vcard-foot"><span class="cr-sk" style="--w: 6rem;"></span><span data-fig="09/29"></span></span></div>
+  <div class="cr-tabwin-list">
+    <div><span class="cr-sk" style="--w: 40%;"></span><i style="--v: 46%;"></i></div>
+    <div><span class="cr-sk" style="--w: 30%;"></span><i style="--v: 82%;"></i></div>
+    <div><span class="cr-sk" style="--w: 50%;"></span><i style="--v: 24%;"></i></div>
+  </div>
+  {% elif kind == 'approvals' %}
+  <div class="cr-mini--flow cr-tabwin-flow">
+    <div class="cr-flow-row is-done"><i></i><span class="cr-sk" style="--w: 46%;"></span><em class="bi bi-check2"></em></div>
+    <div class="cr-flow-row is-done"><i></i><span class="cr-sk" style="--w: 58%;"></span><em class="bi bi-check2"></em></div>
+    <div class="cr-flow-row is-now"><i></i><span class="cr-sk" style="--w: 40%;"></span><em class="bi bi-hourglass-split"></em></div>
+    <div class="cr-flow-row"><i></i><span class="cr-sk" style="--w: 52%;"></span><em></em></div>
+  </div>
+  {% elif kind == 'receipts' %}
+  <div class="cr-receipt">
+    <div class="cr-receipt-paper"><span class="cr-sk cr-sk--strong" style="--w: 55%;"></span><span class="cr-sk" style="--w: 80%;"></span><span class="cr-sk" style="--w: 70%;"></span><span class="cr-sk" style="--w: 76%;"></span><b data-fig="$318.40"></b></div>
+    <div class="cr-receipt-match"><span class="cr-float-icon"><i class="bi bi-check2"></i></span><span class="cr-sk" style="--w: 60%;"></span><span class="cr-chip" data-fig="6420"></span></div>
+  </div>
+  {% elif kind == 'reports' %}
+  <div class="cr-hbars"><i style="--v: 92%;"></i><i style="--v: 64%;"></i><i style="--v: 48%;"></i><i style="--v: 30%;"></i><i style="--v: 14%;"></i></div>
+  <div class="cr-mini-bars"><i style="--h: 34%;"></i><i style="--h: 48%;"></i><i style="--h: 42%;"></i><i style="--h: 60%;"></i><i style="--h: 56%;"></i><i style="--h: 72%;"></i><i class="is-on" style="--h: 88%;"></i><i style="--h: 30%;"></i></div>
+  {% else %}
+  <div class="cr-mini-kpis"><b data-fig="$84.2k"></b><b data-fig="98.6%"></b></div>
+  <div class="cr-mini-bars"><i style="--h: 38%;"></i><i style="--h: 52%;"></i><i style="--h: 44%;"></i><i style="--h: 66%;"></i><i style="--h: 58%;"></i><i style="--h: 80%;"></i><i class="is-on" style="--h: 92%;"></i></div>
+  {% endif %}
+</div>
+{%- endmacro -%}
+<section class="cr-section cr-section--band cr-ground">
+  <div class="cr-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.eyebrow %}<span class="cr-label">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="cr-tabs" id="{{ tid }}" data-cr-reveal>
+      <div data-component="CrispTabs" data-props='{"id": "{{ tid }}"}'></div>
+      <div class="cr-tablist" role="tablist" aria-label="{{ t(settings.heading or 'Features') }}">
+        {% for tab in tabs %}
+        <button type="button" role="tab" class="cr-tab" id="{{ tid }}-t{{ loop.index }}" aria-controls="{{ tid }}-p{{ loop.index }}" aria-selected="{{ 'true' if loop.first else 'false' }}"{% if not loop.first %} tabindex="-1"{% endif %}>
+          {% if tab.icon %}<i class="bi bi-{{ tab.icon }}" aria-hidden="true"></i>{% endif %}{{ t(tab.label or tab.title or '') }}
+        </button>
+        {% endfor %}
+      </div>
+      {% for tab in tabs %}
+      <div class="cr-tabpanel" role="tabpanel" id="{{ tid }}-p{{ loop.index }}" aria-labelledby="{{ tid }}-t{{ loop.index }}" tabindex="0">
+        <div class="cr-tabpanel-copy">
+          <span class="cr-mono cr-tab-index">{{ '%02d' % loop.index }} / {{ '%02d' % (tabs | length) }}</span>
+          {% if tab.title %}<h3 class="cr-title cr-title--sm">{{ t(tab.title) }}</h3>{% endif %}
+          {% if tab.description %}<p class="cr-lead">{{ t(tab.description) }}</p>{% endif %}
+          {% if tab.points_text %}<ul class="cr-ticks">{% for line in t(tab.points_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+          {% if tab.link_text %}<a href="{{ tab.link or '#' }}" class="cr-link">{{ t(tab.link_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+        </div>
+        <div class="cr-window">
+          <div class="cr-app-bar"><span class="cr-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="cr-app-url">{{ t(tab.label or tab.title or '') }}</span></div>
+          {% if tab.image %}<div class="cr-window-media"><img src="{{ tab.image | image(1024) }}" srcset="{{ tab.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 55vw" alt="{{ t(tab.title or tab.label or '') }}" loading="lazy"></div>
+          {% else %}{{ window(kinds[loop.index0 % 5]) }}{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>

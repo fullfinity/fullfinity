@@ -1,0 +1,30 @@
+{#- Logo grid: the client wall. A ruled grid of marks, `columns` across, each cell naming the
+    client's sector in small type and, on hover, what we made for them. Logos are drawn as dark
+    marks and inverted on a dark page; a client with no logo is set as a wordmark. -#}
+{%- set cols = (settings.columns | int) or 4 -%}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      <div>
+        {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      </div>
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
+    </div>
+    {% endif %}
+    <ul class="ob-wall" style="--ob-cols: {{ cols }};">
+      {% for item in settings.get('items') or [] %}
+      <li class="ob-wall-cell" data-ob-reveal>
+        {%- if item.link %}<a href="{{ item.link }}" target="_blank" rel="noopener" class="ob-wall-link">{% else %}<span class="ob-wall-link" tabindex="0">{% endif -%}
+        {% if item.logo %}<img class="ob-logo" src="{{ item.logo | image(512) }}" alt="{{ t(item.name or '') }}" loading="lazy">
+        {% else %}<span class="ob-wordmark">{{ t(item.name or '') }}</span>{% endif %}
+        {% if item.category %}<span class="ob-wall-sector">{{ t(item.category) }}</span>{% endif %}
+        {% if item.description %}<span class="ob-wall-desc">{{ t(item.description) }}</span>{% endif %}
+        {%- if item.link %}</a>{% else %}</span>{% endif -%}
+      </li>
+      {% endfor %}
+    </ul>
+    {% if settings.cta_text %}<div class="mt-4"><a href="{{ settings.cta_link or '#' }}" class="ob-link">{{ t(settings.cta_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+  </div>
+</section>

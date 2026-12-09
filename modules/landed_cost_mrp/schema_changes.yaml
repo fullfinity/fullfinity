@@ -1,0 +1,17 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: landed_cost_mrp
+  model: null
+  action: data
+  hook: fullfinity.modules.landed_cost_mrp.migrations:landed_costs_on_orders_apply_to_orders
+  fixture: tests/test_landed_cost_mrp.py
+- id: 2
+  module: landed_cost_mrp
+  model: LandedCost
+  action: remove_anchor
+  anchor: manufacturing_orders
+  rehome_to: targets

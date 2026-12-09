@@ -1,0 +1,36 @@
+{#- Parallax: a full-width band, the owner's photograph drifting behind the words; with none, a soft
+    tint with botanical drawings growing in from both sides. Motion is the website module's
+    WebsiteParallax island, keyed on the id and classes kept here. -#}
+{%- set parallax_id = 'parallax-' ~ (section_id or 'default') -%}
+{%- set height = (settings.height or 440) | css_px -%}
+{%- set speed = (settings.speed | float) or 0.5 -%}
+{%- set overlay_opacity = settings.get('overlay_opacity') -%}
+{%- if overlay_opacity is none or overlay_opacity == '' %}{% set overlay_opacity = 0.45 %}{% endif -%}
+{%- set overlay_opacity = overlay_opacity | float -%}
+<section class="pm-parallax section-parallax{% if not settings.background_image %} pm-parallax--art{% endif %}" style="--pm-h: {{ height }};">
+  {% if settings.background_image %}
+  <div data-component="WebsiteParallax" data-props='{"id": "{{ parallax_id }}", "speed": {{ speed }}}'></div>
+  <div id="{{ parallax_id }}" class="parallax-bg position-absolute w-100" style="top: 0; inset-inline-start: 0; height: 150%; background: url('{{ settings.background_image | image(2048) }}') center / cover no-repeat; will-change: transform;"></div>
+  {% if overlay_opacity > 0 %}<div class="position-absolute w-100 h-100" style="top: 0; inset-inline-start: 0; background: {{ settings.overlay_color or 'var(--theme-footer_bg)' }}; opacity: {{ overlay_opacity }};"></div>{% endif %}
+  {% else %}
+  {#- An overlay colour the owner chose tints the drawn ground too; with none, the theme's ground stands. -#}
+  {% if settings.overlay_color and overlay_opacity > 0 %}<div class="position-absolute" aria-hidden="true" style="inset: 0; background: {{ settings.overlay_color }}; opacity: {{ overlay_opacity }};"></div>{% endif %}
+  <span class="pm-blob pm-blob--deep" style="width: 30rem; height: 24rem; inset-inline-start: -8rem; top: -6rem;" aria-hidden="true"></span>
+  <span class="pm-blob pm-blob--b pm-blob--warm" style="width: 26rem; height: 22rem; inset-inline-end: -8rem; bottom: -8rem;" aria-hidden="true"></span>
+  <span class="pm-bot" style="width: 16rem; height: 22rem; inset-inline-start: 2%; bottom: -2rem;" aria-hidden="true"></span>
+  <span class="pm-bot pm-bot--2 pm-bot--flip" style="width: 16rem; height: 22rem; inset-inline-end: 2%; top: -2rem;" aria-hidden="true"></span>
+  {% endif %}
+  <div class="pm-wrap">
+    <div class="pm-parallax-copy"{% if settings.background_image %} style="color: {{ settings.text_color or 'var(--theme-footer_text)' }};"{% endif %} data-pm-reveal>
+      {% if settings.heading %}<h2 class="pm-title" style="font-size: clamp(2.2rem, 1.5rem + 2.6vw, 3.6rem);">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p>{{ t(settings.subheading) }}</p>{% endif %}
+      {% if settings.content %}<p>{{ t(settings.content) }}</p>{% endif %}
+      {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+      <div class="pm-actions justify-content-center mt-4">
+        {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
+        {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn pm-btn-light btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>

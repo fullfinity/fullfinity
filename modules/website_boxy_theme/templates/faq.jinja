@@ -1,53 +1,26 @@
-{#- Boxy: FAQ — a numbered ruled ledger under a left rail.
-
-    Base centres a narrow column of accordion boxes, each with its own border and its own
-    shadow. Here the questions are one ruled ledger: numbered entries separated by 2px rules,
-    the question set in the heading face, the answer opening inline beneath it. No box per
-    question, so a long list reads as one continuous index rather than a stack of tiles.
-
-    Bootstrap's collapse behaviour is kept (it is what makes this usable at twenty questions)
-    but its `.accordion-*` chrome classes are not, since that chrome is the box we're removing.
-    Ids are scoped by `section_id` — base hardcodes `#faqAccordion`, so two FAQ sections on one
-    page drive each other's rows. `section_id` is absent in the section-picker thumbnail, hence
-    the fallback.
-    Vocabulary is the base module's: heading, subheading, questions -> question/answer. -#}
-{%- set sid = section_id or 'faq' -%}
-
-<section class="section-faq">
-    <div class="container">
-        <div class="row g-0 bx-rail-row">
-            <div class="col-lg-4 bx-rail">
-                {% if settings.heading %}
-                <h2 class="bx-rail-heading">{{ t(settings.heading) }}</h2>
-                {% endif %}
-                {% if settings.subheading %}
-                <p class="bx-rail-sub">{{ t(settings.subheading) }}</p>
-                {% endif %}
-            </div>
-
-            <div class="col-lg-8">
-                <div class="bx-ledger" id="faq-{{ sid }}">
-                    {% for item in settings.questions or [] %}
-                    <div class="bx-ledger-row">
-                        <button class="bx-ledger-q{% if not loop.first %} collapsed{% endif %}"
-                                type="button"
-                                data-bs-toggle="collapse"
-                                data-bs-target="#faq-{{ sid }}-{{ loop.index }}"
-                                aria-expanded="{{ 'true' if loop.first else 'false' }}"
-                                aria-controls="faq-{{ sid }}-{{ loop.index }}">
-                            <span class="bx-index">{{ '%02d' % loop.index }}</span>
-                            <span class="bx-ledger-text">{{ t(item.question) }}</span>
-                            <span class="bx-ledger-mark" aria-hidden="true"></span>
-                        </button>
-                        <div id="faq-{{ sid }}-{{ loop.index }}"
-                             class="collapse{% if loop.first %} show{% endif %}"
-                             data-bs-parent="#faq-{{ sid }}">
-                            <div class="bx-ledger-a">{{ t(item.answer) }}</div>
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-        </div>
+{#- FAQ: questions as outlined bars that open with a chunky plus; the heading and a "still stuck? call"
+    card on the left. Native details/summary, so it works without script. The page emits the FAQ
+    structured data; this template emits none. -#}
+{%- set phone = company_phone or '' -%}
+<section class="bx-sec bx-sec--band">
+  <div class="bx-wrap">
+    <div class="bx-faq">
+      <div>
+        <header class="bx-head mb-4">
+          {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+          {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+          {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        </header>
+        {% if phone %}<a class="bx-call bx-call--lg" href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span><small>{{ t('Ask us directly') }}</small>{{ phone }}</span></a>{% endif %}
+      </div>
+      <div class="bx-faq-list">
+        {% for item in settings.get('questions') or [] %}
+        <details class="bx-qa"{% if loop.first %} open{% endif %}>
+          <summary><span>{{ t(item.question) }}</span><i class="bx-plus" aria-hidden="true"></i></summary>
+          <div class="bx-qa-body"><p class="m-0">{{ t(item.answer) }}</p></div>
+        </details>
+        {% endfor %}
+      </div>
     </div>
+  </div>
 </section>

@@ -1,58 +1,44 @@
-{#- Obsidian Theme: Comparison Table -#}
-<section style="padding: 5rem 0; background: var(--theme-background);">
-  <div class="container">
+{#- Comparison: a ruled table in the studio's type; yes and no become a signal mark and a dash,
+    anything else is printed as written. The recommended column is tinted. Scrolls sideways on a
+    phone rather than squeezing. -#}
+{%- set plans = settings.get('plans') or [] -%}
+{%- macro cell(value, shown_text) -%}
+{%- set v = (value or '').strip() -%}
+{%- if v | lower in ('yes', 'true', '✓') -%}<i class="bi bi-check-lg ob-yes" aria-hidden="true"></i><span class="visually-hidden">{{ t('Yes') }}</span>
+{%- elif v | lower in ('no', 'false', '-', '—', '') -%}<span class="ob-no" aria-hidden="true"></span><span class="visually-hidden">{{ t('No') }}</span>
+{%- else -%}{{ (shown_text or v).strip() }}{%- endif -%}
+{%- endmacro -%}
+<section class="ob-section">
+  <div class="ob-wrap">
     {% if settings.heading or settings.subheading %}
-    <div class="text-center mb-5" data-animate>
-      {% if settings.heading %}<h2 style="font-size: 2.25rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">{{ t(settings.heading) }}</h2>{% endif %}
-      {% if settings.subheading %}<p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">{{ t(settings.subheading) }}</p>{% endif %}
+    <div class="ob-head" data-ob-reveal>
+      {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
     </div>
     {% endif %}
-    <div class="table-responsive" style="border: 1px solid var(--theme-border); border-radius: var(--theme-radius, 8px); overflow: hidden;">
-      <table class="table align-middle mb-0" style="color: var(--theme-text); --bs-table-bg: var(--theme-surface);">
+    <div class="ob-table-wrap" data-ob-reveal>
+      <table class="ob-table">
         <thead>
-          <tr style="background: var(--theme-surface);">
-            <th style="width: 30%; border-color: var(--theme-border);"></th>
-            {% for plan in settings.plans or [] %}
-            <th class="text-center py-3" style="border-color: var(--theme-border); {% if plan.featured %}background: var(--theme-primary); color: #fff;{% else %}color: var(--theme-heading_color);{% endif %}">
-              <div class="fw-medium fs-5">{{ t(plan.name) }}</div>
-              {% if plan.price %}<div class="small" style="opacity: 0.8;">{{ t(plan.price) }}</div>{% endif %}
-            </th>
-            {% endfor %}
+          <tr>
+            <th scope="col"><span class="visually-hidden">{{ t('Feature') }}</span></th>
+            {% for plan in plans %}<th scope="col" class="{% if plan.featured %}is-featured{% endif %}"><span class="ob-table-plan">{{ t(plan.name) }}</span>{% if plan.price %}<span class="ob-table-price">{{ t(plan.price) }}</span>{% endif %}</th>{% endfor %}
           </tr>
         </thead>
         <tbody>
-          {% for feature in settings.features or [] %}
+          {% for feature in settings.get('features') or [] %}
+          {%- set values = (feature.values_text or '').split('\n') -%}{%- set shown = t(feature.values_text or '').split('\n') -%}{%- if shown | length != values | length %}{% set shown = values %}{% endif -%}
           <tr>
-            <td class="fw-medium" style="border-color: var(--theme-border); color: var(--theme-heading_color);">
-              {{ t(feature.name) }}
-              {% if feature.tooltip %}<i class="bi bi-info-circle ms-1" style="color: var(--theme-text_muted);" data-bs-toggle="tooltip" title="{{ t(feature.tooltip) }}"></i>{% endif %}
-            </td>
-            {% for plan in settings.plans or [] %}
-            <td class="text-center" style="border-color: var(--theme-border);">
-              {# `values_text` is what the schema declares; without it an editor-authored table renders
-   every cell as a dash rather than raising, which is quieter and no more correct. #}
-              {% set _vals = feature.get('values') or (feature.get('values_text').split('\n') if feature.get('values_text') else []) %}{% set value = _vals[loop.index0] if loop.index0 < _vals | length else '' %}
-              {% if value == true or value == 'true' or value == 'yes' %}<i class="bi bi-check-lg fs-5" style="color: var(--theme-success, #198754);"></i>
-              {% elif value == false or value == 'false' or value == 'no' %}<i class="bi bi-x-lg" style="color: var(--theme-text_muted);"></i>
-              {% elif value %}<span>{{ value }}</span>
-              {% else %}<i class="bi bi-dash" style="color: var(--theme-text_muted);"></i>{% endif %}
-            </td>
-            {% endfor %}
+            <th scope="row">{{ t(feature.name) }}{% if feature.tooltip %}<span class="ob-muted d-block">{{ t(feature.tooltip) }}</span>{% endif %}</th>
+            {% for plan in plans %}<td class="{% if plan.featured %}is-featured{% endif %}">{{ cell(values[loop.index0] if loop.index0 < values | length else '', shown[loop.index0] if loop.index0 < shown | length else '') }}</td>{% endfor %}
           </tr>
           {% endfor %}
-        </tbody>
-        {% if settings.show_cta_row %}
-        <tfoot>
-          <tr>
-            <td style="border-color: var(--theme-border);"></td>
-            {% for plan in settings.plans or [] %}
-            <td class="text-center py-3" style="border-color: var(--theme-border);">
-              <a href="{{ plan.button_link or '#' }}" class="btn" style="{% if plan.featured %}background: var(--theme-primary); color: #fff; border: none;{% else %}background: transparent; color: var(--theme-primary); border: 1px solid var(--theme-border);{% endif %}">{{ t(plan.button_text or 'Get Started') }}</a>
-            </td>
-            {% endfor %}
+          {% if settings.show_cta_row %}
+          <tr class="ob-table-cta">
+            <th scope="row"></th>
+            {% for plan in plans %}<td class="{% if plan.featured %}is-featured{% endif %}">{% if plan.button_text %}<a href="{{ plan.button_link or '#' }}" class="btn btn-sm {% if plan.featured %}btn-primary{% else %}btn-outline-dark{% endif %}">{{ t(plan.button_text) }}</a>{% endif %}</td>{% endfor %}
           </tr>
-        </tfoot>
-        {% endif %}
+          {% endif %}
+        </tbody>
       </table>
     </div>
   </div>

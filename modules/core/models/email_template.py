@@ -234,6 +234,8 @@ def subject_preview(source):
 
 class EmailTemplate(Model):
     _verbose_name = "Email Template"
+    # A template we reword reaches every database where nobody edited it (shipped_revisions.json).
+    _shipped_text_fields = ("name", "subject", "content")
     name = Char(description="Name", max_length=255, required=True, translate=True)
     subject = Char(description="Subject", max_length=255, required=True)
     subject_preview = Char(

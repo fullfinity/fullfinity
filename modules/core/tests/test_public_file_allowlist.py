@@ -32,6 +32,8 @@ PUBLIC_FILE_ALLOWLIST = {
     "custom/partner_program/models/partner_listing.py:logo",
     "fullfinity/modules/appointments/models/appointment_type.py:image",
     "fullfinity/modules/blog/models/blog_post.py:featured_image",
+    # The company logo: what a website draws in its header when it has no logo of its own.
+    "fullfinity/modules/core/models/company.py:image",
     "fullfinity/modules/elearning/models/course.py:image",
     "fullfinity/modules/events/models/event.py:image",
     "fullfinity/modules/ecommerce/models/ecommerce_category.py:image",
@@ -47,7 +49,11 @@ PUBLIC_FILE_ALLOWLIST = {
     # Wizards that re-declare a product's image for display; the stored file is the product's.
     "fullfinity/modules/purchase/models/wizards/product_matrix.py:image",
     "fullfinity/modules/sales/models/wizards/product_configurator.py:image",
+    # A site's brand, drawn on every page it serves.
     "fullfinity/modules/website/models/website.py:default_og_image",
+    "fullfinity/modules/website/models/website.py:favicon",
+    "fullfinity/modules/website/models/website.py:logo",
+    "fullfinity/modules/website/models/website.py:logo_dark",
 }
 
 

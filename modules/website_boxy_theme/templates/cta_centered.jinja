@@ -1,26 +1,19 @@
-{#- Boxy: the closing colophon.
-
-    Was the same centred block as everyone else's. This pack ends a page the way a printed one
-    does: a rule, a short line set large across the measure, and the action beneath it — no
-    panel, no tint, no shadow.
-
-    Vocabulary unchanged: heading, subheading, show_buttons, primary/secondary button
-    text+link. -#}
-<section class="section-cta bx-colophon">
-  <div class="container">
-    <div class="bx-colophon-inner">
-      {% if settings.heading %}<h2 class="bx-colophon-title">{{ t(settings.heading) }}</h2>{% endif %}
-      {% if settings.subheading %}<p class="bx-colophon-sub">{{ t(settings.subheading) }}</p>{% endif %}
-      {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-      <div class="bx-colophon-actions">
-        {% if settings.primary_button_text %}
-        <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
-        {% endif %}
-        {% if settings.secondary_button_text %}
-        <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
-        {% endif %}
+{#- CTA, centred: a hi-vis band between two livery stripes, the question in heavy type and the call
+    button as big as the quote button. -#}
+{%- set phone = settings.phone or company_phone or '' -%}
+<div class="bx-stripe" aria-hidden="true"></div>
+<section class="bx-sec bx-sec--hivis bx-hivis bx-cta">
+  <div class="bx-wrap">
+    <div class="bx-head bx-head--center mb-0">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-display" style="font-size: clamp(2.2rem, 1.4rem + 3.2vw, 4rem);">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      <div class="bx-actions justify-content-center mt-2">
+        {% if phone %}<a class="bx-call bx-call--lg" href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span><small>{{ t('Call now') }}</small>{{ phone }}</span></a>{% endif %}
+        {% if settings.show_buttons and settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn bx-btn-ink btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
+        {% if settings.show_buttons and settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn bx-btn-line btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
       </div>
-      {% endif %}
     </div>
   </div>
 </section>
+<div class="bx-stripe" aria-hidden="true"></div>

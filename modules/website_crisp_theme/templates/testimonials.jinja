@@ -1,62 +1,26 @@
-{#- Crisp Theme: Testimonials — one story carrying the weight, then the rest.
-
-    Three equal cards give three quotes equal claim, which is not how a page that wants to be
-    believed is set. The first testimonial runs large across seven columns with its attribution
-    beside it, and the remainder set below at body size on the open grid — no cards, so the
-    quotes read as testimony rather than as tiles.
-
-    Vocabulary is the base module's plus this pack's `eyebrow` and `testimonials.rating`:
-    heading, subheading, testimonials -> quote/name/title/avatar/rating. -#}
-{%- set quotes = settings.testimonials or [] -%}
-{%- set lead = quotes[0] if quotes else None -%}
-{%- set rest = quotes[1:] if quotes | length > 1 else [] -%}
-
-<section class="section-testimonials py-5" style="background: var(--theme-background);">
-    <div class="container py-4">
-        {% if settings.eyebrow or settings.heading or settings.subheading %}
-        <div class="mb-5" style="max-width: 42rem;" data-animate>
-            {% if settings.eyebrow %}<div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="crisp-aside-text mb-0">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        {% if lead %}
-        <div class="crisp-story mb-5" data-animate>
-            <blockquote class="crisp-story-quote">{{ t(lead.quote) }}</blockquote>
-            <div>
-                {% if lead.rating %}
-                <div class="crisp-rating" aria-label="{{ lead.rating }}">{% for _ in range(lead.rating | int) %}★{% endfor %}</div>
-                {% endif %}
-                <div class="crisp-attrib">
-                    {% if lead.avatar %}<img src="{{ lead.avatar|image(256) }}" alt="{{ t(lead.name) }}">{% endif %}
-                    <div>
-                        <div class="crisp-attrib-name">{{ t(lead.name) }}</div>
-                        {% if lead.title %}<div class="crisp-attrib-role">{{ t(lead.title) }}</div>{% endif %}
-                    </div>
-                </div>
-            </div>
-        </div>
-        {% endif %}
-
-        {% if rest %}
-        <div class="crisp-quotes">
-            {% for testimonial in rest %}
-            <figure class="m-0" data-animate data-animate-delay="{{ (loop.index0 % 3) * 60 }}">
-                {% if testimonial.rating %}
-                <div class="crisp-rating" aria-label="{{ testimonial.rating }}">{% for _ in range(testimonial.rating | int) %}★{% endfor %}</div>
-                {% endif %}
-                <blockquote class="crisp-quote-text">{{ t(testimonial.quote) }}</blockquote>
-                <figcaption class="crisp-attrib">
-                    {% if testimonial.avatar %}<img src="{{ testimonial.avatar|image(256) }}" alt="{{ t(testimonial.name) }}">{% endif %}
-                    <div>
-                        <div class="crisp-attrib-name">{{ t(testimonial.name) }}</div>
-                        {% if testimonial.title %}<div class="crisp-attrib-role">{{ t(testimonial.title) }}</div>{% endif %}
-                    </div>
-                </figcaption>
-            </figure>
-            {% endfor %}
-        </div>
-        {% endif %}
+{#- Testimonials: quote cards in a staggered three-column grid. A photo when one is uploaded,
+    otherwise the person's initials on a gradient disc, so no card is ever missing a face. -#}
+{%- set items = settings.get('testimonials') or [] -%}
+<section class="cr-section cr-section--band cr-ground">
+  <div class="cr-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
+    {% endif %}
+    <div class="cr-quotes">
+      {% for item in items %}
+      <figure class="cr-card cr-quote{% if loop.index == 2 %} cr-card--glow{% endif %}" data-cr-reveal>
+        <i class="bi bi-quote cr-quote-mark" aria-hidden="true"></i>
+        <blockquote>{{ t(item.quote) }}</blockquote>
+        <figcaption class="cr-person">
+          {% if item.avatar %}<img src="{{ item.avatar | image(128) }}" srcset="{{ item.avatar | image_srcset(64, 128) }}" sizes="48px" alt="{{ item.name }}" loading="lazy">
+          {% else %}<span class="cr-monogram" aria-hidden="true">{% for part in (item.name or '?').split()[:2] %}{{ part[0] | upper }}{% endfor %}</span>{% endif %}
+          <span><b>{{ item.name }}</b>{% if item.title %}<small>{{ t(item.title) }}</small>{% endif %}</span>
+        </figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+  </div>
 </section>

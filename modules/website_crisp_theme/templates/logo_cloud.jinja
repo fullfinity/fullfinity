@@ -1,28 +1,17 @@
-{#- Crisp Theme: Logo cloud — one open row, centred, grayscale at rest.
-
-    Same family as the figures row: no cell, no divider, no border. Logos arrive in a dozen
-    weights and colours and will never sit together on their own, so they are held back to
-    grayscale and come up on hover.
-
-    `logos.url` is in the shared schema and the base template drops it; a logo with a link is
-    wrapped here.
-    Vocabulary is the base module's: heading, logos -> image/name/url. -#}
-<section class="section-logos py-5" style="background: var(--theme-background);">
-    <div class="container">
-        {% if settings.heading %}
-        <p class="text-center mb-4" style="font-size: 0.875rem; color: var(--theme-text_muted);">{{ t(settings.heading) }}</p>
-        {% endif %}
-
-        <div class="crisp-marks" data-animate>
-            {% for logo in settings.logos or [] %}
-            <div class="crisp-mark">
-                {% if logo.url %}
-                <a href="{{ logo.url }}"><img src="{{ logo.image|image(512) }}" alt="{{ t(logo.name or '') }}"></a>
-                {% else %}
-                <img src="{{ logo.image|image(512) }}" alt="{{ t(logo.name or '') }}">
-                {% endif %}
-            </div>
-            {% endfor %}
-        </div>
-    </div>
+{#- Logo cloud: a mono label over one row of marks, faded at both ends, quiet until hovered. A logo
+    with no image is set as a wordmark in the heading face. -#}
+<section class="cr-section cr-section--tight">
+  <div class="cr-wrap">
+    {% if settings.heading %}<p class="cr-logos-head" data-cr-reveal><span class="cr-label">{{ t(settings.heading) }}</span></p>{% endif %}
+    <ul class="cr-logos" data-cr-reveal>
+      {% for logo in settings.get('logos') or [] %}
+      <li>
+        {%- if logo.url %}<a href="{{ logo.url }}" target="_blank" rel="noopener">{% endif -%}
+        {%- if logo.image %}<img src="{{ logo.image | image(256) }}" alt="{{ logo.name or '' }}" loading="lazy">
+        {%- else %}<span class="cr-wordmark">{{ logo.name }}</span>{% endif -%}
+        {%- if logo.url %}</a>{% endif -%}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
 </section>

@@ -155,3 +155,76 @@ class IndiaPayslipTest(TestCase):
         await employee.update(in_uan="123")
         with self.assertRaises(UserError):
             await Run._ecr_lines([await Payslip.filter(id=slip.id).first()])
+
+
+class IndiaYearToDateOpeningTest(IndiaPayslipTest):
+    """TDS for a company that starts on Fullfinity mid-year, and for a new joiner, reads the
+    tax year so far from a year-to-date opening instead of treating it as nothing."""
+
+    async def _opening(self, employee, on, **figures):
+        return (await get_model("PayrollYearOpening").create(employee=employee.id, date=on, **figures))[0]
+
+    async def test_an_opening_continues_the_year_as_if_it_had_been_paid_here(self):
+        # The continuous case (see the first payslip test): April paid here, May's TDS 12,567.
+        employee, contract = await self._employee(basic=60000.0, hra=45000.0, special=45000.0)
+        await self._opening(employee, date(2026, 4, 30), in_taxable_salary=150000.0, in_tds=12567.0,
+                            in_professional_tax=200.0)
+        _slip, lines = await self._month(employee, contract, date(2026, 5, 1), date(2026, 5, 31))
+        self.assertEqual(lines["tds"], 12567.0)
+
+    async def test_without_an_opening_the_first_month_ignores_the_months_before(self):
+        # What #307 reported: April unknown, so May projects only eleven months.
+        employee, contract = await self._employee(basic=60000.0, hra=45000.0, special=45000.0)
+        _slip, lines = await self._month(employee, contract, date(2026, 5, 1), date(2026, 5, 31))
+        self.assertLess(lines["tds"], 12567.0)
+
+    async def test_payslips_up_to_the_opening_are_not_counted_twice(self):
+        employee, contract = await self._employee(basic=60000.0, hra=45000.0, special=45000.0)
+        await self._month(employee, contract, date(2026, 4, 1), date(2026, 4, 30))
+        await self._opening(employee, date(2026, 4, 30), in_taxable_salary=150000.0, in_tds=12567.0)
+        _slip, lines = await self._month(employee, contract, date(2026, 5, 1), date(2026, 5, 31))
+        self.assertEqual(lines["tds"], 12567.0)
+
+    async def test_a_new_joiner_brings_the_previous_employers_salary_and_tax(self):
+        employee, contract = await self._employee(basic=60000.0, hra=45000.0, special=45000.0, hire=date(2026, 10, 1))
+        await self._opening(employee, date(2026, 9, 30), in_taxable_salary=900000.0, in_tds=50000.0)
+        _slip, lines = await self._month(employee, contract, date(2026, 10, 1), date(2026, 10, 31))
+        # Year: 9,00,000 + 1,50,000 × 6 = 18,00,000 − 75,000 → 1,50,800 tax; less the 50,000
+        # deducted, over the six months to March.
+        self.assertEqual(lines["tds"], 16800.0)
+
+    async def test_an_opening_of_last_tax_year_does_not_count(self):
+        employee, contract = await self._employee(basic=60000.0, hra=45000.0, special=45000.0)
+        await self._opening(employee, date(2026, 3, 31), in_taxable_salary=900000.0, in_tds=50000.0)
+        _slip, lines = await self._month(employee, contract, date(2026, 4, 1), date(2026, 4, 30))
+        self.assertEqual(lines["tds"], 12567.0)
+
+    async def test_the_latest_opening_of_the_year_wins(self):
+        employee, contract = await self._employee(basic=60000.0, hra=45000.0, special=45000.0)
+        await self._opening(employee, date(2026, 4, 15), in_taxable_salary=1.0, in_tds=1.0)
+        await self._opening(employee, date(2026, 4, 30), in_taxable_salary=150000.0, in_tds=12567.0)
+        _slip, lines = await self._month(employee, contract, date(2026, 5, 1), date(2026, 5, 31))
+        self.assertEqual(lines["tds"], 12567.0)
+
+    async def test_one_opening_per_employee_and_day(self):
+        from fullfinity.engine.base import ValidationError
+        employee, _contract = await self._employee(basic=60000.0)
+        await self._opening(employee, date(2026, 4, 30), in_tds=1.0)
+        with self.assertRaises(ValidationError):
+            await self._opening(employee, date(2026, 4, 30), in_tds=2.0)
+
+    async def test_openings_import_from_a_spreadsheet(self):
+        from fullfinity.engine.api.api import import_file
+        employee, contract = await self._employee(basic=60000.0, hra=45000.0, special=45000.0)
+        body = {
+            "fields": ["employee", "date", "in_taxable_salary", "in_tds", "in_professional_tax"],
+            "data": [
+                ["Employee", "As Of", "Taxable Salary", "Income Tax Deducted", "Professional Tax"],
+                [employee.name, "04/30/2026", "150000", "12567", "200"],
+            ],
+            "date_format": "MM/DD/YYYY",
+        }
+        result = await import_file("PayrollYearOpening", body)
+        self.assertEqual(result["summary"]["created"], 1, result)
+        _slip, lines = await self._month(employee, contract, date(2026, 5, 1), date(2026, 5, 31))
+        self.assertEqual(lines["tds"], 12567.0)

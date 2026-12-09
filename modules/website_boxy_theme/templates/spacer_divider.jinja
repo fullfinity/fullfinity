@@ -1,0 +1,15 @@
+{#- Spacer / divider: space, a 2px rule, a row of square rivets, a zig-zag, or ("gradient") a length of
+    the chevron livery stripe. -#}
+{%- set style = settings.style or 'spacer' -%}
+{%- set height = (settings.height or 60) | css_px -%}
+<div style="padding-block: calc({{ height }} / 2);{% if settings.line_color %} --bx-divider: {{ settings.line_color }};{% endif %}" aria-hidden="true">
+  {% if style != 'spacer' %}
+  <div class="{% if not settings.full_width %}bx-wrap {% endif %}bx-divider-wrap">
+    {% if style == 'line' %}<div class="bx-divider-line"></div>
+    {% elif style == 'dots' %}<div class="bx-divider-dots"><i></i><i></i><i></i><i></i><i></i></div>
+    {% elif style == 'wave' %}<svg class="bx-divider-zig" viewBox="0 0 240 16" preserveAspectRatio="none"><path d="M0 12 10 4l10 8 10-8 10 8 10-8 10 8 10-8 10 8 10-8 10 8 10-8 10 8 10-8 10 8 10-8 10 8 10-8 10 8 10-8 10 8 10-8 10 8 10-8 10 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+    {% elif style == 'gradient' %}<div class="bx-stripe"></div>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>

@@ -150,6 +150,22 @@ class TestEnqueue(TestCase):
         self.assertIn("RuntimeError", failed.traceback)
         self.assertEqual([c["attempt"] for c in CALLS], [1, 2])
 
+    async def test_one_call_runs_a_failing_job_once_however_long_the_call_takes(self):
+        """A retry's backoff is real time. When jobs ahead of it took longer than the backoff, the
+        same call ran the retry again and spent its attempts at once — a deploy test that counted
+        attempts per call failed at random on a busy machine (fullfinity-core#284). A backoff
+        already past stands in for that long call here."""
+        from fullfinity.engine import jobs as _jobs
+
+        self.addCleanup(setattr, _jobs, "BACKOFF_BASE", _jobs.BACKOFF_BASE)
+        _jobs.BACKOFF_BASE = 0
+        with _Probes() as Contact:
+            job = await enqueue(Contact.job_failing_probe, attempts=3)
+            self.assertEqual(await self.run_jobs(), [(job.id, "Queued")])
+            self.assertEqual((await self._job(job.id)).attempts, 1)
+            self.assertEqual(await self.run_jobs(), [(job.id, "Queued")])
+            self.assertEqual(await self.run_jobs(), [(job.id, "Failed")])
+
     async def test_a_failed_job_can_be_retried_from_its_form(self):
         with _Probes() as Contact:
             job = await enqueue(Contact.job_failing_probe, attempts=1)

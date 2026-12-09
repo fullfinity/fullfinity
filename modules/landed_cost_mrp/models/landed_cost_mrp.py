@@ -15,11 +15,18 @@ class LandedCostMrp(Model):
         through="FkLandedCostManufacturingOrder",
         description="Manufacturing Orders",
         clone=False,
+        searchable=True,
         filter="Q(state='Done')",
     )
 
+    _selection_add = {"applies_to": ["Manufacturing Orders"]}
+    # Removing this bridge takes its kind with it; such a landed cost reads as Receipts.
+    _selection_ondelete = {"applies_to": {"Manufacturing Orders": "Receipts"}}
+
     async def _target_layers(self):
-        result = await super()._target_layers()
+        if self.applies_to != "Manufacturing Orders":
+            return await super()._target_layers()
+        result = []
         await self.fetch_related("manufacturing_orders")
         CostLayer = get_model("CostLayer")
         for mo in self.manufacturing_orders or []:
@@ -41,6 +48,14 @@ class LandedCostMrp(Model):
             for layer in layers:
                 result.append((layer, None, mo))
         return result
+
+    async def _unused_target_vals(self):
+        vals = await super()._unused_target_vals()
+        if self.applies_to != "Manufacturing Orders":
+            await self.fetch_related("manufacturing_orders")
+            if self.manufacturing_orders:
+                vals["manufacturing_orders"] = [["clear"]]
+        return vals
 
     async def _allocation_vals(self, line, base, share):
         vals = await super()._allocation_vals(line, base, share)

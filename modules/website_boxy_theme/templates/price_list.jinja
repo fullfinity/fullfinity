@@ -1,0 +1,46 @@
+{#- Price list: price-list cards, each with its group on a sticker, "from" and the starting price in heavy
+    figures, how long the job takes, what's included as ticks and a book link. A featured item is painted
+    in the van colour and carries its tag. The note and a quote button with the call number underneath. -#}
+{%- set phone = company_phone or '' -%}
+{%- set items = settings.get('items') or [] -%}
+<section class="bx-sec bx-sec--band">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--split">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="bx-grid bx-pricelist" style="--bx-cols: {{ 2 if items | length in (2, 4) else 3 }};">
+      {% for s in items %}
+      <article class="bx-box bx-svc{% if s.featured %} bx-box--hivis bx-hivis{% endif %}">
+        {% if s.tag %}<span class="bx-tag bx-tag--accent bx-service-flag">{{ t(s.tag) }}</span>{% endif %}
+        {% if s.group %}<span class="bx-svc-group">{{ t(s.group) }}</span>{% endif %}
+        <h3 class="bx-h3">{{ t(s.name or '') }}</h3>
+        {% if s.price %}
+        <div class="bx-svc-price">
+          <span class="bx-svc-from">{{ t('From') }}</span>
+          <b class="bx-num">{{ t(s.price) }}</b>
+          {% if s.price_note %}<span class="bx-svc-note">{{ t(s.price_note) }}</span>{% endif %}
+        </div>
+        {% endif %}
+        {% if s.duration %}<span class="bx-svc-time"><i class="bi bi-stopwatch" aria-hidden="true"></i>{{ t(s.duration) }}</span>{% endif %}
+        {% if s.description %}<p class="m-0">{{ t(s.description) }}</p>{% endif %}
+        {% set lines = t(s.features_text or '').split('\n') | map('trim') | select | list %}
+        {% if lines %}<ul class="bx-ticks">{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+        {% if s.link_text %}<div class="mt-auto pt-2"><a href="{{ s.link or '#' }}" class="btn {% if s.featured %}bx-btn-ink{% else %}btn-primary{% endif %} w-100">{{ t(s.link_text) }}</a></div>{% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% if settings.note or settings.cta_text or phone %}
+    <div class="bx-svc-foot">
+      {% if settings.note %}<p class="m-0 bx-muted"><i class="bi bi-info-square-fill me-2" aria-hidden="true"></i>{{ t(settings.note) }}</p>{% endif %}
+      <div class="bx-actions">
+        {% if settings.cta_text %}<a href="{{ settings.cta_link or '#' }}" class="btn bx-btn-ink btn-lg">{{ t(settings.cta_text) }}</a>{% endif %}
+        {% if phone %}<a class="bx-call" href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span><small>{{ t('Not listed? Ask us') }}</small>{{ phone }}</span></a>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</section>

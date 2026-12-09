@@ -1,39 +1,35 @@
-{#- Crisp: services as a hairline list.
-
-    Business and obsidian both shipped a card grid here, and so did this pack. A light, airy
-    theme does not need a border around every service — a rule and generous leading does it,
-    with the price aligned right where the eye already is.
-
-    `columns` flows the rows into that many tracks on a wide screen rather than sizing cards,
-    which is what the setting means for a list.
-
-    Vocabulary unchanged: services[].title/description/icon/image/price/features/button_text/
-    button_link/featured, columns, hover_effect, heading, subheading. -#}
-<section class="section-services py-5">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="mb-5">
-            {% if settings.heading %}<h2 data-animate>{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="lead" data-animate>{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        <div class="crisp-list{% if settings.hover_effect %} crisp-list-lift{% endif %}"
-             style="--crisp-list-columns: {{ settings.columns or 1 }};">
-            {% for service in settings.services or [] %}
-            <a class="crisp-list-row{% if service.featured %} crisp-list-featured{% endif %}"
-               href="{{ service.button_link or '#' }}" data-animate data-animate-delay="{{ loop.index0 * 50 }}">
-                <span class="crisp-list-mark">
-                    {% if service.icon %}<i class="bi bi-{{ service.icon }}"></i>{% else %}{{ '%02d' | format(loop.index) }}{% endif %}
-                </span>
-                <span class="crisp-list-body">
-                    {% if service.title %}<span class="crisp-list-title">{{ t(service.title) }}</span>{% endif %}
-                    {% if service.description %}<span class="crisp-list-note">{{ t(service.description) }}</span>{% endif %}
-                </span>
-                {% if service.price %}<span class="crisp-list-price">{{ service.price }}</span>{% endif %}
-                <i class="bi bi-arrow-right crisp-list-go"></i>
-            </a>
-            {% endfor %}
-        </div>
+{#- Services: gradient-edged cards with the screen at the top in a small window, the price in mono, a
+    tick list and the button. The featured one carries the full gradient edge and a glow. -#}
+{%- set services = settings.get('services') or [] -%}
+{%- set cols = (settings.get('columns') | int) or 3 -%}
+<section class="cr-section">
+  <div class="cr-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
+    {% endif %}
+    <div class="cr-grid" style="--cr-cols: {{ cols }};">
+      {% for service in services %}
+      <article class="cr-card cr-service{% if settings.hover_effect %} cr-card--lift{% endif %}{% if service.featured %} cr-card--glow{% endif %}" data-cr-reveal>
+        {% if service.image %}
+        <div class="cr-service-media"><img src="{{ service.image | image(1024) }}" srcset="{{ service.image | image_srcset(512, 1024) }}" sizes="(max-width: 767px) 100vw, 33vw" alt="{{ t(service.title or '') }}" loading="lazy"></div>
+        {% endif %}
+        <div class="cr-service-body">
+          <div class="d-flex align-items-center justify-content-between gap-2">
+            {% if service.icon %}<span class="cr-icon{% if service.featured %} cr-icon--solid{% endif %}"><i class="bi bi-{{ service.icon }}" aria-hidden="true"></i></span>{% endif %}
+            {% if service.price %}<span class="cr-chip{% if service.featured %} cr-chip--new{% endif %}">{{ t(service.price) }}</span>{% endif %}
+          </div>
+          <h3 class="cr-h3 mt-1">{{ t(service.title) }}</h3>
+          {% if service.description %}<p class="cr-muted m-0">{{ t(service.description) }}</p>{% endif %}
+          {% if service.features_text %}
+          <ul class="cr-ticks">{% for line in t(service.features_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>
+          {% endif %}
+          {% if service.button_text %}<a href="{{ service.button_link or '#' }}" class="btn {% if service.featured %}btn-primary{% else %}btn-outline-dark{% endif %} w-100 mt-auto">{{ t(service.button_text) }}</a>{% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
 </section>

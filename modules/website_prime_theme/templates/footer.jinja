@@ -1,91 +1,107 @@
-{#- Prime: footer — the details a visitor scrolls to the bottom for.
+{#- Footer: every footer style from one template, picked by the style the site chose, on the deep
+    ground with a faint botanical drawing in the corner: the brand and its arch monogram, opening hours
+    and how to reach you, the link columns, the small print.
 
-    Hours, area covered, phone and email, in that order, because that is what someone
-    checks at 8pm before deciding to call in the morning. The phone is a `tel:` link here
-    too — the footer is where a visitor lands after reading, and asking them to scroll back
-    to the header to call is how a lead is lost.
+    footer    brand, description, hours, address and telephone beside the link columns
+    mega      the same, with the Newsletter app's sign-up when that app is installed
+    cta       a soft panel with a closing invitation to book, above the small print
+    minimal   the brand and the small print alone
 
-    Values come from the site's own settings, merged from the website record. -#}
-<footer class="prime-footer">
-  <div class="container">
-    <div class="row g-4">
-      <div class="col-lg-4">
-        {# A footer logo/name set here overrides the site brand: a service business often
-           signs the footer with the licensed trading name rather than the shop sign. #}
-        {% if settings.logo %}
-        <img src="{{ settings.logo|image(512) }}" class="mb-3" style="max-height: 40px;"
-             alt="{{ t(settings.company_name or website_name or site_name or '') }}">
-        {% elif settings.company_name %}
-        <div class="prime-footer-title mb-3">{{ t(settings.company_name) }}</div>
-        {% else %}
-        {{ chrome_brand('navbar-brand d-inline-flex align-items-center mb-3') }}
-        {% endif %}
-        {% if settings.description %}<p class="prime-footer-note">{{ t(settings.description) }}</p>{% endif %}
-        {{ chrome_social('prime-footer-social') }}
+    Link columns are a title and `Label|URL` lines, the key every footer style stores them under.
+    Hours are `Days|Times` lines. -#}
+{%- set layout = (chrome_identifier or 'footer') | replace('footer_', '') -%}
+{%- set brand = settings.company_name or brand_name or website_name or site_name or '' -%}
+{%- set year = (now.year if now else '') | string -%}
+{%- set hours = t(settings.hours or '') if layout == 'footer' else '' -%}
+{%- set address = (settings.address or '') if layout == 'footer' else '' -%}
+{%- set full = layout in ('footer', 'mega') -%}
+{%- set copyright = (t(settings.copyright) | replace('{year}', year)) if settings.copyright else ('© ' ~ year ~ ' ' ~ brand) -%}
+{%- macro social() -%}
+{%- if settings.show_social and (settings.social_facebook or settings.social_twitter or settings.social_linkedin or settings.social_instagram or settings.social_youtube or settings.social_tiktok or settings.social_github) %}
+<div class="pm-footer-social">
+  {% if settings.social_instagram %}<a href="{{ settings.social_instagram }}" target="_blank" rel="noopener" aria-label="Instagram"><i class="bi bi-instagram" aria-hidden="true"></i></a>{% endif %}
+  {% if settings.social_facebook %}<a href="{{ settings.social_facebook }}" target="_blank" rel="noopener" aria-label="Facebook"><i class="bi bi-facebook" aria-hidden="true"></i></a>{% endif %}
+  {% if settings.social_linkedin %}<a href="{{ settings.social_linkedin }}" target="_blank" rel="noopener" aria-label="LinkedIn"><i class="bi bi-linkedin" aria-hidden="true"></i></a>{% endif %}
+  {% if settings.social_twitter %}<a href="{{ settings.social_twitter }}" target="_blank" rel="noopener" aria-label="X"><i class="bi bi-twitter-x" aria-hidden="true"></i></a>{% endif %}
+  {% if settings.social_youtube %}<a href="{{ settings.social_youtube }}" target="_blank" rel="noopener" aria-label="YouTube"><i class="bi bi-youtube" aria-hidden="true"></i></a>{% endif %}
+  {% if settings.social_tiktok %}<a href="{{ settings.social_tiktok }}" target="_blank" rel="noopener" aria-label="TikTok"><i class="bi bi-tiktok" aria-hidden="true"></i></a>{% endif %}
+  {% if settings.social_github %}<a href="{{ settings.social_github }}" target="_blank" rel="noopener" aria-label="GitHub"><i class="bi bi-github" aria-hidden="true"></i></a>{% endif %}
+</div>
+{%- endif -%}
+{%- endmacro -%}
+{%- macro brand_mark() -%}
+<a href="/" class="pm-footer-brand">
+  {%- if settings.logo %}<img src="{{ settings.logo | image(512) }}" alt="{{ brand }}">
+  {%- else %}<span class="pm-brandmark" aria-hidden="true">{{ brand[:1] | upper }}</span>{{ brand }}{% endif -%}
+</a>
+{%- endmacro -%}
+<footer class="pm-footer pm-footer--{{ layout }}">
+  {% if layout != 'minimal' %}<span class="pm-bot pm-bot--3" aria-hidden="true"></span>{% endif %}
+  <div class="pm-wrap">
+    {% if layout == 'cta' and (settings.cta_heading or settings.cta_text) %}
+    <div class="pm-footer-cta">
+      <div>
+        {% if settings.cta_heading %}<h2>{{ t(settings.cta_heading) }}</h2>{% endif %}
+        {% if settings.cta_text %}<p class="pm-footer-muted m-0" style="max-width: 40rem; font-size: 1.1rem;">{{ t(settings.cta_text) }}</p>{% endif %}
       </div>
+      {% if settings.cta_button_label %}<div class="pm-actions">
+        <a href="{{ settings.cta_button_url or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.cta_button_label) }}</a>
+        {% if company_phone %}<a class="btn pm-btn-line btn-lg" style="color: var(--theme-footer_text); border-color: var(--theme-footer_text_muted);" href="tel:{{ company_phone | replace(' ', '') }}">{{ company_phone }}</a>{% endif %}
+      </div>{% endif %}
+    </div>
+    {% endif %}
 
+    {% if full %}
+    <div class="row g-4 g-lg-5">
       <div class="col-lg-4">
-        <div class="prime-footer-title">{{ t('Get in touch') }}</div>
-        {% set phone = settings.phone or company_phone %}
-        {% if phone %}
-        <a class="prime-footer-line" href="tel:{{ phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">
-          <i class="bi bi-telephone-fill"></i>{{ phone }}
-        </a>
-        {% endif %}
-        {% set email = settings.email or company_email %}
-        {% if email %}
-        <a class="prime-footer-line" href="mailto:{{ email }}"><i class="bi bi-envelope-fill"></i>{{ email }}</a>
-        {% endif %}
-        {% if settings.address %}
-        <div class="prime-footer-line"><i class="bi bi-geo-alt-fill"></i>{{ t(settings.address) }}</div>
-        {% endif %}
-        {% if settings.hours %}
-        <div class="prime-footer-line"><i class="bi bi-clock-fill"></i>{{ t(settings.hours) }}</div>
-        {% endif %}
+        {{ brand_mark() }}
+        {% if settings.description %}<p class="pm-footer-muted mt-3" style="max-width: 36ch;">{{ t(settings.description) }}</p>{% endif %}
+        <div class="mt-4">{{ social() }}</div>
       </div>
-
-      {# Authored link columns win over the site's own pages: once someone has grouped
-         Services / Areas / Company by hand, listing every page beside it is noise. #}
-      {% if settings.link_columns %}
-      {% for column in settings.link_columns %}
-      <div class="col-6 col-lg-2">
-        {% if column.title %}<div class="prime-footer-title">{{ t(column.title) }}</div>{% endif %}
-        <ul class="list-unstyled mb-0">
-          {% for link in column.links or [] %}
-          <li><a class="prime-footer-link" href="{{ link.url }}">{{ t(link.label) }}</a></li>
-          {% endfor %}
+      {% for column in settings.get('link_columns') or [] %}
+      <div class="col-6 col-md-3 col-lg-2">
+        <p class="pm-footer-head">{{ t(column.title) }}</p>
+        <ul class="pm-footer-links">
+          {% if column.links %}{% for link in column.links %}<li><a href="{{ link.url }}">{{ t(link.label) }}</a></li>{% endfor %}
+          {% else %}
+            {%- for line in t(column.links_text or '').split('\n') %}{%- set parts = line.split('|') %}{%- if parts | length > 1 and parts[0].strip() %}
+            <li><a href="{{ parts[1].strip() | safe_url }}">{{ parts[0].strip() }}</a></li>
+            {%- endif %}{%- endfor %}
+          {% endif %}
         </ul>
       </div>
       {% endfor %}
-      {% else %}
-      <div class="col-lg-4">
-        {% if nav_items %}
-        <div class="prime-footer-title">{{ t('Pages') }}</div>
-        <ul class="list-unstyled mb-0">
-          {% for item in nav_items %}
-          <li><a class="prime-footer-link" href="{{ item.url }}">{{ t(item.label) }}</a></li>
-          {% endfor %}
+      {% if hours or address or company_phone %}
+      <div class="col-md-6 col-lg-4">
+        <p class="pm-footer-head">{{ t('Visit us') }}</p>
+        {% if hours %}
+        <ul class="pm-hours">
+          {%- for line in hours.split('\n') if line.strip() %}{%- set parts = line.split('|') %}
+          <li class="d-flex justify-content-between gap-3"><span>{{ parts[0].strip() }}</span>{% if parts | length > 1 %}<span style="color: var(--theme-footer_text);">{{ parts[1].strip() }}</span>{% endif %}</li>
+          {%- endfor %}
         </ul>
         {% endif %}
+        {% if address %}<p class="pm-footer-muted mt-3 mb-2">{{ address | nl2br }}</p>{% endif %}
+        {% if company_phone %}<a href="tel:{{ company_phone | replace(' ', '') }}" style="font-family: var(--theme-heading_font); font-size: 1.35rem;">{{ company_phone }}</a>{% endif %}
+      </div>
+      {% endif %}
+      {% if layout == 'mega' and settings.show_newsletter and newsletter_signup %}
+      <div class="col-lg-4">
+        <div class="pm-news">
+          <p class="pm-footer-head mb-2">{{ t(settings.newsletter_title or 'Seasonal letter') }}</p>
+          {% if settings.newsletter_text %}<p class="pm-footer-muted">{{ t(settings.newsletter_text) }}</p>{% endif %}
+          <div data-component="{{ newsletter_signup.component }}" data-props='{{ {"sectionId": None, "buttonText": settings.newsletter_cta or "Subscribe"} | tojson }}'></div>
+        </div>
       </div>
       {% endif %}
     </div>
+    {% else %}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">{{ brand_mark() }}{{ social() }}</div>
+    {% endif %}
 
-    <div class="prime-footer-base">
-      <span>
-        {%- if settings.copyright -%}
-          {{ t(settings.copyright) }}
-        {%- else -%}
-          &copy; {{ now.year if now else '' }} {{ settings.company_name or website_name or site_name or '' }}
-        {%- endif -%}
-      </span>
-      {% if settings.show_legal_links %}
-      <span class="prime-footer-legal">
-        <a class="prime-footer-link d-inline" href="{{ settings.privacy_link or '#' }}">{{ t('Privacy Policy') }}</a>
-        <a class="prime-footer-link d-inline" href="{{ settings.terms_link or '#' }}">{{ t('Terms of Service') }}</a>
-      </span>
-      {% endif %}
-      {% if show_attribution %}<span class="prime-footer-note">{{ t('Built with Fullfinity') }}</span>{% endif %}
+    <div class="pm-footer-bottom">
+      <span>{{ copyright }}</span>
+      {% if settings.show_legal_links %}<div class="d-flex flex-wrap align-items-center gap-3"><a href="{{ settings.privacy_link or '#' }}">{{ t('Privacy Policy') }}</a><a href="{{ settings.terms_link or '#' }}">{{ t('Terms of Service') }}</a></div>{% endif %}
     </div>
   </div>
 </footer>

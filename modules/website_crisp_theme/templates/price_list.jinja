@@ -1,0 +1,45 @@
+{#- Price list: add-ons and services as rows on gradient-edged cards, grouped under mono labels. Each
+    row carries the name with its tag chip, a line of description and the ticked inclusions on the
+    left, and on the right the price set large with its note and the duration as a key chip. A
+    featured row takes the full gradient edge. -#}
+{%- set items = settings.get('items') or [] -%}
+{%- set groups = [] -%}{%- for item in items %}{% if (item.group or '') not in groups %}{% set _ = groups.append(item.group or '') %}{% endif %}{% endfor -%}
+<section class="cr-section cr-ground">
+  <div class="cr-wrap cr-wrap--mid">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.eyebrow %}<span class="cr-label">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    {% for group in groups %}
+    <div class="cr-plist-group" data-cr-reveal>
+      {% if group %}<p class="cr-plist-title"><span class="cr-mono">{{ '%02d' % loop.index }}</span>{{ t(group) }}</p>{% endif %}
+      <div class="cr-plist">
+        {% for item in items if (item.group or '') == group %}
+        <article class="cr-card cr-plist-row{% if item.featured %} cr-card--glow{% endif %}">
+          <div class="cr-plist-main">
+            <div class="d-flex flex-wrap align-items-center gap-2"><h3 class="cr-h4 m-0">{{ t(item.name or '') }}</h3>{% if item.tag %}<span class="cr-chip{% if item.featured %} cr-chip--new{% endif %}">{{ t(item.tag) }}</span>{% endif %}</div>
+            {% if item.description %}<p class="cr-muted cr-small m-0">{{ t(item.description) }}</p>{% endif %}
+            {% if item.features_text %}<ul class="cr-ticks cr-ticks--inline">{% for line in t(item.features_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+          </div>
+          <div class="cr-plist-side">
+            {% if item.price %}<span class="cr-num cr-plist-price">{{ t(item.price) }}</span>{% endif %}
+            {% if item.price_note %}<span class="cr-per">{{ t(item.price_note) }}</span>{% endif %}
+            {% if item.duration %}<span class="cr-kbd">{{ t(item.duration) }}</span>{% endif %}
+            {% if item.link_text %}<a href="{{ item.link or '#' }}" class="cr-link cr-small">{{ t(item.link_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+    {% if settings.note or settings.cta_text %}
+    <div class="cr-plist-foot" data-cr-reveal>
+      {% if settings.note %}<p class="cr-mono cr-muted m-0">{{ t(settings.note) }}</p>{% endif %}
+      {% if settings.cta_text %}<a href="{{ settings.cta_link or '#' }}" class="btn btn-primary cr-shine">{{ t(settings.cta_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>

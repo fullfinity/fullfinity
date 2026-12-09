@@ -1,0 +1,31 @@
+{#- Case studies: customer stories as cards whose picture sits in a small window, with the client in
+    mono, the result as the title, tags as chips and the year at the corner. The first story spans
+    two columns on wide screens. -#}
+{%- set cases = settings.get('cases') or [] -%}
+<section class="cr-section">
+  <div class="cr-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.eyebrow %}<span class="cr-label">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="cr-cases{% if cases | length % 2 == 1 %} cr-cases--lead{% endif %}">
+      {% for c in cases %}
+      <a href="{{ c.link or '#' }}" class="cr-card cr-card--lift cr-case" data-cr-reveal>
+        <div class="cr-case-media">
+          <div class="cr-app-bar"><span class="cr-dots" aria-hidden="true"><i></i><i></i><i></i></span>{% if c.year %}<span class="cr-mono cr-muted ms-auto">{{ t(c.year) }}</span>{% endif %}</div>
+          {% if c.image %}<img src="{{ c.image | image(1024) }}" srcset="{{ c.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 60vw" alt="{{ t(c.image_alt or c.title or '') }}" loading="lazy">{% else %}<span class="cr-article-art" aria-hidden="true"></span>{% endif %}
+        </div>
+        <div class="cr-case-body">
+          {% if c.client %}<span class="cr-case-client">{{ t(c.client) }}</span>{% endif %}
+          <h3 class="cr-h3 m-0">{{ t(c.title or '') }}</h3>
+          {% if c.tags %}<p class="cr-case-tags">{% for tag in t(c.tags).split(',') if tag.strip() %}<span class="cr-chip cr-chip--line">{{ tag.strip() }}</span>{% endfor %}</p>{% endif %}
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+    {% if settings.button_text %}<div class="text-center mt-5" data-cr-reveal><a href="{{ settings.button_link or '#' }}" class="btn btn-outline-dark">{{ t(settings.button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+  </div>
+</section>

@@ -46,6 +46,10 @@ class TestThemeSwitchPreservesContent(TestCase):
             "link_columns": [{"title": "Product", "links": []}],
         }
         section = await self._section(dict(content))
+        Section = get_model("WebPageLayout")
+        # What the section stores: what it was given, plus the sample text it was created with.
+        stored = (await Section.filter(id=section.id).first()).settings_data
+        self.assertEqual(content["items"], stored.get("items"), "a value given at creation was replaced")
 
         themes = await self._themes()
         if len(themes) < 2:
@@ -59,10 +63,9 @@ class TestThemeSwitchPreservesContent(TestCase):
         for theme in themes[:2]:
             await website.update(theme=theme.id)
 
-        Section = get_model("WebPageLayout")
         reloaded = await Section.filter(id=section.id).first()
         self.assertEqual(
-            reloaded.settings_data, content,
+            reloaded.settings_data, stored,
             "a theme switch altered a page's settings_data — page content must be "
             "independent of the active theme",
         )

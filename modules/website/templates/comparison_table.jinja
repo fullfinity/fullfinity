@@ -44,13 +44,13 @@
                  are accepted because the schema declares `values_text` while this template was
                  written against a `values` list. #}
               {% set _vals = feature.get('values') or (feature.get('values_text').split('\n') if feature.get('values_text') else []) %}
-              {% set value = _vals[loop.index0] | trim if loop.index0 < _vals | length else '' %}
+              {% set value = _vals[loop.index0] | trim if loop.index0 < _vals | length else '' %}{% set _shown = feature.get('values') or (t(feature.get('values_text')).split('\n') if feature.get('values_text') else []) %}{% if _shown | length != _vals | length %}{% set _shown = _vals %}{% endif %}{% set _shown_value = (_shown[loop.index0] | trim) if loop.index0 < _shown | length else value %}
               {% if value == true or value == 'true' or value == 'yes' %}
               <i class="bi bi-check-lg text-success fs-5"></i>
               {% elif value == false or value == 'false' or value == 'no' %}
               <i class="bi bi-x-lg text-muted"></i>
               {% elif value %}
-              <span>{{ t(value) }}</span>
+              <span>{{ _shown_value }}</span>
               {% else %}
               <i class="bi bi-dash text-muted"></i>
               {% endif %}

@@ -1,0 +1,39 @@
+{#- Service area: where the service runs, for a product its data regions. A map in a window on one
+    side (the uploaded map, or a drawn dot-grid globe with pins); on the other the base, the
+    figures in a hairline-split card, then each area as a row with its codes in mono and its
+    response time as a chip, the note and the phone. -#}
+{%- set areas = settings.get('areas') or [] -%}
+{%- set times = settings.get('times') or [] -%}
+{%- set phone = settings.phone or company_phone or '' -%}
+<section class="cr-section cr-ground">
+  <div class="cr-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.eyebrow %}<span class="cr-label">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="cr-split cr-split--center">
+      <div class="cr-window cr-area-map" data-cr-reveal>
+        <div class="cr-app-bar"><span class="cr-dots" aria-hidden="true"><i></i><i></i><i></i></span>{% if settings.base %}<span class="cr-app-url"><i class="bi bi-geo-alt-fill"></i>{{ t(settings.base) }}</span>{% endif %}</div>
+        {% if settings.map_image %}<img src="{{ settings.map_image | image(1024) }}" srcset="{{ settings.map_image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.heading or '') }}" loading="lazy">
+        {% else %}<div class="cr-globe" aria-hidden="true"><i></i><i></i><i></i><i></i></div>{% endif %}
+      </div>
+      <div data-cr-reveal>
+        {% if times %}
+        <div class="cr-card cr-stats cr-stats--compact" style="--cr-cols: {{ [times | length, 3] | min }};">
+          {% for x in times %}<div class="cr-stat"><span class="cr-num cr-grad-text">{{ t(x.value or '') }}</span><span class="cr-stat-label">{{ t(x.label or '') }}</span></div>{% endfor %}
+        </div>
+        {% endif %}
+        <ul class="cr-areas">
+          {% for a in areas %}
+          <li><span class="cr-area-pin" aria-hidden="true"></span><span><b>{{ t(a.name or '') }}</b>{% if a.codes %}<small>{{ t(a.codes) }}</small>{% endif %}</span>{% if a.response %}<span class="cr-chip">{{ t(a.response) }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% if settings.note %}<p class="cr-muted cr-small mt-3 mb-0">{{ t(settings.note) }}</p>{% endif %}
+        {% if phone %}<a href="tel:{{ phone | replace(' ', '') }}" class="cr-book-phone cr-book-phone--light mt-3"><i class="bi bi-telephone" aria-hidden="true"></i>{{ phone }}</a>{% endif %}
+      </div>
+    </div>
+  </div>
+</section>

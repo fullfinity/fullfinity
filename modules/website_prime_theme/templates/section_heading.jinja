@@ -1,0 +1,14 @@
+{#- Section heading: the italic eyebrow with its sprig, the heading at the chosen size and alignment,
+    and (if asked) a sprig divider beneath. -#}
+{%- set align = settings.alignment if settings.alignment in ('start', 'end', 'center') else 'center' -%}
+{%- set sizes = {'6': 'clamp(1.6rem, 1.3rem + 1vw, 2.1rem)', '5': 'clamp(2rem, 1.35rem + 2.3vw, 3.15rem)', '4': 'clamp(2.4rem, 1.5rem + 3.2vw, 4rem)'} -%}
+<section class="pm-sec pm-sec--tight">
+  <div class="pm-wrap">
+    <header class="pm-head mb-0" style="text-align: {{ align }};{% if align != 'center' %} margin-inline: 0;{% endif %}{% if settings.max_width %} max-width: {{ settings.max_width | css_px }};{% endif %}" data-pm-reveal>
+      {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="pm-title" style="font-size: {{ sizes.get(settings.heading_size | string, sizes['5']) }};">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead"{% if align != 'center' %} style="margin-inline: {{ '0 auto' if align == 'start' else 'auto 0' }};"{% endif %}>{{ t(settings.subheading) }}</p>{% endif %}
+      {% if settings.show_divider %}<div class="pm-divider mt-4" style="justify-content: {{ 'center' if align == 'center' else ('flex-start' if align == 'start' else 'flex-end') }};" aria-hidden="true"><span class="pm-sprig"></span></div>{% endif %}
+    </header>
+  </div>
+</section>

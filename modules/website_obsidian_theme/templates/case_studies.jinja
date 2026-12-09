@@ -1,0 +1,39 @@
+{#- Case studies: covers two across, every second one dropped down the page like a contact
+    sheet. Each cover carries the client and year on a ruled caption, the headline under it and
+    the disciplines as tags. Hovering a cover pushes the artwork in and shows "View". A project
+    with no cover gets a plate with its client's name set large in outline. -#}
+{%- set cases = settings.get('cases') or [] -%}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading or settings.button_text %}
+    <div class="ob-head" data-ob-reveal>
+      <div>
+        {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      </div>
+      <div class="ob-head-side">
+        {% if settings.subheading %}<p class="ob-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.button_text %}<a href="{{ settings.button_link or '#' }}" class="ob-link mt-3">{{ t(settings.button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+    <div class="ob-cases">
+      {% for case in cases %}
+      {%- set tag = 'a' if case.link else 'div' -%}
+      <{{ tag }} class="ob-case"{% if case.link %} href="{{ case.link }}"{% endif %} data-ob-reveal>
+        <div class="ob-case-cover">
+          {% if case.image %}<img src="{{ case.image | image(1024) }}" srcset="{{ case.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 767px) 100vw, 50vw" alt="{{ t(case.image_alt or case.client or '') }}" loading="lazy">
+          {% else %}<span class="ob-case-plate" aria-hidden="true">{{ t(case.client or '') }}</span>{% endif %}
+          {% if case.link %}<span class="ob-case-view" aria-hidden="true">{{ t('View') }}<i class="bi bi-arrow-up-right"></i></span>{% endif %}
+        </div>
+        <div class="ob-case-cap">
+          <span class="ob-case-client"><span class="ob-num">{{ '%02d' | format(loop.index) }}</span>{{ t(case.client or '') }}</span>
+          {% if case.year %}<span class="ob-muted">{{ case.year }}</span>{% endif %}
+        </div>
+        {% if case.title %}<h3 class="ob-case-title">{{ t(case.title) }}</h3>{% endif %}
+        {% if case.tags %}<ul class="ob-tags">{% for tag_name in t(case.tags).split(',') if tag_name.strip() %}<li class="ob-tag">{{ tag_name.strip() }}</li>{% endfor %}</ul>{% endif %}
+      </{{ tag }}>
+      {% endfor %}
+    </div>
+  </div>
+</section>

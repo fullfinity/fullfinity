@@ -1,40 +1,24 @@
-{#- Boxy: Content split — image five columns, prose seven, rule between.
-
-    The mirror of the split hero and deliberately weighted the other way round: here the
-    picture leads at five columns and the prose runs at seven in a comfortable measure, with
-    the same 2px rule between them. Sharing the construction with the hero is the point — a
-    page that opens with a ruled asymmetric split and then repeats it reads as one design.
-
-    `content` is richtext authored in the page builder and is emitted with `| sanitize_html`, exactly
-    as the base template does — escaping it would print the user's own markup at them.
-    Vocabulary is the base module's: heading, content, image, image_alt, image_position,
-    button_text, button_link. -#}
-{%- set image_left = settings.image_position != 'right' -%}
-
-<section class="section-content">
-    <div class="container">
-        <div class="row g-0 bx-split-row{% if not image_left %} flex-lg-row-reverse{% endif %}">
-            <div class="col-lg-5 bx-split-figure">
-                {% if settings.image %}
-                <img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" class="bx-split-image">
-                {% endif %}
-            </div>
-
-            <div class="col-lg-7 bx-split-copy{% if image_left %} bx-split-copy-right{% endif %}">
-                {% if settings.heading %}
-                <h2 class="bx-split-heading bx-split-heading-sm">{{ t(settings.heading) }}</h2>
-                {% endif %}
-
-                {% if settings.content %}
-                <div class="bx-prose">{{ settings.content | sanitize_html }}</div>
-                {% endif %}
-
-                {% if settings.button_text %}
-                <div class="bx-split-actions">
-                    <a href="{{ settings.button_link or '#' }}" class="btn btn-primary">{{ t(settings.button_text) }}</a>
-                </div>
-                {% endif %}
-            </div>
-        </div>
+{#- Content with image: the story beside the picture in an outlined frame, or with no picture, the van
+    with the firm's name on its side. -#}
+{%- set img = (settings.image or '') | string -%}
+{%- set van_name = brand_name or website_name or site_name or '' -%}
+{%- set van_phone = company_phone or '' -%}
+{%- macro bx_pic(src, alt, sizes='(max-width: 991px) 100vw, 50vw', w=1024) -%}
+{%- if (src | string).startswith('/website_boxy_theme/static/images/') %}<img src="{{ src }}" alt="{{ alt }}" loading="lazy">
+{%- else %}<img src="{{ src | image(w) }}" srcset="{{ src | image_srcset(512, 1024, 2048) }}" sizes="{{ sizes }}" alt="{{ alt }}" loading="lazy">{% endif -%}
+{%- endmacro -%}
+<section class="bx-sec">
+  <div class="bx-wrap">
+    <div class="bx-split{% if settings.image_position == 'left' %} bx-split--flip{% endif %}">
+      <div>
+        {% if settings.heading %}<h2 class="bx-title mb-4">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.content %}<div class="bx-prose">{{ settings.content | sanitize_html }}</div>{% endif %}
+        {% if settings.button_text %}<a href="{{ settings.button_link or '#' }}" class="btn btn-primary btn-lg mt-3">{{ t(settings.button_text) }}</a>{% endif %}
+      </div>
+      <div class="bx-split-media">
+        {% if img %}<div class="bx-frame bx-frame--4x3">{{ bx_pic(settings.image, t(settings.image_alt or settings.heading or '')) }}</div>
+        {% else %}<div class="bx-frame bx-frame--art bx-frame--band"><span class="bx-art bx-art--van"><svg viewBox="0 0 680 290" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path class="ot" d="M8 120h60M22 150h52M0 180h66" /><g transform="translate(70 10) scale(1.0)"><rect class="g n" x="30" y="236" width="550" height="14" rx="7"/><rect class="l" x="70" y="22" width="290" height="12" rx="4"/><path class="ot" d="M95 22v12"/><path class="ot" d="M135 22v12"/><path class="ot" d="M175 22v12"/><path class="ot" d="M215 22v12"/><path class="ot" d="M255 22v12"/><path class="ot" d="M295 22v12"/><path class="ot" d="M335 22v12"/><path class="o" d="M100 34v10M330 34v10"/><rect class="p" x="40" y="44" width="372" height="176" rx="16"/><path class="p" d="M404 84h86c10 0 18 5 23 13l40 62c6 8 9 16 9 26v23c0 7-5 12-12 12H404z"/><path class="l" d="M424 98h62c5 0 9 2 12 7l30 47H424z"/><path class="o" d="M412 92v128M468 164h22"/><rect class="k" x="420" y="170" width="18" height="7" rx="3"/><rect class="k" x="526" y="120" width="10" height="26" rx="4"/><rect class="l" x="548" y="176" width="14" height="16" rx="4"/><rect class="k" x="520" y="214" width="52" height="16" rx="6"/><path class="k" d="M40 178h524v28H40z"/><path class="p n" d="M48 182h14l12 10-12 10h-14l12-10zM82 182h14l12 10-12 10h-14l12-10zM116 182h14l12 10-12 10h-14l12-10zM150 182h14l12 10-12 10h-14l12-10zM184 182h14l12 10-12 10h-14l12-10zM218 182h14l12 10-12 10h-14l12-10zM252 182h14l12 10-12 10h-14l12-10zM286 182h14l12 10-12 10h-14l12-10zM320 182h14l12 10-12 10h-14l12-10zM354 182h14l12 10-12 10h-14l12-10zM388 182h14l12 10-12 10h-14l12-10zM422 182h14l12 10-12 10h-14l12-10zM456 182h14l12 10-12 10h-14l12-10zM490 182h14l12 10-12 10h-14l12-10zM524 182h14l12 10-12 10h-14l12-10z"/><path class="o" d="M40 178h524M40 206h524" fill="none"/><path class="ot" d="M62 52v118"/><text class="t" x="84" y="104" font-size="40"{% if van_name | length > 13 %} textLength="300" lengthAdjust="spacingAndGlyphs"{% endif %}>{{ van_name }}</text>{% if van_phone %}<rect class="l" x="84" y="122" width="{{ (van_phone | length) * 13 + 28 }}" height="34" rx="8"/><text class="tk" x="98" y="146" font-size="21">{{ van_phone }}</text>{% endif %}<circle class="k" cx="132" cy="224" r="36"/><circle class="l" cx="132" cy="224" r="15"/><circle class="k n" cx="132" cy="224" r="5"/><circle class="k" cx="468" cy="224" r="36"/><circle class="l" cx="468" cy="224" r="15"/><circle class="k n" cx="468" cy="224" r="5"/></g></svg></span></div>{% endif %}
+      </div>
     </div>
+  </div>
 </section>

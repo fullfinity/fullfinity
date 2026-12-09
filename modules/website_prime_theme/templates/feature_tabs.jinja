@@ -1,0 +1,42 @@
+{#- Feature tabs: soft pill tabs (Bootstrap's tabs, whose script is on every page), each panel the
+    feature's words and ticked points beside a tall arch picture; with no picture, a botanical arch. -#}
+{%- set tabs = settings.get('tabs') or [] -%}
+<section class="pm-sec">
+  <span class="pm-blob pm-blob--c" style="width: 30rem; height: 24rem; inset-inline-start: -12rem; bottom: -8rem;" aria-hidden="true"></span>
+  <div class="pm-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="pm-tabs-nav" role="tablist">
+      {% for tab in tabs %}
+      <button class="pm-tab{% if loop.first %} active{% endif %}" id="{{ section_id }}-tab-{{ loop.index }}" data-bs-toggle="pill" data-bs-target="#{{ section_id }}-panel-{{ loop.index }}" type="button" role="tab" aria-controls="{{ section_id }}-panel-{{ loop.index }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{% if tab.icon %}<i class="bi bi-{{ tab.icon }}" aria-hidden="true"></i>{% endif %}{{ t(tab.label or tab.title) }}</button>
+      {% endfor %}
+    </div>
+    <div class="tab-content">
+      {% for tab in tabs %}
+      {%- set img = (tab.image or '') | string -%}
+      {%- set art = img.startswith('/website_prime_theme/static/images/') -%}
+      <div class="tab-pane fade{% if loop.first %} show active{% endif %}" id="{{ section_id }}-panel-{{ loop.index }}" role="tabpanel" aria-labelledby="{{ section_id }}-tab-{{ loop.index }}" tabindex="0">
+        <div class="pm-split pm-split--even pm-split--flip">
+          <figure class="pm-figure m-0">
+            <span class="pm-blob pm-blob--warm" aria-hidden="true"></span>
+            {% if art %}<div class="pm-arch pm-arch--wide pm-art"><img src="{{ img }}" alt="{{ t(tab.title or '') }}" loading="lazy"></div>
+            {% elif img %}<div class="pm-arch pm-arch--wide"><img src="{{ tab.image | image(1024) }}" srcset="{{ tab.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 90vw, 40vw" alt="{{ t(tab.title or '') }}" loading="lazy"></div>
+            {% else %}<div class="pm-arch pm-arch--wide pm-placeholder" aria-hidden="true"><span class="pm-bot pm-bot--{{ (loop.index0 % 3) + 1 }}"></span></div>{% endif %}
+          </figure>
+          <div class="pm-copy">
+            {% if tab.title %}<h3 class="pm-title" style="font-size: clamp(1.8rem, 1.3rem + 1.6vw, 2.6rem);">{{ t(tab.title) }}</h3>{% endif %}
+            {% if tab.description %}<p class="pm-lead mb-3">{{ t(tab.description) }}</p>{% endif %}
+            {% if tab.points_text %}<ul class="pm-ticks mb-4">{% for line in t(tab.points_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+            {% if tab.link_text %}<a href="{{ tab.link or '#' }}" class="btn pm-btn-soft">{{ t(tab.link_text) }}</a>{% endif %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>

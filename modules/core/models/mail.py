@@ -1248,6 +1248,7 @@ class OutgoingMailServer(Model):
 
         if builtin:
             from . import _builtin_mail
+            await _builtin_mail.check_recipients(contact_emails)
             await _builtin_mail.claim_today()
             try:
                 await _builtin_mail.send_raw(msg.as_bytes(), envelope_from, contact_emails)

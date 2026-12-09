@@ -1,0 +1,32 @@
+{#- Booking band: an invitation on the stage. The heading at display size, the points as a dash
+    list, the button and phone; on the right the next free times read like a departures board,
+    the time set large in the display face. -#}
+{%- set phone = settings.phone or company_phone or '' -%}
+{%- set slots = settings.get('slots') or [] -%}
+<section class="ob-booking ob-stage">
+  <div class="ob-wrap">
+    <div class="ob-booking-grid{% if not slots %} ob-booking-grid--solo{% endif %}">
+      <div data-ob-reveal>
+        {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="ob-display ob-display--lg">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="ob-lead mt-3">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.points_text %}<ul class="ob-dash mt-4">{% for line in t(settings.points_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+        <div class="ob-actions mt-4">
+          {% if settings.button_text %}<a href="{{ settings.button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.button_text) }}<i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>{% endif %}
+          {% if phone %}<a href="tel:{{ phone | replace(' ', '') }}" class="ob-link"><i class="bi bi-telephone" aria-hidden="true"></i>{{ phone }}</a>{% endif %}
+        </div>
+        {% if settings.note %}<p class="ob-muted small mt-3 mb-0">{{ t(settings.note) }}</p>{% endif %}
+      </div>
+      {% if slots %}
+      <div class="ob-board" data-ob-reveal>
+        {% if settings.slots_title %}<p class="ob-kicker">{{ t(settings.slots_title) }}</p>{% endif %}
+        <ul class="ob-board-rows">
+          {% for slot in slots %}
+          <li><span class="ob-board-time">{{ t(slot.time or '') }}</span><span class="ob-board-day"><b>{{ t(slot.day or '') }}</b>{% if slot.label %}<span class="ob-muted">{{ t(slot.label) }}</span>{% endif %}</span><i class="bi bi-arrow-up-right" aria-hidden="true"></i></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>

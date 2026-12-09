@@ -36,7 +36,7 @@ class TestMissingModuleFailsTheCommand(TestCase):
     async def test_an_install_naming_a_missing_module_is_refused(self):
         server = _server()
 
-        async def opened(db_name):
+        async def opened(db_name, module_operation=False):
             return _Env(), None, None, None
 
         async def released(*args):

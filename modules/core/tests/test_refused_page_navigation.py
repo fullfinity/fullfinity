@@ -38,7 +38,9 @@ class TestRefusedPageNavigation(TestCase):
         await super().setUp()
         self.mw = middleware.RequestMiddleware(app=lambda *a: None)
         self._real_controller = web_page._get_web_controller
-        web_page._get_web_controller = lambda request: _Controller()
+        async def controller(request):
+            return _Controller()
+        web_page._get_web_controller = controller
 
     async def tearDown(self):
         web_page._get_web_controller = self._real_controller
@@ -60,7 +62,9 @@ class TestRefusedPageNavigation(TestCase):
         self.assertEqual(response.body.decode(), _THEMED)
 
     async def test_without_a_site_the_standalone_page_answers(self):
-        web_page._get_web_controller = lambda request: object()   # no render_not_found
+        async def bare(request):
+            return object()   # no render_not_found
+        web_page._get_web_controller = bare
         response = await self._answer(AccessError("nope"))
         self.assertEqual(response.status_code, 404)
         self.assertIn("text/html", response.headers["content-type"])

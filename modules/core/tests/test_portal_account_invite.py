@@ -52,6 +52,30 @@ class TestCredentialMailIsAuthorless(PortalAccountTestBase):
             "credential mail carries an author, so it sends under the recipient's own name",
         )
 
+    async def test_the_invite_and_the_reset_name_the_company_and_the_link_lifetime(self):
+        """A credential email that names no company reads like phishing; and the validity it
+        states is the token's real lifetime."""
+        from datetime import datetime, timedelta
+
+        contact = await self.make_contact("Ana Lima", "ana.lima@example.com")
+        user = (await self.User.create(name="Ana Lima", email=contact.email, contact=contact.id))[0]
+        await user.fetch_related("default_company")
+        company = user.default_company.name
+
+        await user.send_invite()
+        invite = (await self.invites_for(user))[0]
+        self.assertEqual(invite.name, f"Your account at {company}")
+        self.assertIn("Hello Ana Lima,", invite.content)
+        self.assertIn("The link is valid for 7 days.", invite.content)
+        expiry = (await self.User.filter(id=user.id).first()).reset_token_expiry
+        self.assertLess(abs(expiry.replace(tzinfo=None) - datetime.utcnow() - timedelta(days=7)), timedelta(minutes=5))
+
+        await user.reset_password()
+        reset = (await self.Message.filter(tracking_identifier=f"user_{user.id}_reset").all())[0]
+        self.assertEqual(reset.name, f"Reset your password for {company}")
+        self.assertIn("The link is valid for 24 hours.", reset.content)
+        self.assertIn("your password will not change", reset.content)
+
     async def test_the_body_carries_the_token_link(self):
         contact = await self.make_contact("Sam Okafor", "sam.okafor@example.com")
         user = (await self.User.create(name="Sam Okafor", email=contact.email, contact=contact.id))[0]

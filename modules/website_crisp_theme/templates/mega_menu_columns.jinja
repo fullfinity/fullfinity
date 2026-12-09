@@ -1,91 +1,30 @@
-{#- Crisp Theme: Mega Menu - Columns Layout - Stripe-Inspired Minimal Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set accent = tv.accent or '#00d4ff' -%}
-{%- set heading_color = tv.heading_color or primary -%}
-{%- set text_color = tv.text_color or '#425466' -%}
-{%- set border_color = tv.border or '#e6e6e6' -%}
-{%- set columns = settings.columns or [] -%}
-
-<div class="mega-menu-columns p-4" style="background: white; border-radius: var(--theme-radius-xl); box-shadow: var(--theme-shadow-lg); border: 1px solid {{ border_color }};">
-    <div class="container-fluid">
-        {% if settings.heading or settings.description %}
-        <div class="row mb-4 pb-3" style="border-bottom: 1px solid {{ border_color }};">
-            <div class="col-12">
-                {% if settings.heading %}
-                <h5 class="fw-semibold mb-1" style="font-size: 1rem; color: {{ heading_color }}; letter-spacing: -0.01em;">{{ t(settings.heading) }}</h5>
-                {% endif %}
-                {% if settings.description %}
-                <p class="small mb-0" style="color: {{ text_color }};">{{ t(settings.description) }}</p>
-                {% endif %}
-            </div>
-        </div>
-        {% endif %}
-
-        <div class="row">
-            {# Link columns #}
-            {% for column in columns %}
-            <div class="col-lg{% if settings.featured_show %}-3{% else %}{% endif %} col-md-6 mb-4 mb-lg-0">
-                <h6 class="fw-semibold small mb-3" style="text-transform: uppercase; letter-spacing: 0.05em; color: {{ secondary }}; font-size: 0.6875rem;">
-                    {% if column.icon %}<i class="bi bi-{{ column.icon }} me-2"></i>{% endif %}
-                    {{ t(column.title) }}
-                </h6>
-                <ul class="list-unstyled mb-0">
-                    {% for link in column.links or [] %}
-                    <li class="mb-2">
-                        <a href="{{ link.url }}" class="mega-menu-link d-flex align-items-start text-decoration-none p-2" style="border-radius: var(--theme-radius-lg); transition: all var(--theme-transition); margin: -0.5rem;">
-                            {% if link.icon %}
-                            <div class="flex-shrink-0 me-3 mt-1" style="width: 32px; height: 32px; background: color-mix(in srgb, {{ secondary }} 8%, transparent); border-radius: var(--theme-radius-lg); display: flex; align-items: center; justify-content: center;">
-                                <i class="bi bi-{{ link.icon }}" style="font-size: 0.8125rem; color: {{ secondary }};"></i>
-                            </div>
-                            {% endif %}
-                            <div>
-                                <span class="d-block fw-medium" style="color: {{ heading_color }}; font-size: 0.9375rem;">{{ t(link.label) }}</span>
-                                {% if link.description %}
-                                <small style="color: {{ text_color }}; font-size: 0.8125rem;">{{ t(link.description) }}</small>
-                                {% endif %}
-                            </div>
-                        </a>
-                    </li>
-                    {% endfor %}
-                </ul>
-            </div>
-            {% endfor %}
-
-            {# Featured section #}
-            {% if settings.featured_show %}
-            <div class="col-lg-3 col-md-12">
-                <div class="mega-menu-featured h-100 p-4" style="background: var(--theme-band); border: 1px solid {{ border_color }}; border-radius: var(--theme-radius-xl);">
-                    {% if settings.featured_image %}
-                    <img src="{{ settings.featured_image|image(512) }}" alt="{{ t(settings.featured_title) }}" class="w-100 mb-3" style="height: 100px; object-fit: cover; border-radius: var(--theme-radius);">
-                    {% endif %}
-                    {% if settings.featured_title %}
-                    <h6 class="fw-semibold mb-2" style="font-size: 0.9375rem; color: {{ heading_color }};">{{ t(settings.featured_title) }}</h6>
-                    {% endif %}
-                    {% if settings.featured_description %}
-                    <p class="small mb-3" style="color: {{ text_color }}; font-size: 0.8125rem; line-height: 1.6;">{{ t(settings.featured_description) }}</p>
-                    {% endif %}
-                    {% if settings.featured_button_text and settings.featured_button_url %}
-                    <a href="{{ settings.featured_button_url }}" class="btn btn-sm px-3 py-2" style="background: {{ secondary }}; color: white; border: none; border-radius: var(--theme-radius); font-weight: 600; font-size: 0.8125rem;">
-                        {{ t(settings.featured_button_text) }}
-                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" class="ms-1" style="vertical-align: -0.1em;">
-                            <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
-                        </svg>
-                    </a>
-                    {% endif %}
-                </div>
-            </div>
-            {% endif %}
-        </div>
+{#- Mega menu, columns: mono column titles over links with an icon tile and a one-line description,
+    and a feature card with a screen in a window. -#}
+{%- set columns = settings.get('columns') or [] -%}
+<div class="cr-mega">
+  <div class="cr-wrap">
+    {% if settings.heading or settings.description %}<div class="cr-mega-head">{% if settings.heading %}<b>{{ t(settings.heading) }}</b>{% endif %}{% if settings.description %}<span>{{ t(settings.description) }}</span>{% endif %}</div>{% endif %}
+    <div class="cr-mega-grid" style="--cr-cols: {{ [columns | length, 4] | min or 2 }};{% if settings.featured_show %} --cr-feature: minmax(0, 1.25fr);{% endif %}">
+      {% for column in columns %}
+      <div class="cr-mega-col">
+        <p class="cr-mega-title">{% if column.icon %}<i class="bi bi-{{ column.icon }}" aria-hidden="true"></i>{% endif %}{{ t(column.title) }}</p>
+        {% for link in column.links or [] %}
+        <a href="{{ link.url }}" class="cr-mega-link">
+          <span class="cr-icon"><i class="bi bi-{{ link.icon or column.icon or 'arrow-right' }}" aria-hidden="true"></i></span>
+          <span><b>{{ t(link.label) }}</b>{% if link.description %}<small>{{ t(link.description) }}</small>{% endif %}</span>
+        </a>
+        {% endfor %}
+      </div>
+      {% endfor %}
+      {% if settings.featured_show %}
+      <div class="cr-mega-feature">
+        {% if settings.featured_image %}<div class="cr-mega-shot"><img src="{{ settings.featured_image | image(512) }}" alt="" loading="lazy"></div>{% endif %}
+        <span class="cr-chip cr-chip--new">{{ t('New') }}</span>
+        {% if settings.featured_title %}<b>{{ t(settings.featured_title) }}</b>{% endif %}
+        {% if settings.featured_description %}<p>{{ t(settings.featured_description) }}</p>{% endif %}
+        {% if settings.featured_button_text and settings.featured_button_url %}<a href="{{ settings.featured_button_url }}" class="cr-link">{{ t(settings.featured_button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+      </div>
+      {% endif %}
     </div>
+  </div>
 </div>
-
-<style>
-.mega-menu-columns .mega-menu-link:hover {
-    background: color-mix(in srgb, {{ secondary }} 5%, transparent);
-}
-.mega-menu-columns .mega-menu-link:hover span {
-    color: {{ secondary }} !important;
-}
-</style>

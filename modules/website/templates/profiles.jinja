@@ -1,0 +1,33 @@
+{#- Profiles: people with their role, qualifications, languages and availability. -#}
+<section class="py-5">
+  <div class="container">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="text-center mb-5 mx-auto" style="max-width: 46rem;">
+      {% if settings.eyebrow %}<p class="text-uppercase small fw-semibold text-primary mb-2">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="display-6 fw-bold mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead text-muted mb-0">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="row g-4">
+      {% for person in settings.get('people') or [] %}
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100">
+          {% if person.image %}<img src="{{ person.image|image(512) }}" srcset="{{ person.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 100vw, 33vw" alt="{{ t(person.name) }}" class="card-img-top" style="aspect-ratio: 4 / 3; object-fit: cover;" loading="lazy">{% endif %}
+          <div class="card-body">
+            <h3 class="h5 fw-bold mb-1">{{ t(person.name) }}</h3>
+            {% if person.role %}<p class="text-primary small fw-semibold mb-2">{{ t(person.role) }}</p>{% endif %}
+            {% if person.bio %}<p class="text-muted small">{{ t(person.bio) }}</p>{% endif %}
+            {% if person.credentials_text %}<ul class="small ps-3 mb-2">{% for line in t(person.credentials_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+            <dl class="small mb-0">
+              {% if person.languages %}<dt class="text-muted fw-normal">{{ t('Languages') }}</dt><dd>{{ t(person.languages) }}</dd>{% endif %}
+              {% if person.availability %}<dt class="text-muted fw-normal">{{ t('Available') }}</dt><dd>{{ t(person.availability) }}</dd>{% endif %}
+              {% if person.email %}<dt class="text-muted fw-normal">{{ t('Email') }}</dt><dd style="overflow-wrap: anywhere;"><a href="mailto:{{ person.email }}">{{ person.email }}</a></dd>{% endif %}
+            </dl>
+          </div>
+          {% if person.link_text %}<div class="card-footer bg-transparent"><a href="{{ person.link or '#' }}" class="small fw-semibold">{{ t(person.link_text) }}</a></div>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>

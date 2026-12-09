@@ -1,38 +1,22 @@
-{#- Prime: CTA with image — the action band this pack repeats down the page.
-
-    A brochure puts one call to action at the bottom. A service site is a funnel to a phone
-    call, so this band is designed to appear more than once and to look like the same offer
-    each time: solid accent, the ask, and the two buttons inverted so they read as the
-    brightest thing on the page.
-
-    Vocabulary is the base module's (heading, subheading, image, image_alt, image_position,
-    show_buttons, primary/secondary button text+link). -#}
-{%- set image_left = settings.image_position == 'left' -%}
-<section>
-  <div class="container">
-    <div class="prime-action">
-      <div class="row align-items-center g-4{% if image_left %} flex-row-reverse{% endif %}">
-        <div class="{% if settings.image %}col-lg-7{% else %}col-12 text-center{% endif %}">
-          {% if settings.heading %}<h2 class="mb-2">{{ t(settings.heading) }}</h2>{% endif %}
-          {% if settings.subheading %}<p>{{ t(settings.subheading) }}</p>{% endif %}
-
-          {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-          <div class="prime-hero-actions{% if not settings.image %} justify-content-center{% endif %}">
-            {% if settings.primary_button_text %}
-            <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
-            {% endif %}
-            {% if settings.secondary_button_text %}
-            <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-outline-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
-            {% endif %}
-          </div>
-          {% endif %}
-        </div>
-
-        {% if settings.image %}
-        <div class="col-lg-5">
-          <div class="prime-action-figure">
-            <img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}">
-          </div>
+{#- Call to action with image: a soft tinted panel with an arch picture on one side and the invitation
+    on the other. -#}
+{%- set img = (settings.image or '') | string -%}
+{%- set art = not img or img.startswith('/website_prime_theme/static/images/') -%}
+<section class="pm-sec">
+  <div class="pm-wrap">
+    <div class="pm-cta-split{% if settings.image_position == 'right' %} pm-cta-split--flip{% endif %}" data-pm-reveal>
+      <figure class="pm-figure m-0">
+        {% if art %}<div class="pm-arch pm-art"><img src="{{ img or '/website_prime_theme/static/images/pm-stones.svg' }}" alt="{{ t(settings.image_alt or '') }}" loading="lazy"></div>
+        {% else %}<div class="pm-arch"><img src="{{ settings.image | image(1024) }}" srcset="{{ settings.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 90vw, 40vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" loading="lazy"></div>{% endif %}
+      </figure>
+      <div class="pm-copy">
+        <span class="pm-sprig mb-3" style="width: 2rem; height: 2rem;" aria-hidden="true"></span>
+        {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="pm-lead mb-4">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+        <div class="pm-actions">
+          {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
+          {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn pm-btn-light btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
         </div>
         {% endif %}
       </div>

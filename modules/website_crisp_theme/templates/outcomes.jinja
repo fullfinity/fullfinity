@@ -1,0 +1,28 @@
+{#- Outcomes: customer results. Each card leads with the result set huge in the accent gradient and
+    its label in mono, then the quote and the person (photo, or initials on a gradient disc). -#}
+{%- set stories = settings.get('stories') or [] -%}
+<section class="cr-section">
+  <div class="cr-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.eyebrow %}<span class="cr-label">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="cr-grid" style="--cr-cols: {{ [stories | length, 3] | min or 3 }};">
+      {% for s in stories %}
+      <figure class="cr-card cr-outcome{% if loop.index == 2 %} cr-card--glow{% endif %}" data-cr-reveal>
+        {% if s.outcome %}<div class="cr-outcome-head"><span class="cr-num cr-grad-text">{{ t(s.outcome) }}</span>{% if s.outcome_label %}<span class="cr-stat-label">{{ t(s.outcome_label) }}</span>{% endif %}</div>{% endif %}
+        {% if s.quote %}<blockquote>{{ t(s.quote) }}</blockquote>{% endif %}
+        <figcaption class="cr-person">
+          {% if s.avatar %}<img src="{{ s.avatar | image(128) }}" srcset="{{ s.avatar | image_srcset(64, 128) }}" sizes="48px" alt="{{ s.name }}" loading="lazy">
+          {% else %}<span class="cr-monogram" aria-hidden="true">{% for part in (s.name or '?').split()[:2] %}{{ part[0] | upper }}{% endfor %}</span>{% endif %}
+          <span><b>{{ s.name }}</b>{% if s.detail %}<small>{{ t(s.detail) }}</small>{% endif %}</span>
+        </figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+    {% if settings.cta_text %}<div class="text-center mt-5" data-cr-reveal><a href="{{ settings.cta_link or '#' }}" class="cr-link">{{ t(settings.cta_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+  </div>
+</section>

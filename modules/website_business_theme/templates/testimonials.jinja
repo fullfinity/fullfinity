@@ -1,52 +1,28 @@
-{#- Business Theme: Testimonials — one story raised, the rest beneath.
-
-    Three equal cards give three quotes equal claim. The first runs large on the gradient band
-    with its attribution, and the rest sit beneath at body size — the same first-among-equals
-    idea as the bento, applied to proof.
-
-    Vocabulary is the base module's plus this pack's additions where declared: heading,
-    subheading, testimonials -> quote/name/title/avatar. -#}
-{%- set quotes = settings.testimonials or [] -%}
-{%- set lead = quotes[0] if quotes else None -%}
-{%- set rest = quotes[1:] if quotes | length > 1 else [] -%}
-<section class="section-testimonials py-5">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="biz-head biz-head-center" data-animate>
-            {% if settings.eyebrow %}<div class="biz-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="biz-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        {% if lead %}
-        <div class="biz-story" data-animate>
-            <blockquote class="biz-story-quote">{{ t(lead.quote) }}</blockquote>
-            <div class="biz-attrib">
-                {% if lead.avatar %}<img src="{{ lead.avatar|image(256) }}" alt="{{ t(lead.name) }}">{% endif %}
-                <div>
-                    <div class="biz-attrib-name">{{ t(lead.name) }}</div>
-                    {% if lead.title %}<div class="biz-attrib-role">{{ t(lead.title) }}</div>{% endif %}
-                </div>
-            </div>
-        </div>
-        {% endif %}
-
-        {% if rest %}
-        <div class="biz-quotes">
-            {% for tm in rest %}
-            <figure class="biz-quote m-0" data-animate data-animate-delay="{{ (loop.index0 % 3) * 60 }}">
-                <blockquote class="biz-quote-text">{{ t(tm.quote) }}</blockquote>
-                <figcaption class="biz-attrib">
-                    {% if tm.avatar %}<img src="{{ tm.avatar|image(256) }}" alt="{{ t(tm.name) }}">{% endif %}
-                    <div>
-                        <div class="biz-attrib-name">{{ t(tm.name) }}</div>
-                        {% if tm.title %}<div class="biz-attrib-role">{{ t(tm.title) }}</div>{% endif %}
-                    </div>
-                </figcaption>
-            </figure>
-            {% endfor %}
-        </div>
-        {% endif %}
+{#- Testimonials as letters of reference: the words set in the serif under a brass opening mark, ruled
+    into columns, signed with a monogram roundel when there is no photograph. -#}
+{%- set items = settings.get('testimonials') or [] -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow or 'Clients') }}</span></div>
+    <div>
+      {% if settings.heading or settings.subheading %}
+      <header class="bz-head bz-head--split" data-bz-reveal>
+        {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      </header>
+      {% endif %}
+      <div class="bz-quotes" style="--bz-n: {{ [[items | length, 1] | max, 3] | min }};">
+        {% for item in items %}
+        {%- set parts = (item.name or '?').split() -%}
+        <figure class="bz-quote{% if items | length == 1 %} bz-quote--lead{% endif %}" data-bz-reveal>
+          <blockquote>{{ t(item.quote) }}</blockquote>
+          <figcaption class="bz-person">
+            <span class="bz-mono bz-mono--sm" aria-hidden="true"><b>{{ (parts[0][:1] ~ (parts[-1][:1] if parts | length > 1 else '')) | upper }}</b>{% if item.avatar %}<img src="{{ item.avatar | image(128) }}" alt="" loading="lazy">{% endif %}</span>
+            <div><b>{{ item.name }}</b>{% if item.title %}<span>{{ t(item.title) }}</span>{% endif %}</div>
+          </figcaption>
+        </figure>
+        {% endfor %}
+      </div>
     </div>
+  </div>
 </section>

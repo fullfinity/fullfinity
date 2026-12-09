@@ -366,3 +366,165 @@ async def adopt_orphaned_website_content(env):
             "website onto '%s'.",
             adopted, len(orphan_menus), default_site.name,
         )
+
+
+async def make_site_brand_images_public(env):
+    """`data` id=13: a website's Logo, Dark Mode Logo and Favicon become public files.
+
+    They were stored private, and the filestore route serves a private file only to someone
+    who can read the record it hangs off. The home page hid it by opening a visitor session
+    before the logo loaded; a page that opens none (the 404 page) drew a broken image, and a
+    crawler or a link preview, which sends no cookie, was refused the logo everywhere. The
+    fields are public now, so new uploads are; this makes the ones already chosen public too.
+
+    Keyed on what each website POINTS at rather than on the attachment's own model/field: a
+    logo picked from the Media Library is an attachment of no record at all. Idempotent, and a
+    no-op on a fresh database.
+    """
+    await env.conn.execute(
+        """
+        UPDATE attachment
+           SET is_public = true
+         WHERE NOT is_public
+           AND id::text IN (
+                 SELECT logo::text FROM website WHERE logo IS NOT NULL
+                 UNION SELECT logo_dark::text FROM website WHERE logo_dark IS NOT NULL
+                 UNION SELECT favicon::text FROM website WHERE favicon IS NOT NULL)
+        """
+    )
+
+
+# Kinds of setting whose shipped value was sample text, not an option. Frozen here rather
+# than imported: this hook describes how pages rendered BEFORE the release that introduced it.
+_SAMPLE_TEXT_TYPES = frozenset(
+    {"text", "textarea", "richtext", "url", "image", "icon", "email", "repeater"}
+)
+
+
+def _sample_text_shown(template) -> dict:
+    """The sample text a section, header or footer showed for a setting it never saved, under
+    the rule this release retires: the template's `default_settings`, plus any text value a
+    `schema` entry declared as its `default`, minus a setting flagged `content: true` (which
+    that rule already rendered blank). Option defaults (a switch, a number, a choice) are left
+    out: they keep applying at render, from the shared section."""
+    schema = template.schema or []
+    shown = {
+        entry["id"]: entry["default"]
+        for entry in schema
+        if isinstance(entry, dict) and entry.get("id") and "default" in entry
+        and entry.get("type") in _SAMPLE_TEXT_TYPES
+    }
+    shown.update(template.default_settings or {})
+    for entry in schema:
+        if isinstance(entry, dict) and entry.get("content") and entry.get("id"):
+            shown.pop(entry["id"], None)
+    return shown
+
+
+async def keep_the_words_pages_show(env):
+    """Store on every section, header, footer and mega menu the sample text it was showing.
+
+    A page used to fill any setting it had never saved from the active theme's sample text, at
+    render. So its words followed the theme: a hero that had stored only its picture read the
+    base sample "Build Something Amazing" until its theme shipped sample text of its own, and
+    then read that. Render now never reads sample text (see `merge_section_settings`); a
+    section is created with it and owns it. This gives every existing section that ownership,
+    so no page reads differently after the upgrade, and none changes on a later theme switch.
+
+    It runs in the ledger replay, BEFORE the release's modules re-import their templates, so
+    the template rows read here are still the ones the site was rendering with — whatever the
+    theme, ours or a store's. A value the record already holds is never replaced.
+    """
+    Section = env.model_cache.get("WebPageLayout")
+    Template = env.model_cache.get("WebsiteSectionTemplate")
+    Website = env.model_cache.get("Website")
+    Module = env.model_cache.get("Module")
+    MenuItem = env.model_cache.get("WebsiteMenuItem")
+    if None in (Section, Template, Website, Module):
+        return
+
+    base = await Module.filter(identifier="website").first()
+    templates = await Template.filter().all()
+    by_key = {(t.identifier, t.source_module_id): t for t in templates}
+    any_by_identifier = {}
+    for t in templates:
+        any_by_identifier.setdefault(t.identifier, t)
+
+    def drawn(identifier, theme_module_id):
+        """The template a page renders for `identifier`: its theme's copy, else the base
+        module's, else any — the render's own order."""
+        return (
+            by_key.get((identifier, theme_module_id))
+            or (base and by_key.get((identifier, base.id)))
+            or any_by_identifier.get(identifier)
+        )
+
+    sites = await Website.filter().all()
+    theme_of_site = {}
+    for site in sites:
+        await site.fetch_related("theme")
+        theme_of_site[site.id] = site.theme.theme_module_id if site.theme else None
+    default_site = next((s for s in sites if s.is_default and s.active), None) or (
+        sites[0] if sites else None
+    )
+
+    def filled(template, saved):
+        if not template:
+            return None
+        merged = _sample_text_shown(template)
+        merged.update(saved or {})
+        return merged if merged != (saved or {}) else None
+
+    kept = 0
+    for section in await Section.filter(template_identifier__isnull=False).all():
+        if not section.template_identifier:
+            continue
+        site_id = None
+        if section.page_id:
+            await section.fetch_related("page")
+            site_id = section.page.website_id if section.page else None
+        site_id = site_id or (default_site.id if default_site else None)
+        settings = filled(
+            drawn(section.template_identifier, theme_of_site.get(site_id)), section.settings_data
+        )
+        if settings is not None:
+            await Section.update([section], settings_data=settings)
+            kept += 1
+
+    for site in sites:
+        changes = {}
+        theme_module_id = theme_of_site.get(site.id)
+        for slot in ("header", "footer"):
+            await site.fetch_related(f"{slot}_template")
+        if site.header_template:
+            header = filled(
+                drawn(site.header_template.identifier, theme_module_id), site.header_settings
+            )
+            if header is not None:
+                changes["header_settings"] = header
+        if site.footer_template:
+            footer = filled(
+                drawn(site.footer_template.identifier, theme_module_id), site.footer_settings
+            )
+            if footer is not None:
+                changes["footer_settings"] = footer
+        if changes:
+            await Website.update([site], **changes)
+            kept += 1
+
+    if MenuItem is not None:
+        for item in await MenuItem.filter(mega_menu_section__isnull=False).all():
+            await item.fetch_related("mega_menu_section", "menu")
+            if not item.mega_menu_section:
+                continue
+            site_id = item.menu.website_id if item.menu else None
+            settings = filled(
+                drawn(item.mega_menu_section.identifier, theme_of_site.get(site_id)),
+                item.mega_menu_settings,
+            )
+            if settings is not None:
+                await MenuItem.update([item], mega_menu_settings=settings)
+                kept += 1
+
+    if kept:
+        logger.info("Website migration: stored the words %d section(s) and menus showed.", kept)

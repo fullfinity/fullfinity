@@ -1,0 +1,32 @@
+{#- Booking band: the demo invitation on an ink panel with the glow and dot grid. The copy, ticked
+    points, the button and a phone line on the left; on the right a calendar card listing the open
+    slots, each a day and time in mono with its label. -#}
+{%- set slots = settings.get('slots') or [] -%}
+{%- set phone = settings.phone or company_phone or '' -%}
+<section class="cr-section cr-section--tight">
+  <div class="cr-wrap">
+    <div class="cr-cta cr-ink cr-book{% if slots %} cr-book--slots{% endif %}" data-cr-reveal>
+      <div class="cr-book-copy">
+        {% if settings.eyebrow %}<span class="cr-label">{{ t(settings.eyebrow) }}</span>{% endif %}
+        {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.points_text %}<ul class="cr-ticks">{% for line in t(settings.points_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+        <div class="cr-actions">
+          {% if settings.button_text %}<a href="{{ settings.button_link or '#' }}" class="btn btn-primary btn-lg cr-shine">{{ t(settings.button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+          {% if phone %}<a href="tel:{{ phone | replace(' ', '') }}" class="cr-book-phone"><i class="bi bi-telephone" aria-hidden="true"></i>{{ phone }}</a>{% endif %}
+        </div>
+        {% if settings.note %}<p class="cr-book-note">{{ t(settings.note) }}</p>{% endif %}
+      </div>
+      {% if slots %}
+      <div class="cr-slots">
+        <div class="cr-app-bar"><span class="cr-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="cr-app-url">{{ t(settings.slots_title or 'Open times') }}</span></div>
+        <ul>
+          {% for s in slots %}
+          <li class="{% if loop.first %}is-on{% endif %}"><span class="cr-slot-day">{{ t(s.day or '') }}</span><span class="cr-slot-time">{{ t(s.time or '') }}</span>{% if s.label %}<span class="cr-chip">{{ t(s.label) }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>

@@ -1,32 +1,29 @@
-{#- Business Theme: Split hero — copy left, product shot raised on the right.
-
-    Base splits 6/6. Here the copy takes five columns and the image seven, lifted on this
-    pack's elevation so the shot reads as the product rather than as decoration.
-
-    NO inline background on the <section>. This pack styles
-    `.section-hero[style*="background"]` as a dark hero and forces its text white, so an inline
-    gradient here — even a light one — would turn the copy white on a light ground. The tint
-    comes from a class instead. -#}
-{%- set image_left = settings.image_position == 'left' -%}
-<section class="section-hero biz-band py-5">
-    <div class="container py-4">
-        <div class="biz-split{% if image_left %} biz-split-flip{% endif %}">
-            <div data-animate>
-                {% if settings.eyebrow %}<div class="biz-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-                {% if settings.heading %}<h1 class="biz-hero-title">{{ t(settings.heading) }}</h1>{% endif %}
-                {% if settings.subheading %}<p class="biz-hero-sub">{{ t(settings.subheading) }}</p>{% endif %}
-                {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-                <div class="biz-actions">
-                    {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
-                    {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
-                </div>
-                {% endif %}
-            </div>
-            <div data-animate data-animate-delay="100">
-                {% if settings.image or settings.get('video_url') %}
-                <div class="biz-figure">{{ media_slot(settings, css_class='') }}</div>
-                {% endif %}
-            </div>
+{#- Hero with image: the claim on the left under a thick-and-thin rule, an engraved plate (or the
+    owner's photograph or video) on the right, captioned like a figure in a report. -#}
+{%- set img = (settings.image or '') | string -%}
+{%- set art = img.startswith('/website_business_theme/static/images/') and img.endswith('.svg') -%}
+{%- set has_video = settings.get('video_url') | video -%}
+<section class="bz-hero">
+  <div class="bz-wrap">
+    <div class="bz-hero-split{% if settings.image_position == 'left' %} bz-hero-split--flip{% endif %}">
+      <div class="bz-copy" data-bz-reveal>
+        {% if settings.eyebrow %}<p class="bz-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h1 class="bz-display">{{ t(settings.heading) }}</h1>{% endif %}
+        {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+        <div class="bz-actions mt-2">
+          {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
+          {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn bz-btn-line btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
         </div>
+        {% endif %}
+      </div>
+      <figure class="bz-plate" data-bz-reveal>
+        <div class="bz-plate-frame">
+          {% if has_video or (img and not art) %}{{ media_slot(settings, css_class='') }}
+          {% else %}<div class="bz-art"><img src="{{ img or '/website_business_theme/static/images/bz-facade.svg' }}" alt="{{ t(settings.image_alt or '') }}"></div>{% endif %}
+        </div>
+        <figcaption class="bz-plate-cap"><span>{{ t('Plate I') }}</span><span>{{ t(settings.image_alt or '') }}</span></figcaption>
+      </figure>
     </div>
+  </div>
 </section>

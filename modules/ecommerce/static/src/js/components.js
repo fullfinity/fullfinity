@@ -998,12 +998,8 @@ registry.component('AddToCart', function AddToCart({ productId, variants = [], a
     return html`
       <button class="btn btn-primary btn-sm" onClick=${addToCart} disabled=${loading || added || outOfStock} aria-busy=${loading}
         aria-label=${added ? t('Added to cart') : t('Add to cart')}>
-        ${added
-          ? html`<i class="bi bi-check-lg"></i>`
-          : loading
-            ? html`<i class="bi bi-hourglass-split"></i>`
-            : html`<i class="bi bi-cart-plus"></i>`
-        }
+        ${/* While adding, aria-busy swaps this icon for the shared spinner. */
+          added ? html`<i class="bi bi-check-lg"></i>` : html`<i class="bi bi-cart-plus"></i>`}
       </button>
     `;
   }
@@ -1081,7 +1077,7 @@ registry.component('AddToCart', function AddToCart({ productId, variants = [], a
             <div class="fw-bold mb-2">${attr.name}</div>
             ${attr.displayType === 'Select'
               ? html`
-                <select class="shop-form-input" value=${selectedValues[attr.id] || ''}
+                <select class="form-select shop-form-input" value=${selectedValues[attr.id] || ''}
                         onChange=${e => pickValue(attr.id, Number(e.target.value))}>
                   <option value="" disabled>${t('Choose {name}…', { name: attr.name })}</option>
                   ${attr.values.map(v => {
@@ -1187,20 +1183,22 @@ registry.component('AddToCart', function AddToCart({ productId, variants = [], a
 
 // =========================================================================
 // ProductGallery Component
-// Image gallery with thumbnails and zoom
+// Thumbnails, zoom and the variant's picture — around a main picture the SERVER draws.
+//
+// The main <img> is the page's LCP element and lives outside this island (`mainId`), so it is
+// never wiped and redrawn: that redraw was a blank frame and a jump to a different box on every
+// product page. This island changes that same <img> in place, and only once the next picture
+// has loaded — a thumbnail click or a variant pick never shows an empty frame either.
 // =========================================================================
-registry.component('ProductGallery', function ProductGallery({ mainImage, mainImageThumb, mainImageFull, images = [], productName = '' }) {
-  // Each entry carries up to three renditions — `thumb` (filmstrip), `src` (main slot),
-  // `full` (zoom overlay). `thumb`/`full` fall back to `src` so a caller that only knows
-  // one URL (the variant image pushed over the bus) still works unchanged.
-  const allImages = mainImage
-    ? [{ src: mainImage, thumb: mainImageThumb, full: mainImageFull, alt: productName }, ...images]
-    : images;
+registry.component('ProductGallery', function ProductGallery({ mainId, images = [], productName = '' }) {
+  // Each entry carries the renditions the gallery shows: `thumb` (filmstrip), `src`/`srcset`
+  // (main slot), `full` (zoom overlay). Entry 0 is the picture the server drew.
   const [activeIndex, setActiveIndex] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   // Image pushed by the variant selector (AddToCart). Overrides the gallery selection until
   // the shopper clicks a thumbnail. Null → show the normal gallery image.
   const [variantSrc, setVariantSrc] = useState(null);
+  const shownRef = useRef(images[0] ? images[0].src : null);
 
   useEffect(() => bus.on('variant:image', payload => {
     const src = payload && payload.image ? payload.image : null;
@@ -1213,11 +1211,43 @@ registry.component('ProductGallery', function ProductGallery({ mainImage, mainIm
     setActiveIndex(i);
   }
 
-  const galleryImage = allImages[activeIndex] || null;
-  // The variant image (if any) is shown but isn't part of the thumbnail list.
   const activeImage = variantSrc
-    ? { src: variantSrc, alt: productName }
-    : galleryImage;
+    ? { src: variantSrc, srcset: '', full: variantSrc, alt: productName }
+    : (images[activeIndex] || null);
+
+  // Swap the server's <img> to the active picture — after it has loaded, so the old one stays
+  // on screen meanwhile. A variant whose picture IS the product's (a product's only variant
+  // mirrors its image) is the same address, and nothing happens.
+  useEffect(() => {
+    const box = mainId ? document.getElementById(mainId) : null;
+    const img = box ? box.querySelector('img') : null;
+    if (!img || !activeImage || activeImage.src === shownRef.current) return;
+    shownRef.current = activeImage.src;
+    const next = new Image();
+    if (activeImage.srcset) { next.sizes = img.sizes; next.srcset = activeImage.srcset; }
+    next.src = activeImage.src;
+    const show = () => {
+      if (shownRef.current !== activeImage.src) return;  // a later pick overtook this one
+      img.srcset = activeImage.srcset || '';
+      img.src = activeImage.src;
+      img.alt = activeImage.alt || productName;
+    };
+    (next.decode ? next.decode() : Promise.resolve()).then(show, show);
+  }, [activeImage && activeImage.src]);
+
+  // The main picture opens the zoom, by click or by keyboard.
+  useEffect(() => {
+    const box = mainId ? document.getElementById(mainId) : null;
+    if (!box) return;
+    box.setAttribute('role', 'button');
+    box.setAttribute('tabindex', '0');
+    box.setAttribute('aria-label', t('Enlarge image'));
+    const open = () => setZoomed(true);
+    const onKey = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+    box.addEventListener('click', open);
+    box.addEventListener('keydown', onKey);
+    return () => { box.removeEventListener('click', open); box.removeEventListener('keydown', onKey); };
+  }, [mainId]);
 
   // Mount overlay directly on document.body to escape any ancestor stacking context
   useEffect(() => {
@@ -1238,6 +1268,7 @@ registry.component('ProductGallery', function ProductGallery({ mainImage, mainIm
     const closeBtn = document.createElement('button');
     closeBtn.style.cssText = 'position:absolute;top:1rem;right:1rem;background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);color:#fff;width:2.5rem;height:2.5rem;border-radius:50%;font-size:1.5rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;';
     closeBtn.textContent = '×';
+    closeBtn.setAttribute('aria-label', t('Close'));
     closeBtn.onclick = (e) => { e.stopPropagation(); close(); };
 
     overlay.appendChild(img);
@@ -1254,38 +1285,23 @@ registry.component('ProductGallery', function ProductGallery({ mainImage, mainIm
       document.body.style.overflow = '';
       document.removeEventListener('keydown', onKey);
     };
-  }, [zoomed, activeImage]);
+  }, [zoomed]);
 
-  if (allImages.length === 0 && !variantSrc) {
-    return html`
-      <div class="bg-light rounded d-flex align-items-center justify-content-center" style="height: 400px;">
-        <i class="bi bi-image text-muted" style="font-size: 5rem;"></i>
-      </div>
-    `;
-  }
+  if (images.length < 2) return null;
 
+  // Each thumbnail shimmers in its own square until its picture has loaded.
   return html`
-    <div>
-      <!-- Main Image -->
-      <div class="position-relative mb-3" style="cursor: zoom-in;" onClick=${() => setZoomed(true)}>
-        <img src=${activeImage.src}
-             alt=${activeImage.alt || productName}
-             class="img-fluid rounded w-100"
-             style="max-height: 500px; object-fit: contain; background: #f8f9fa;" />
-      </div>
-
-      <!-- Thumbnails -->
-      ${allImages.length > 1 && html`
-        <div class="d-flex gap-2 overflow-auto pb-2">
-          ${allImages.map((img, i) => html`
-            <img key=${i} src=${img.thumb || img.src} alt=${img.alt || ''}
-                 class="rounded border ${!variantSrc && i === activeIndex ? 'border-primary border-2' : 'border-light'}"
-                 style="width: 70px; height: 70px; object-fit: cover; cursor: pointer;"
-                 loading="lazy" decoding="async"
-                 onClick=${() => selectThumb(i)} />
-          `)}
-        </div>
-      `}
+    <div class="product-gallery-thumbs">
+      ${images.map((img, i) => {
+        const active = !variantSrc && i === activeIndex;
+        return html`
+          <button key=${i} type="button"
+                  class=${`product-gallery-thumb ff-skeleton-media${active ? ' is-active' : ''}`}
+                  aria-label=${img.alt || productName} aria-pressed=${active ? 'true' : 'false'}
+                  onClick=${() => selectThumb(i)}>
+            <img src=${img.thumb || img.src} alt="" loading="lazy" decoding="async" />
+          </button>`;
+      })}
     </div>
   `;
 });
@@ -1555,7 +1571,7 @@ registry.component('CartPage', function CartPage({ websiteId, currencySymbol = '
         </div>
 
         <div class="cart-coupon">
-          <input type="text" class="shop-form-input" placeholder=${t('Coupon code')} aria-label=${t('Coupon code')}
+          <input type="text" class="form-control shop-form-input" placeholder=${t('Coupon code')} aria-label=${t('Coupon code')}
                  value=${couponCode} onInput=${(e) => setCouponCode(e.target.value)}
                  onKeyDown=${(e) => e.key === 'Enter' && applyCoupon()} />
           <button type="button" class="btn-shop-secondary" onClick=${applyCoupon}>${t('Apply')}</button>
@@ -1636,7 +1652,7 @@ function AddressForm({ value, onChange, showSaveCheckbox = false, saveChecked = 
       </div>
       <div class="col-sm-6">
         <label class="shop-form-label" for=${fid('phone')}>${t('Phone')}<span class="shop-form-optional">${t('(optional)')}</span></label>
-        <input id=${fid('phone')} autocomplete="tel" type="tel" class="shop-form-input" placeholder="+1 (555) 000-0000"
+        <input id=${fid('phone')} autocomplete="tel" type="tel" class="form-control shop-form-input" placeholder="+1 (555) 000-0000"
                value=${value.phone} onInput=${upd('phone')} />
       </div>
       <div class="col-12">
@@ -1646,12 +1662,12 @@ function AddressForm({ value, onChange, showSaveCheckbox = false, saveChecked = 
       </div>
       <div class="col-12">
         <label class="shop-form-label" for=${fid('street2')}>${t('Apartment, suite, etc.')}<span class="shop-form-optional">${t('(optional)')}</span></label>
-        <input id=${fid('street2')} autocomplete="address-line2" type="text" class="shop-form-input" placeholder=${t('Apt 4B')}
+        <input id=${fid('street2')} autocomplete="address-line2" type="text" class="form-control shop-form-input" placeholder=${t('Apt 4B')}
                value=${value.street2} onInput=${upd('street2')} />
       </div>
       <div class="col-12">
         <label class="shop-form-label" for=${fid('country')}>${t('Country')}</label>
-        <select id=${fid('country')} autocomplete="country-name" class="shop-form-input" value=${value.country} onChange=${handleCountryChange}>
+        <select id=${fid('country')} autocomplete="country-name" class="form-select shop-form-input" value=${value.country} onChange=${handleCountryChange}>
           <option value="">${t('Select country...')}</option>
           ${countries.map(c => html`<option key=${c.id} value=${c.name}>${c.name}</option>`)}
         </select>
@@ -1664,22 +1680,22 @@ function AddressForm({ value, onChange, showSaveCheckbox = false, saveChecked = 
       <div class="col-md-4">
         <label class="shop-form-label" for=${fid('state')}>${t('State / Province')}</label>
         ${(!value.country || loadingStates) ? html`
-          <select id=${fid('state')} class="shop-form-input" disabled>
+          <select id=${fid('state')} class="form-select shop-form-input" disabled>
             <option>${loadingStates ? t('Loading...') : t('Select country first')}</option>
           </select>
         ` : states.length > 0 ? html`
-          <select id=${fid('state')} autocomplete="address-level1" class="shop-form-input" value=${value.state} onChange=${upd('state')}>
+          <select id=${fid('state')} autocomplete="address-level1" class="form-select shop-form-input" value=${value.state} onChange=${upd('state')}>
             <option value="">${t('Select state...')}</option>
             ${states.map(s => html`<option key=${s.id} value=${s.name}>${s.name}</option>`)}
           </select>
         ` : html`
-          <input id=${fid('state')} autocomplete="address-level1" type="text" class="shop-form-input" placeholder=${t('State / Province')}
+          <input id=${fid('state')} autocomplete="address-level1" type="text" class="form-control shop-form-input" placeholder=${t('State / Province')}
                  value=${value.state} onInput=${upd('state')} />
         `}
       </div>
       <div class="col-md-3">
         <label class="shop-form-label" for=${fid('zip')}>${t('ZIP / Postal Code')}</label>
-        <input id=${fid('zip')} autocomplete="postal-code" type="text" class="shop-form-input" placeholder="90210"
+        <input id=${fid('zip')} autocomplete="postal-code" type="text" class="form-control shop-form-input" placeholder="90210"
                value=${value.zip} onInput=${upd('zip')} />
       </div>
       ${showSaveCheckbox && html`
@@ -2020,17 +2036,17 @@ registry.component('CheckoutForm', function CheckoutForm({
                 <div class="row g-3">
                   <div class="col-12">
                     <label class="shop-form-label" for="checkout-guest-email">${t('Email')}<span class="shop-form-required" aria-hidden="true">*</span></label>
-                    <input id="checkout-guest-email" autocomplete="email" aria-required="true" type="email" class="shop-form-input" placeholder=${t('you@example.com')}
+                    <input id="checkout-guest-email" autocomplete="email" aria-required="true" type="email" class="form-control shop-form-input" placeholder=${t('you@example.com')}
                            value=${email} onInput=${(e) => setEmail(e.target.value)} />
                   </div>
                   <div class="col-sm-6">
                     <label class="shop-form-label" for="checkout-guest-name">${t('Full Name')}</label>
-                    <input id="checkout-guest-name" autocomplete="name" type="text" class="shop-form-input" placeholder=${t('John Doe')}
+                    <input id="checkout-guest-name" autocomplete="name" type="text" class="form-control shop-form-input" placeholder=${t('John Doe')}
                            value=${fullName} onInput=${(e) => setFullName(e.target.value)} />
                   </div>
                   <div class="col-sm-6">
                     <label class="shop-form-label" for="checkout-guest-phone">${t('Phone')}<span class="shop-form-optional">${t('(optional)')}</span></label>
-                    <input id="checkout-guest-phone" autocomplete="tel" type="tel" class="shop-form-input" placeholder="+1 (555) 000-0000"
+                    <input id="checkout-guest-phone" autocomplete="tel" type="tel" class="form-control shop-form-input" placeholder="+1 (555) 000-0000"
                            value=${phone} onInput=${(e) => setPhone(e.target.value)} />
                   </div>
                 </div>
@@ -2378,12 +2394,12 @@ registry.component('ReviewForm', function ReviewForm({ productId }) {
           </div>
           <div class="mb-3">
             <label class="shop-form-label" for="review-title">${t('Title (optional)')}</label>
-            <input id="review-title" type="text" class="shop-form-input" placeholder=${t('Summary of your review')}
+            <input id="review-title" type="text" class="form-control shop-form-input" placeholder=${t('Summary of your review')}
                    value=${title} onInput=${(e) => setTitle(e.target.value)} />
           </div>
           <div class="mb-3">
             <label class="shop-form-label" for="review-body">${t('Review')}</label>
-            <textarea id="review-body" class="shop-form-input" rows="4" placeholder=${t('Share your experience...')}
+            <textarea id="review-body" class="form-control shop-form-input" rows="4" placeholder=${t('Share your experience...')}
                       value=${body} onInput=${(e) => setBody(e.target.value)} required></textarea>
           </div>
           <button type="submit" class="btn btn-primary" disabled=${submitting} aria-busy=${submitting}>
@@ -2580,7 +2596,7 @@ registry.component('FeaturedProducts', function FeaturedProducts({ limit = 4, co
         const cur = currency || currencySymbol;
         return html`
           <a key=${product.id} href=${url} class="product-card">
-            <div class="product-card-image">
+            <div class=${product.image ? 'product-card-image ff-skeleton-media' : 'product-card-image'}>
               ${product.image
                 ? html`<img src=${product.image} srcset=${product.image_srcset || ''}
                             sizes="(max-width: 767px) 50vw, (max-width: 1023px) 33vw, 25vw"

@@ -57,7 +57,7 @@ class TestLandedCostMrp(TestCase):
         LandedCost = get_model("LandedCost")
         LandedCostLine = get_model("LandedCostLine")
 
-        lc = await LandedCost.create(company=self.company, currency=self.currency)
+        lc = await LandedCost.create(company=self.company, currency=self.currency, applies_to="Manufacturing Orders")
         await lc.update(manufacturing_orders=[["link", self.mo.id]])
         await LandedCostLine.create(
             landed_cost=lc.id, product=self.freight.id, description="Freight", amount=100.0, split_method="By Value"
@@ -76,6 +76,26 @@ class TestLandedCostMrp(TestCase):
         self.assertIsNotNone(alloc.manufacturing_order)
         self.assertEqual(alloc.manufacturing_order.id, self.mo.id)
         self.assertEqual(alloc.product_variant.id, self.finished_variant.id)
+
+    async def test_ledger_data_1_a_landed_cost_on_orders_applies_to_orders(self):
+        """A landed cost listing manufacturing orders and no receipts applies to
+        Manufacturing Orders after the upgrade; one with nothing listed stays on Receipts."""
+        from fullfinity.engine.context import env_ctx
+        from fullfinity.engine.models import Model
+        from fullfinity.modules.landed_cost_mrp.migrations import landed_costs_on_orders_apply_to_orders
+
+        LandedCost = get_model("LandedCost")
+        on_orders = await LandedCost.create(company=self.company, currency=self.currency, applies_to="Receipts")
+        await on_orders.update(manufacturing_orders=[["link", self.mo.id]])
+        empty = await LandedCost.create(company=self.company, currency=self.currency, applies_to="Receipts")
+        await Model.flush()
+
+        await landed_costs_on_orders_apply_to_orders(env_ctx.get())
+        conn = env_ctx.get().conn
+        moved = await conn.fetchrow("SELECT applies_to FROM landedcost WHERE id = $1", on_orders.id)
+        kept = await conn.fetchrow("SELECT applies_to FROM landedcost WHERE id = $1", empty.id)
+        self.assertEqual(moved["applies_to"], "Manufacturing Orders")
+        self.assertEqual(kept["applies_to"], "Receipts")
 
 
 class TestLandedCostMrpStandard(TestCase):
@@ -135,7 +155,7 @@ class TestLandedCostMrpStandard(TestCase):
         return variant, mo
 
     async def _landed_cost(self, mo, amount):
-        lc = await get_model("LandedCost").create(company=self.company, currency=self.currency)
+        lc = await get_model("LandedCost").create(company=self.company, currency=self.currency, applies_to="Manufacturing Orders")
         await lc.update(manufacturing_orders=[["link", mo.id]])
         await get_model("LandedCostLine").create(
             landed_cost=lc.id, product=self.freight.id, description="Freight", amount=amount,
@@ -178,3 +198,4 @@ class TestLandedCostMrpStandard(TestCase):
         self.assertEqual(await self._open_value(variant), 130.0)
         self.assertEqual(round(await self._gl(self.valuation) - before, 2), 30.0)
         self.assertEqual(await self._gl(self.variance), 0.0)
+

@@ -15,7 +15,7 @@ from unittest import mock
 from fullfinity.engine.base import UserError, get_model
 from fullfinity.engine.middleware import set_param
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.workspace import MAIL_DAILY_CAP_PARAM
+from fullfinity.engine.workspace import MAIL_DAILY_CAP_PARAM, MAIL_INTERNAL_ONLY_PARAM
 
 _CONFIG = {"FULLFINITY_SAAS": True, "SES_ACCESS_KEY_ID": "AKIA-test", "SES_REGION": "eu-west-1"}
 
@@ -72,6 +72,34 @@ class TestBuiltinMail(TestCase):
             await self._send()
         self.assertIn("paused", str(caught.exception))
         self.assertEqual(len(self.sent), 1)
+
+    async def test_a_trial_sends_only_to_its_own_internal_users(self):
+        """A trial is what a sender of spam signs up for: its built-in email reaches the workspace's
+        own staff and nobody else. A portal login is not staff, so adding outside addresses as
+        portal users does not get around it; the subscription lifts it."""
+        await set_param(MAIL_DAILY_CAP_PARAM, "100")
+        await set_param(MAIL_INTERNAL_ONLY_PARAM, "1")
+        Group, User = get_model("Group"), get_model("User")
+        internal = await Group.filter(identifier="core_internal").first()
+        portal = await Group.filter(identifier="core_portal").first()
+        await User.create(name="Staff", email="staff@acme.test", groups=[["link", [internal.id]]])
+        await User.create(name="Client", email="client@example.test", groups=[["link", [portal.id]]])
+
+        await self.Server._send_email_direct(
+            author=None, contact_emails=["Staff@Acme.test"], subject="Invitation",
+            body="<p>Hello</p>", attachments=[], tracking_identifier=None, layout="Personal")
+        for outside in (["customer@example.test"], ["client@example.test"],
+                        ["staff@acme.test", "customer@example.test"]):
+            with self.assertRaises(UserError) as caught:
+                await self.Server._send_email_direct(
+                    author=None, contact_emails=outside, subject="Your quote",
+                    body="<p>Hello</p>", attachments=[], tracking_identifier=None, layout="Personal")
+            self.assertIn("During the trial", str(caught.exception))
+        self.assertEqual(len(self.sent), 1)
+
+        await set_param(MAIL_INTERNAL_ONLY_PARAM, "0")
+        await self._send()
+        self.assertEqual(len(self.sent), 2)
 
     async def test_a_workspaces_own_server_wins(self):
         await self.Server.create(name="Own", server="smtp.acme.test", port=587, username="me@acme.test")

@@ -1,90 +1,33 @@
-{#- Business Theme: Parallax - Bold Corporate Premium Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#4f46e5' -%}
-{%- set secondary = tv.secondary or '#7c3aed' -%}
+{#- Parallax: a full-width band, the owner's photograph drifting behind the words, or with none the
+    engraved skyline on the deep-ink ground. Motion is the website module's WebsiteParallax island,
+    keyed on the id and classes kept here. -#}
 {%- set parallax_id = 'parallax-' ~ (section_id or 'default') -%}
-{%- set height = (settings.height or 400) | css_px -%}
-{#- A number, because it is printed into a script. -#}
+{%- set height = (settings.height or 440) | css_px -%}
 {%- set speed = (settings.speed | float) or 0.5 -%}
-{%- set overlay_opacity = settings.overlay_opacity or 0.6 -%}
-{%- set text_color = settings.text_color or '#ffffff' -%}
-
-<section class="section-parallax position-relative overflow-hidden" style="min-height: {{ height }};">
-    <div
-        data-component="WebsiteParallax"
-        data-props='{"id": "{{ parallax_id }}", "speed": {{ speed }}}'
-    ></div>
-
-        {# Parallax Background #}
-        <div id="{{ parallax_id }}"
-             class="parallax-bg position-absolute w-100"
-             style="top: 0; left: 0; height: 150%; background: url('{{ settings.background_image|image(2048) }}') center/cover no-repeat; will-change: transform;">
-        </div>
-
-        {# Gradient Overlay - Business theme signature #}
-        {% if overlay_opacity > 0 %}
-        {# An explicit `overlay_color` wins outright; with none set the overlay stays this
-           pack's brand gradient, scaled by overlay_opacity. Offering the colour in the
-           editor and then ignoring it is worse than not offering it at all. #}
-        {% if settings.overlay_color %}
-        <div class="parallax-overlay position-absolute w-100 h-100" style="top: 0; left: 0; background: {{ settings.overlay_color }}; opacity: {{ overlay_opacity }};"></div>
-        {% else %}
-        <div class="parallax-overlay position-absolute w-100 h-100" style="top: 0; left: 0; background: linear-gradient(135deg, rgba(15,23,42,{{ overlay_opacity }}) 0%, color-mix(in srgb, {{ primary }} {{ (overlay_opacity * 70) | int }}%, transparent) 50%, color-mix(in srgb, {{ secondary }} {{ (overlay_opacity * 50) | int }}%, transparent) 100%);"></div>
-        {% endif %}
-        {% endif %}
-
-        {# Content #}
-        <div class="container position-relative" style="z-index: 2; min-height: {{ height }}; display: flex; align-items: center; justify-content: center;">
-            <div class="parallax-content text-center py-5" style="color: {{ text_color }}; max-width: 800px;">
-                {% if settings.heading %}
-                <h2 class="parallax-heading display-4 fw-bold mb-4" style="letter-spacing: -0.02em; text-shadow: 0 4px 20px rgba(0,0,0,0.3);">{{ t(settings.heading) }}</h2>
-                {% endif %}
-
-                {% if settings.subheading %}
-                <p class="parallax-subheading lead mb-4" style="opacity: 0.95; font-size: 1.25rem; line-height: 1.7;">{{ t(settings.subheading) }}</p>
-                {% endif %}
-
-                {% if settings.content %}
-                <div class="parallax-text mb-4" style="opacity: 0.9;">{{ t(settings.content) | sanitize_html }}</div>
-                {% endif %}
-
-                {% if settings.show_buttons %}
-                <div class="d-flex gap-3 justify-content-center flex-wrap mt-4">
-                    {% if settings.primary_button_text and settings.primary_button_link %}
-                    <a href="{{ settings.primary_button_link }}" class="btn btn-lg px-5 py-3" style="background: white; color: {{ primary }}; border: none; border-radius: var(--theme-radius-xl); font-weight: 600; box-shadow: var(--theme-shadow);">
-                        {{ t(settings.primary_button_text) }}
-                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" class="ms-2" style="vertical-align: -0.125em;">
-                            <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
-                        </svg>
-                    </a>
-                    {% endif %}
-                    {% if settings.secondary_button_text and settings.secondary_button_link %}
-                    <a href="{{ settings.secondary_button_link }}" class="btn btn-lg px-5 py-3" style="background:transparent; color: white; border: 2px solid rgba(255,255,255,0.4); border-radius: var(--theme-radius-xl); font-weight: 600;">{{ t(settings.secondary_button_text) }}</a>
-                    {% endif %}
-                </div>
-                {% endif %}
-
-                {# Stats variant #}
-                {% if settings.stats %}
-                <div class="row g-4 mt-5 pt-4 justify-content-center">
-                    {% for stat in settings.stats %}
-                    <div class="col-6 col-md-3">
-                        <div class="parallax-stat text-center">
-                            <div class="parallax-stat-value display-5 fw-bold" style="background:linear-gradient(135deg, #fff 0%, rgba(255,255,255,0.8) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">{{ t(stat.value) }}</div>
-                            <div class="parallax-stat-label" style="opacity: 0.8; font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.1em; margin-top: 0.5rem;">{{ t(stat.label) }}</div>
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-                {% endif %}
-            </div>
-        </div>
-
+{%- set overlay_opacity = settings.get('overlay_opacity') -%}
+{%- if overlay_opacity is none or overlay_opacity == '' %}{% set overlay_opacity = 0.55 %}{% endif -%}
+{%- set overlay_opacity = overlay_opacity | float -%}
+<section class="bz-parallax section-parallax{% if not settings.background_image %} bz-ink{% endif %}" style="--bz-h: {{ height }};">
+  {% if settings.background_image %}
+  <div data-component="WebsiteParallax" data-props='{"id": "{{ parallax_id }}", "speed": {{ speed }}}'></div>
+  <div id="{{ parallax_id }}" class="parallax-bg position-absolute w-100" style="top: 0; left: 0; height: 150%; background: url('{{ settings.background_image | image(2048) }}') center / cover no-repeat; will-change: transform;"></div>
+  {% if overlay_opacity > 0 %}<div class="position-absolute w-100 h-100" style="top: 0; left: 0; background: {{ settings.overlay_color or '#0a0e18' }}; opacity: {{ overlay_opacity }};"></div>{% endif %}
+  {% else %}
+  <div class="bz-art" aria-hidden="true"><img src="/website_business_theme/static/images/bz-skyline.svg" alt="" style="object-fit: cover; object-position: bottom;"></div>
+  {#- An overlay colour the owner chose tints the engraving too; with none, the ink ground stands. -#}
+  {% if settings.overlay_color and overlay_opacity > 0 %}<div class="position-absolute" aria-hidden="true" style="inset: 0; background: {{ settings.overlay_color }}; opacity: {{ overlay_opacity }};"></div>{% endif %}
+  {% endif %}
+  <div class="bz-wrap">
+    <div class="bz-parallax-copy" style="color: {{ settings.text_color or '#ffffff' }};" data-bz-reveal>
+      {% if settings.heading %}<h2 class="bz-title" style="color: inherit;">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p>{{ t(settings.subheading) }}</p>{% endif %}
+      {% if settings.content %}<p>{{ t(settings.content) }}</p>{% endif %}
+      {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+      <div class="bz-actions justify-content-center mt-2 bz-ink" style="background: transparent;">
+        {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
+        {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn bz-btn-line btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
 </section>
-{#- The text colour is set on the content wrapper; every theme colours headings and lead
-   text directly (`h2 { color: var(--theme-heading_color) }`), which beats an inherited
-   colour, so the wrapper's colour is passed down explicitly — over the overlay the text is
-   what Text Color says, not the theme's dark heading colour. -#}
-<style>
-.parallax-content :is(h1, h2, h3, h4, h5, h6, p, .lead, li, blockquote) { color: inherit; }
-</style>

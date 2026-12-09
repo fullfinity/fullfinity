@@ -1,0 +1,37 @@
+{#- Project spotlight: one programme told at length. A tall arch picture with a soft blob behind it,
+    the client and year in italic, the story, its results in soft organic badges and the people who did
+    the work listed like a short colophon. -#}
+{%- set img = (settings.image or '') | string -%}
+{%- set art = img.startswith('/website_prime_theme/static/images/') -%}
+{%- set results = settings.get('outcomes') or [] -%}
+{%- set credits = settings.get('credits') or [] -%}
+<section class="pm-sec pm-sec--band">
+  <div class="pm-wrap">
+    <div class="pm-split">
+      <figure class="pm-figure" data-pm-reveal>
+        <span class="pm-blob pm-blob--b" aria-hidden="true"></span>
+        {% if art %}<div class="pm-arch pm-art"><img src="{{ img }}" alt="{{ t(settings.image_alt or '') }}" loading="lazy"></div>
+        {% elif img %}<div class="pm-arch"><img src="{{ settings.image | image(1024) }}" srcset="{{ settings.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 90vw, 30rem" alt="{{ t(settings.image_alt or settings.heading or '') }}" loading="lazy"></div>
+        {% else %}<div class="pm-arch pm-placeholder" aria-hidden="true"><span class="pm-bot pm-bot--2"></span></div>{% endif %}
+        <span class="pm-bot pm-bot--3" aria-hidden="true"></span>
+      </figure>
+      <div class="pm-copy" data-pm-reveal>
+        {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.client or settings.year %}<p class="pm-role mb-2">{{ t(settings.client or '') }}{% if settings.client and settings.year %} · {% endif %}{{ t(settings.year or '') }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.summary %}<p class="pm-lead">{{ t(settings.summary) }}</p>{% endif %}
+        {% if results %}
+        <div class="pm-spot-results">
+          {% for r in results %}<div class="pm-outcome"><b>{{ t(r.value) }}</b>{% if r.label %}<span>{{ t(r.label) }}</span>{% endif %}</div>{% endfor %}
+        </div>
+        {% endif %}
+        {% if credits %}
+        <dl class="pm-credits">
+          {% for c in credits %}<div><dt>{{ t(c.role) }}</dt><dd>{{ t(c.names) }}</dd></div>{% endfor %}
+        </dl>
+        {% endif %}
+        {% if settings.button_text %}<a href="{{ settings.button_link or '#' }}" class="btn btn-primary btn-lg mt-2">{{ t(settings.button_text) }}</a>{% endif %}
+      </div>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,30 @@
+{#- Booking Band: the invitation and its points on one side, the next free times on the other. -#}
+{%- set phone = settings.phone or company_phone or '' -%}
+{%- set slots = settings.get('slots') or [] -%}
+<section class="py-5">
+  <div class="container">
+    <div class="rounded-4 p-4 p-lg-5 bg-body-tertiary border">
+      <div class="row g-4 align-items-center">
+        <div class="col-lg-{{ 7 if slots else 12 }}">
+          {% if settings.eyebrow %}<p class="text-uppercase small fw-semibold text-primary mb-2">{{ t(settings.eyebrow) }}</p>{% endif %}
+          {% if settings.heading %}<h2 class="fw-bold mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+          {% if settings.subheading %}<p class="lead text-muted">{{ t(settings.subheading) }}</p>{% endif %}
+          {% if settings.points_text %}<ul class="list-unstyled mb-4">{% for line in t(settings.points_text).split('\n') if line.strip() %}<li class="mb-1"><i class="bi bi-check2 text-primary me-2" aria-hidden="true"></i>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+          <div class="d-flex flex-wrap gap-3 align-items-center">
+            {% if settings.button_text %}<a href="{{ settings.button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.button_text) }}</a>{% endif %}
+            {% if phone %}<a href="tel:{{ phone | replace(' ', '') }}" class="fw-semibold"><i class="bi bi-telephone me-1" aria-hidden="true"></i>{{ phone }}</a>{% endif %}
+          </div>
+          {% if settings.note %}<p class="text-muted small mt-3 mb-0">{{ t(settings.note) }}</p>{% endif %}
+        </div>
+        {% if slots %}
+        <div class="col-lg-5">
+          {% if settings.slots_title %}<h3 class="h6 text-uppercase text-muted mb-3">{{ t(settings.slots_title) }}</h3>{% endif %}
+          <ul class="list-group">
+            {% for slot in slots %}<li class="list-group-item d-flex justify-content-between"><span><span class="fw-semibold">{{ t(slot.day) }}</span>{% if slot.label %}<span class="d-block text-muted small">{{ t(slot.label) }}</span>{% endif %}</span><span class="fw-bold">{{ t(slot.time) }}</span></li>{% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>

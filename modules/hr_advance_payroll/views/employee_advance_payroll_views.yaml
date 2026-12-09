@@ -1,0 +1,75 @@
+# The payroll terms on the advance form, under "Recovered By", shown only when payroll
+# recovers it; and the button that sends a cash advance's remainder to the next payslip.
+- data_type: UiView
+  name: employee_advance_form_view_payroll
+  identifier: employee_advance_form_view_payroll
+  inherited_view: employee_advance_form_view
+  type: Form
+  model: EmployeeAdvance
+  arch:
+    operations:
+    - action: add
+      target: {anchor: action_record_repayment}
+      position: before
+      value:
+        type: actionButton
+        anchor: action_deduct_from_pay
+        properties:
+          icon: Wallet
+          method: action_deduct_from_pay
+          visible: Q(state='Open') & Q(recovery_method__neq='Payroll Deduction')
+          groups: [hr_manager]
+          hint: Click on Deduct from Pay to recover what is still owed from the employee's next payslip.
+    - action: add
+      target: {anchor: recovery, field: recovery_method}
+      position: after
+      value:
+        type: column
+        anchor: payroll_terms
+        properties:
+          visible: Q(recovery_method='Payroll Deduction')
+        content:
+        - type: field
+          name: recovery_start
+          properties:
+            widget: MonthPickerInput
+        - type: field
+          name: instalment_basis
+        - type: field
+          name: instalment_count
+          properties:
+            visible: Q(instalment_basis='Number of Instalments')
+        - type: field
+          name: instalment_amount
+          properties:
+            visible: Q(instalment_basis='Fixed Amount')
+        - type: field
+          name: monthly_instalment
+          properties:
+            visible: Q(instalment_basis='Number of Instalments')
+
+- data_type: UiView
+  name: configuration_form_view_hr_advance_payroll
+  identifier: configuration_form_view_hr_advance_payroll
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target: {anchor: hr_advances}
+      position: inside
+      value:
+        type: settingsRow
+        properties:
+          label: Maximum Recovery per Payslip
+          description: >-
+            The most of an employee's wage, in percent, one payslip may take to recover loans
+            and salary advances. What is cut back carries over to the next payslip; net pay
+            is always the outer limit.
+        content:
+        - type: field
+          name: hr_advance_recovery_cap
+          properties:
+            placeholder: Leave blank to use the salary structure's legal limit, if any
+            suffix: '%'

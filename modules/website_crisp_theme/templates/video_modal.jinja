@@ -1,143 +1,33 @@
-{#- Crisp Theme: Video Modal - Stripe-Inspired Minimal Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set accent = tv.accent or '#00d4ff' -%}
-{%- set heading_color = settings.heading_color or tv.heading_color or primary -%}
-{%- set text_color = settings.subheading_color or tv.text_color or '#425466' -%}
-{%- set border_color = tv.border or '#e6e6e6' -%}
-
-{%- set max_width = settings.max_width or '960px' -%}
-{%- set overlay_opacity = settings.overlay_opacity if settings.overlay_opacity is defined else 0.3 -%}
-{%- set overlay_opacity = overlay_opacity|float -%}
-{%- set play_button_size = settings.play_button_size or 80 -%}
-{%- set modal_id = 'video-modal-' ~ (range(10000, 99999) | random) -%}
-
-<section class="section-video-modal py-5" style="background:linear-gradient(180deg, var(--theme-band) 0%, var(--theme-background) 100%);">
-    <div class="container py-4">
-        {# Section header #}
-        {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5" data-animate>
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; color: {{ heading_color }};">
-                {{ t(settings.heading) }}
-            </h2>
-            {% endif %}
-            {% if settings.subheading %}
-            <p class="lead mx-auto mb-0" style="max-width: 580px; color: {{ text_color }}; line-height: 1.7;">
-                {{ t(settings.subheading) }}
-            </p>
-            {% endif %}
-        </div>
-        {% endif %}
-
-        {# Video thumbnail with play button #}
-        <div class="mx-auto" style="max-width: {{ max_width }};" data-animate>
-            <div class="video-thumbnail position-relative overflow-hidden" style="border-radius: var(--theme-radius-2xl); border: 1px solid {{ border_color }}; cursor: pointer; box-shadow: var(--theme-shadow-md);" data-toggle-modal="{{ modal_id }}">
-                <div class="ratio ratio-16x9">
-                    {% if settings.thumbnail %}
-                    <img src="{{ settings.thumbnail|image(1024) }}" srcset="{{ settings.thumbnail|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.thumbnail_alt or 'Video thumbnail') }}" style="object-fit: cover; transition: transform var(--theme-transition-slow);">
-                    {% else %}
-                    <div style="background: linear-gradient(135deg, {{ primary }} 0%, color-mix(in srgb, {{ primary }} 80%, {{ secondary }}) 100%);"></div>
-                    {% endif %}
-                </div>
-
-                {# Dark overlay #}
-                {% if overlay_opacity != 0 %}
-                <div class="position-absolute inset-0" style="background: color-mix(in srgb, {{ primary }} {{ (overlay_opacity * 100) | int }}%, transparent); transition: background var(--theme-transition-slow);"></div>
-                {% endif %}
-
-                {# Play button - clean, minimal #}
-                <div class="position-absolute top-50 start-50 translate-middle">
-                    <div class="play-button d-flex align-items-center justify-content-center" style="width: {{ play_button_size }}px; height: {{ play_button_size }}px; background: {{ settings.play_button_color or 'white' }}; border-radius: 50%; box-shadow: var(--theme-shadow-md); transition: all var(--theme-transition-slow);">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="{{ play_button_size * 0.35 | int }}" height="{{ play_button_size * 0.35 | int }}" fill="{{ secondary }}" viewBox="0 0 16 16" style="margin-left: 4px;">
-                            <path d="m11.596 8.697-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393z"/>
-                        </svg>
-                    </div>
-                </div>
-            </div>
-
-            {# Caption #}
-            {% if settings.caption %}
-            <p class="text-center mt-3 small" style="color: {{ text_color }};">{{ t(settings.caption) }}</p>
-            {% endif %}
-        </div>
+{#- Video pop-up: the still in a window with a glowing play button and a pulsing ring. The player is
+    written with data-src so a closed dialog fetches nothing; the website module's modal handler
+    swaps it in and out. -#}
+{%- set size = (settings.get('play_button_size') | int) or 76 -%}
+{%- set scrim = settings.get('overlay_opacity') -%}
+{%- if scrim is none or scrim == '' %}{% set scrim = 0.2 %}{% endif -%}
+<section class="cr-section cr-ground">
+  <div class="cr-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
+    {% endif %}
+    <div class="cr-video mx-auto" style="max-width: {{ (settings.max_width or '1040px') | css_px }};" data-cr-reveal>
+      <div class="cr-window">
+        <div class="cr-app-bar"><span class="cr-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+        <button type="button" class="cr-video-thumb" data-bs-toggle="modal" data-bs-target="#videoModal-{{ section_id }}" aria-label="{{ t('Play video') }}">
+          {% if settings.thumbnail %}<img src="{{ settings.thumbnail | image(1024) }}" srcset="{{ settings.thumbnail | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 70vw" alt="{{ t(settings.thumbnail_alt or 'Video thumbnail') }}" loading="lazy">{% endif %}
+          <span class="cr-video-scrim" style="opacity: {{ scrim | float }};"></span>
+          <span class="cr-play" style="width: {{ size }}px; height: {{ size }}px;{% if settings.play_button_color %} background: {{ settings.play_button_color }};{% endif %}"><i class="bi bi-play-fill" style="font-size: {{ (size * 0.45) | int }}px;" aria-hidden="true"></i></span>
+        </button>
+      </div>
+      {% if settings.caption %}<p class="cr-caption">{{ t(settings.caption) }}</p>{% endif %}
+    </div>
+  </div>
+  <div class="modal fade" id="videoModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl"><div class="modal-content bg-black border-0">
+      <div class="modal-header border-0 pb-0"><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="{{ t('Close') }}"></button></div>
+      <div class="modal-body p-0"><div class="ratio ratio-16x9">{{ video_player(settings, src_attr='data-src', force_autoplay=true, iframe_class='video-iframe', video_class='video-element') }}</div></div>
+    </div></div>
+  </div>
 </section>
-
-{# Video Modal #}
-<div id="{{ modal_id }}" class="video-modal-overlay position-fixed d-none" style="inset: 0; background: color-mix(in srgb, {{ primary }} 95%, transparent); z-index: 9999; backdrop-filter: blur(10px);">
-    <button class="modal-close position-absolute" aria-label="{{ t('Close') }}" style="top: 1.5rem; right: 1.5rem; width: 44px; height: 44px; background:rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: var(--theme-radius-xl); color: white; cursor: pointer; z-index: 10; transition: all var(--theme-transition);">
-        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
-            <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z"/>
-        </svg>
-    </button>
-
-    <div class="modal-content h-100 d-flex align-items-center justify-content-center p-4">
-        <div class="w-100" style="max-width: {{ max_width }};">
-            <div class="ratio ratio-16x9" style="border-radius: var(--theme-radius-xl); overflow: hidden; box-shadow: var(--theme-shadow-lg);">
-                <div class="video-container"></div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<style>
-.video-thumbnail:hover img {
-    transform: scale(1.05);
-}
-.video-thumbnail:hover .play-button {
-    transform: scale(1.1);
-    box-shadow: var(--theme-shadow-lg);
-}
-#{{ modal_id }} .modal-close:hover {
-    background: rgba(255, 255, 255, 0.2);
-    border-color: rgba(255, 255, 255, 0.3);
-}
-</style>
-
-<script>
-(function() {
-    const modal = document.getElementById('{{ modal_id }}');
-    const thumbnail = document.querySelector('[data-toggle-modal="{{ modal_id }}"]');
-    const closeBtn = modal.querySelector('.modal-close');
-    const videoContainer = modal.querySelector('.video-container');
-
-    // Built server-side by the shared `video_player` macro and injected on open, so this
-    // pack resolves a pasted link exactly as every other surface does. Rebuilding the embed
-    // URL in JS is what left this modal ignorant of anything but a bare video id, and it
-    // still spelled the provider's parameters a fourth time.
-    const playerHtml = {{ video_player(settings, force_autoplay=true)|string|tojson }};
-
-    function getVideoEmbed() {
-        return playerHtml.trim() || '<p style="color: white; text-align: center;">'
-            + {{ t('No video configured')|tojson }} + '</p>';
-    }
-
-    thumbnail.addEventListener('click', () => {
-        videoContainer.innerHTML = getVideoEmbed();
-        modal.classList.remove('d-none');
-        document.body.style.overflow = 'hidden';
-    });
-
-    function closeModal() {
-        modal.classList.add('d-none');
-        videoContainer.innerHTML = '';
-        document.body.style.overflow = '';
-    }
-
-    closeBtn.addEventListener('click', closeModal);
-
-    modal.addEventListener('click', (e) => {
-        if (e.target === modal || e.target.classList.contains('modal-content')) {
-            closeModal();
-        }
-    });
-
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !modal.classList.contains('d-none')) {
-            closeModal();
-        }
-    });
-})();
-</script>

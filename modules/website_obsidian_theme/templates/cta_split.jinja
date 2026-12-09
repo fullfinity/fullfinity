@@ -1,32 +1,19 @@
-{#- Obsidian: the call to action as a full-width plate.
-
-    Was `obs-split` again. A call to action that looks like every other two-column section on
-    the page is not a call to action, so this takes the full width, puts the photograph behind
-    the type rather than beside it, and centres one pair of buttons.
-
-    The type here is ALWAYS on-dark: the plate is a photograph under a heavy veil, so it is
-    dark in both palettes, and letting the heading inherit the palette's heading colour put a
-    near-black headline on a dark photograph — a headline nobody could read.
-
-    Vocabulary unchanged: heading, subheading, image, image_alt, image_position, show_buttons,
-    primary/secondary button text+link. -#}
-{%- set image_left = settings.image_position == 'left' -%}
-<section class="section-cta obs-plate{% if settings.image %} obs-plate-image{% endif %}{% if image_left %} obs-plate-start{% endif %}"
-         {% if settings.image %}style="background-image: url('{{ settings.image|image(2048) }}');"
-         role="img" aria-label="{{ t(settings.image_alt or settings.heading or '') }}"{% endif %}>
-    {% if settings.image %}<div class="obs-plate-veil"></div>{% endif %}
-    <div class="container obs-plate-inner" data-animate>
-        {% if settings.heading %}<h2 class="obs-plate-title">{{ t(settings.heading) }}</h2>{% endif %}
-        {% if settings.subheading %}<p class="obs-plate-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-        <div class="obs-plate-actions">
-            {% if settings.primary_button_text %}
-            <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
-            {% endif %}
-            {% if settings.secondary_button_text %}
-            <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
-            {% endif %}
-        </div>
-        {% endif %}
+{#- Call to action with image: the image bleeds to one edge of the page; the copy sits on the stage
+    beside it, the heading crossing the seam. -#}
+<section class="ob-cta-split ob-stage{% if settings.image_position == 'right' %} ob-cta-split--flip{% endif %}">
+  {% if settings.image %}
+  <div class="ob-cta-split-media">
+    <img src="{{ settings.image | image(1024) }}" srcset="{{ settings.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" loading="lazy">
+  </div>
+  {% endif %}
+  <div class="ob-cta-split-copy" data-ob-reveal>
+    {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+    {% if settings.subheading %}<p class="ob-lead mt-3">{{ t(settings.subheading) }}</p>{% endif %}
+    {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+    <div class="ob-actions mt-4">
+      {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}<i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>{% endif %}
+      {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="ob-link">{{ t(settings.secondary_button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
     </div>
+    {% endif %}
+  </div>
 </section>

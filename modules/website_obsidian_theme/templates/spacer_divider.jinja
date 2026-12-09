@@ -1,20 +1,14 @@
-{#- Obsidian Theme: Spacer / Divider -#}
-{% set h = settings.height or 60 %}
-{% set color = settings.line_color or 'var(--theme-border)' %}
-<section style="background: var(--theme-background);">
-  <div class="container{% if settings.full_width %}-fluid px-0{% endif %}">
-    {% if settings.style == 'line' %}
-    <div style="height: {{ (h // 2) }}px;"></div>
-    <hr style="margin: 0; border: 0; border-top: 1px solid {{ color }};">
-    <div style="height: {{ (h // 2) }}px;"></div>
-    {% elif settings.style == 'dots' %}
-    <div style="height: {{ (h // 2) }}px;"></div>
-    <div class="text-center"><span style="color: var(--theme-text_muted); letter-spacing: 1em;">&#8226;&#8226;&#8226;</span></div>
-    <div style="height: {{ (h // 2) }}px;"></div>
-    {% elif settings.style == 'gradient' %}
-    <div style="height: {{ h }}px; background: linear-gradient(to right, transparent, {{ color }}, transparent);"></div>
-    {% else %}
-    <div style="height: {{ h }}px;"></div>
+{#- Spacer / divider in the studio's grammar: a hairline rule, a row of crop marks, a wave drawn in a
+    single stroke, or a rule that fades in signal colour at its centre. Line Color overrides the rule
+    colour; Full Width runs it edge to edge. -#}
+{%- set h = (settings.height | int) or 64 -%}
+{%- set colour = settings.line_color or 'var(--theme-border)' -%}
+<div class="ob-divider ob-divider--{{ settings.style or 'spacer' }}" style="--ob-h: {{ h | css_px }}; --ob-line: {{ colour }};" aria-hidden="true">
+  <div class="{{ 'ob-divider-full' if settings.full_width else 'ob-wrap' }}">
+    {% if settings.style == 'line' %}<span class="ob-divider-line"></span>
+    {% elif settings.style == 'dots' %}<span class="ob-divider-marks"><i></i><i></i><i></i></span>
+    {% elif settings.style == 'wave' %}<svg viewBox="0 0 1200 40" preserveAspectRatio="none"><path d="M0,20 C100,0 200,40 300,20 S500,0 600,20 S800,40 900,20 S1100,0 1200,20" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+    {% elif settings.style == 'gradient' %}<span class="ob-divider-glow"></span>
     {% endif %}
   </div>
-</section>
+</div>

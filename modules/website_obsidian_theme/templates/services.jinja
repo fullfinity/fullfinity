@@ -1,40 +1,35 @@
-{#- Obsidian Theme: Services — the quiet grid, carrying a full offer.
-
-    A service is separable, so unlike the features index each one gets its own cell — but still
-    no card: the cell is marked by its picture and its type alone. `columns` drives the grid,
-    `hover_effect` opts a cell into a quiet surface tint, and `features_text` — newline-separated
-    in the editor — becomes the inclusions list; base declares all three and renders none. -#}
-{%- set cols = settings.columns or 3 -%}
-<section class="section-services" style="background: var(--theme-background); padding: 5rem 0;">
-    <div class="container">
-        {% if settings.heading or settings.subheading %}
-        <div class="obs-head" data-animate>
-            {% if settings.eyebrow %}<div class="obs-label">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-        <div class="obs-offers" style="--obs-cols: {{ cols }};">
-            {% for s in settings.services or [] %}
-            <div class="obs-offer{% if settings.hover_effect %} obs-offer-hover{% endif %}{% if s.featured %} obs-offer-featured{% endif %}"
-                 data-animate data-delay="{{ (loop.index0 % 3) * 60 }}">
-                {% if s.image %}<img src="{{ s.image|image(512) }}" srcset="{{ s.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 100vw, 33vw" alt="{{ t(s.title) }}" class="obs-offer-image">{% endif %}
-                {% if s.icon %}<i class="bi bi-{{ s.icon }} obs-quiet-icon" aria-hidden="true"></i>{% endif %}
-                <h3 class="obs-entry-title">{{ t(s.title) }}</h3>
-                {% if s.price %}<div class="obs-offer-price">{{ t(s.price) }}</div>{% endif %}
-                {% if s.description %}<p class="obs-entry-text">{{ t(s.description) }}</p>{% endif %}
-                {% if s.features_text %}
-                <ul class="obs-plan-list">
-                    {% for line in s.features_text.split('\n') %}
-                    {% if line.strip() %}<li>{{ t(line.strip()) }}</li>{% endif %}
-                    {% endfor %}
-                </ul>
-                {% endif %}
-                {% if s.button_text %}
-                <div class="mt-3"><a href="{{ s.button_link or '#' }}" class="btn {% if s.featured %}btn-primary{% else %}btn-outline-primary{% endif %}">{{ t(s.button_text) }}</a></div>
-                {% endif %}
-            </div>
-            {% endfor %}
-        </div>
+{#- Services: the numbered index. Each engagement is one ruled row (number, name, line, price);
+    hovering or focusing a row opens its detail and, with the hover effect on, floats its image
+    beside it. `columns` sets how many columns the detail's inclusions run in. The recommended
+    row carries a signal marker. -#}
+{%- set cols = (settings.columns | int) or 3 -%}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
     </div>
+    {% endif %}
+    <ol class="ob-index{% if settings.hover_effect %} ob-index--reveal{% endif %}">
+      {% for service in settings.get('services') or [] %}
+      <li class="ob-index-row{% if service.featured %} is-featured{% endif %}" tabindex="0" data-ob-reveal>
+        <span class="ob-num">{{ '%02d' | format(loop.index) }}</span>
+        <div class="ob-index-main">
+          <h3 class="ob-index-title">{% if service.icon %}<i class="bi bi-{{ service.icon }}" aria-hidden="true"></i>{% endif %}{{ t(service.title) }}{% if service.featured %}<span class="ob-tag ob-tag--signal">{{ t('Most asked for') }}</span>{% endif %}</h3>
+          {% if service.description %}<p class="ob-muted m-0">{{ t(service.description) }}</p>{% endif %}
+          <div class="ob-index-detail">
+            {% if service.features_text %}
+            <ul class="ob-dash" style="--ob-cols: {{ cols }};">{% for line in t(service.features_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>
+            {% endif %}
+            {% if service.button_text %}<a href="{{ service.button_link or '#' }}" class="ob-link">{{ t(service.button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+          </div>
+        </div>
+        {% if service.price %}<span class="ob-index-meta">{{ t(service.price) }}</span>{% endif %}
+        <i class="bi bi-arrow-up-right ob-index-arrow" aria-hidden="true"></i>
+        {% if settings.hover_effect and service.image %}<img class="ob-index-peek" src="{{ service.image | image(512) }}" alt="" loading="lazy">{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
 </section>

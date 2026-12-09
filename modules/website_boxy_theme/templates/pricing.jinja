@@ -1,62 +1,42 @@
-{#- Boxy: Pricing — one ruled slab, internally divided.
-
-    Base sets three separate floating cards with gutters between them. Here the plans are one
-    object: a single bordered block, carrying the theme's hard offset shadow once, split by
-    vertical 2px rules — so the eye compares across columns instead of hopping between three
-    detached boxes. The featured plan is marked by the band tint, not by an accent-coloured
-    border, which on square corners reads as a form error rather than a recommendation.
-
-    `show_toggle`/`yearly_price` are in the shared schema but the base template ignores both.
-    Rather than ship a JS price switcher in a theme whose whole point is that it has almost no
-    JS, the yearly figure is printed alongside the monthly one when the site has asked for the
-    toggle — the same information, no interaction to discover.
-    Vocabulary is the base module's: plans -> name/description/price/yearly_price/period/
-    features[].text/button_text/button_link/featured. -#}
-<section class="section-pricing">
-    <div class="container">
-        {% if settings.heading or settings.subheading %}
-        <div class="bx-slab-head">
-            {% if settings.heading %}<h2 class="bx-rail-heading">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="bx-rail-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        <div class="bx-slab" data-animate>
-            {% for plan in settings.plans or [] %}
-            <div class="bx-plan{% if plan.featured %} bx-plan-featured{% endif %}">
-                <div class="bx-plan-head">
-                    <h3 class="bx-plan-name">{{ t(plan.name) }}</h3>
-                    {% if plan.featured %}
-                    <span class="bx-plan-flag">{{ t('Most Popular') }}</span>
-                    {% endif %}
-                </div>
-
-                <div class="bx-plan-price">
-                    <span class="bx-plan-amount">{{ t(plan.price) }}</span>
-                    {% if plan.period %}<span class="bx-plan-period">/{{ t(plan.period) }}</span>{% endif %}
-                </div>
-                {% if settings.show_toggle and plan.yearly_price %}
-                <div class="bx-plan-alt">{{ t(plan.yearly_price) }} {{ t('billed yearly') }}</div>
-                {% endif %}
-
-                {% if plan.description %}
-                <p class="bx-plan-desc">{{ t(plan.description) }}</p>
-                {% endif %}
-
-                {% if plan.features %}
-                <ul class="bx-plan-list">
-                    {% for feature in plan.features %}
-                    <li>{{ t(feature.text) }}</li>
-                    {% endfor %}
-                </ul>
-                {% endif %}
-
-                <a href="{{ plan.button_link or '#' }}"
-                   class="btn {% if plan.featured %}btn-primary{% else %}btn-secondary{% endif %} bx-plan-cta">
-                    {{ t(plan.button_text or 'Get Started') }}
-                </a>
-            </div>
-            {% endfor %}
-        </div>
+{#- Pricing: plans as outlined cards; the featured one is painted in the van colour with a sticker. The
+    monthly/yearly switch is two radio buttons and a :has() rule, so it needs no script. -#}
+{%- set plans = settings.get('plans') or [] -%}
+{%- set has_yearly = plans | selectattr('yearly_price') | list -%}
+<section class="bx-sec bx-pricing">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--center">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    {% if settings.show_toggle and has_yearly %}
+    <div class="bx-switch" role="radiogroup" aria-label="{{ t('Billing period') }}">
+      <input type="radio" id="bx-m-{{ section_id }}" name="bx-bill-{{ section_id }}" checked>
+      <label for="bx-m-{{ section_id }}">{{ t('Monthly') }}</label>
+      <input type="radio" id="bx-y-{{ section_id }}" name="bx-bill-{{ section_id }}" class="bx-yearly">
+      <label for="bx-y-{{ section_id }}">{{ t('Yearly') }}</label>
     </div>
+    {% endif %}
+    <div class="bx-grid bx-plans" style="--bx-cols: {{ [[plans | length, 1] | max, 4] | min }};">
+      {% for plan in plans %}
+      <article class="bx-box bx-box--pad bx-plan{% if plan.featured %} bx-box--hivis bx-hivis{% endif %}">
+        {% if plan.featured %}<span class="bx-tag bx-tag--accent bx-service-flag">{{ t('Most popular') }}</span>{% endif %}
+        <h3 class="bx-h3">{{ t(plan.name) }}</h3>
+        {% if plan.description %}<p class="m-0 bx-muted">{{ t(plan.description) }}</p>{% endif %}
+        <div class="bx-price bx-num">
+          {% if settings.show_toggle and plan.yearly_price %}
+          <span class="bx-price-monthly"><b>{{ t(plan.price) }}</b>{% if plan.period %} <span>{{ t(plan.period) }}</span>{% endif %}</span>
+          <span class="bx-price-yearly"><b>{{ t(plan.yearly_price) }}</b> <span>{{ t('/year') }}</span></span>
+          {% else %}
+          <b>{{ t(plan.price) }}</b>{% if plan.period %} <span>{{ t(plan.period) }}</span>{% endif %}
+          {% endif %}
+        </div>
+        <ul class="bx-ticks">{% for feature in plan.features or [] %}<li>{{ t(feature.text) }}</li>{% endfor %}</ul>
+        <div class="mt-auto pt-2"><a href="{{ plan.button_link or '#' }}" class="btn {% if plan.featured %}btn-primary{% else %}bx-btn-ink{% endif %} w-100">{{ t(plan.button_text or 'Get Started') }}</a></div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
 </section>

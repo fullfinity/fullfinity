@@ -1,35 +1,34 @@
-{#- Business Theme: Features with image — numbered rows beside raised media.
-
-    The features reuse the numbered STACK row from the process section rather than inventing a
-    third way to present a list, with the picture opposite on this pack's elevation. -#}
-{%- set image_left = settings.image_position == 'left' -%}
-<section class="section-features py-5">
-    <div class="container py-4">
-        <div class="biz-split{% if image_left %} biz-split-flip{% endif %}">
-            <div data-animate>
-                {% if settings.eyebrow %}<div class="biz-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-                {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
-                {% if settings.subheading %}<p class="biz-sub mb-4">{{ t(settings.subheading) }}</p>{% endif %}
-                <div class="biz-stack">
-                    {% for f in settings.features or [] %}
-                    <div class="biz-row">
-                        <div>
-                            {% if f.icon %}<div class="biz-tile-icon"><i class="bi bi-{{ f.icon }}" aria-hidden="true"></i></div>
-                            {% else %}<div class="biz-row-number">{{ '%02d' % loop.index }}</div>{% endif %}
-                        </div>
-                        <div>
-                            <h3 class="biz-tile-title">{{ t(f.title) }}</h3>
-                            {% if f.description %}<p class="biz-tile-text">{{ t(f.description) }}</p>{% endif %}
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-            <div data-animate data-animate-delay="100">
-                {% if settings.image %}
-                <div class="biz-figure"><img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}"></div>
-                {% endif %}
-            </div>
-        </div>
+{#- Features with image: an engraved plate (or the owner's photograph) beside a ruled list, each line
+    led by a roundel icon. -#}
+{%- set img = (settings.image or '') | string -%}
+{%- set art = img.startswith('/website_business_theme/static/images/') and img.endswith('.svg') -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow or 'In practice') }}</span></div>
+    <div>
+      {% if settings.heading or settings.subheading %}
+      <header class="bz-head" data-bz-reveal>
+        {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      </header>
+      {% endif %}
+      <div class="bz-fwi{% if settings.image_position == 'left' %} bz-fwi--flip{% endif %}">
+        <ul class="bz-deflist" data-bz-reveal>
+          {% for feature in settings.get('features') or [] %}
+          <li>
+            <span class="bz-icon"><i class="bi bi-{{ feature.icon or 'check2' }}" aria-hidden="true"></i></span>
+            <div><h3 class="bz-h4">{{ t(feature.title) }}</h3>{% if feature.description %}<p>{{ t(feature.description) }}</p>{% endif %}</div>
+          </li>
+          {% endfor %}
+        </ul>
+        <figure class="bz-plate m-0" data-bz-reveal>
+          <div class="bz-plate-frame">
+            {% if img and not art %}<img src="{{ settings.image | image(1024) }}" srcset="{{ settings.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 45vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" loading="lazy">
+            {% else %}<div class="bz-art"><img src="{{ img or '/website_business_theme/static/images/bz-library.svg' }}" alt="{{ t(settings.image_alt or '') }}" loading="lazy"></div>{% endif %}
+          </div>
+          {% if settings.image_alt %}<figcaption class="bz-plate-cap"><span>{{ t('Plate II') }}</span><span>{{ t(settings.image_alt) }}</span></figcaption>{% endif %}
+        </figure>
+      </div>
     </div>
+  </div>
 </section>

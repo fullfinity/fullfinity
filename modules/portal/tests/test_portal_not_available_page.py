@@ -52,7 +52,9 @@ class TestPortalNotAvailablePage(TestCase):
 
     async def test_the_chooser_picks_the_portal_page_under_portal(self):
         real = web_page._get_web_controller
-        web_page._get_web_controller = lambda request: _ComposedPortal()
+        async def composed(request):
+            return _ComposedPortal()
+        web_page._get_web_controller = composed
         try:
             portal = await web_page.render_not_found_page(_Req("/portal/servers/3"))
             elsewhere = await web_page.render_not_found_page(_Req("/blog/no-such-post"))

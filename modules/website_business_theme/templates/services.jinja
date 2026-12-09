@@ -1,43 +1,39 @@
-{#- Business Theme: Services — the bento tile, carrying a full offer.
-
-    Same tile as the features section, because these are the same kind of block and two
-    grammars would read as two sites. What differs is what a tile holds: a picture bleeding to
-    its edge, a price, the inclusions, and the thing you click. `columns` drives the grid,
-    `hover_effect` opts a tile into the lift, and `features_text` — newline-separated in the
-    editor — becomes the inclusions list; base declares all three and renders none. -#}
-{%- set cols = settings.columns or 3 -%}
-<section class="section-services py-5">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="biz-head" data-animate>
-            {% if settings.eyebrow %}<div class="biz-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="biz-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-        <div class="biz-offers" style="--biz-cols: {{ cols }};">
-            {% for s in settings.services or [] %}
-            <div class="biz-tile biz-offer{% if s.featured %} biz-offer-featured{% endif %}{% if not settings.hover_effect %} biz-no-lift{% endif %}"
-                 data-animate data-animate-delay="{{ (loop.index0 % 3) * 60 }}">
-                {% if s.image %}<img src="{{ s.image|image(512) }}" srcset="{{ s.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 100vw, 33vw" alt="{{ t(s.title) }}" class="biz-offer-image">{% endif %}
-                {% if s.icon %}<div class="biz-tile-icon"><i class="bi bi-{{ s.icon }}" aria-hidden="true"></i></div>{% endif %}
-                <h3 class="biz-tile-title">{{ t(s.title) }}</h3>
-                {% if s.price %}<div class="biz-offer-price">{{ t(s.price) }}</div>{% endif %}
-                {% if s.description %}<p class="biz-tile-text">{{ t(s.description) }}</p>{% endif %}
-                {% if s.features_text %}
-                <ul class="biz-plan-list">
-                    {% for line in s.features_text.split('\n') %}
-                    {% if line.strip() %}<li><i class="bi bi-check-lg" aria-hidden="true"></i><span>{{ t(line.strip()) }}</span></li>{% endif %}
-                    {% endfor %}
-                </ul>
-                {% endif %}
-                {% if s.button_text %}
-                <div class="biz-tile-cta">
-                    <a href="{{ s.button_link or '#' }}" class="btn {% if s.featured %}btn-primary{% else %}btn-secondary{% endif %}">{{ t(s.button_text) }}</a>
-                </div>
-                {% endif %}
-            </div>
-            {% endfor %}
-        </div>
+{#- Services as engagement letters: a card per engagement with a ruled top, the fee in tabular
+    numerals, what it includes as hairline-ticked lines, and a quiet link at the foot. -#}
+{%- set services = settings.get('services') or [] -%}
+<section class="bz-sec bz-sec--band">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t('Engagements') }}</span></div>
+    <div>
+      {% if settings.heading or settings.subheading %}
+      <header class="bz-head bz-head--split" data-bz-reveal>
+        {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      </header>
+      {% endif %}
+      <div class="bz-cards" style="--bz-cols: {{ (settings.columns | int) or 3 }};">
+        {% for service in services %}
+        {%- set img = (service.image or '') | string -%}
+        {%- set art = img.startswith('/website_business_theme/static/images/') and img.endswith('.svg') -%}
+        <article class="bz-card{% if settings.hover_effect %} bz-card--hover{% endif %}{% if service.featured %} bz-card--featured{% endif %}" data-bz-reveal>
+          {% if img %}
+            {% if art %}<div class="bz-art" aria-hidden="true"><img src="{{ img }}" alt=""></div>
+            {% else %}<div class="bz-card-img"><img src="{{ service.image | image(512) }}" srcset="{{ service.image | image_srcset(512, 1024) }}" sizes="(max-width: 767px) 100vw, 33vw" alt="{{ t(service.title or '') }}" loading="lazy"></div>{% endif %}
+          {% endif %}
+          <div class="d-flex justify-content-between align-items-start gap-3">
+            {% if service.icon and not img %}<span class="bz-icon"><i class="bi bi-{{ service.icon }}" aria-hidden="true"></i></span>{% endif %}
+            {% if service.featured %}<span class="bz-badge ms-auto">{{ t('Most retained') }}</span>{% endif %}
+          </div>
+          <h3 class="bz-h3">{{ t(service.title) }}</h3>
+          {% if service.description %}<p>{{ t(service.description) }}</p>{% endif %}
+          {% if service.price %}<div class="bz-price bz-num"><b>{{ t(service.price) }}</b></div>{% endif %}
+          {% if service.features_text %}
+          <ul class="bz-ticks">{% for line in t(service.features_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>
+          {% endif %}
+          {% if service.button_text %}<div class="bz-card-foot"><a href="{{ service.button_link or '#' }}" class="bz-link">{{ t(service.button_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+        </article>
+        {% endfor %}
+      </div>
     </div>
+  </div>
 </section>

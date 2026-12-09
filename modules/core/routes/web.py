@@ -28,7 +28,7 @@ from jinja2 import Environment
 
 from fullfinity.engine.base import env_ctx, get_config, get_model, elevate
 from fullfinity.engine.controller import Controller
-from fullfinity.engine.module_registry import get_installed_modules, get_module_frontend_js
+from fullfinity.engine.module_registry import get_installed_modules, get_module_frontend_scripts
 from fullfinity.engine.api.auth import authenticate_guest, get_cookie_settings
 from fullfinity.engine.jinja_filters import install_translation_global, untrusted_environment
 
@@ -503,7 +503,8 @@ class WebController(Controller):
 
         # Get module JS files for installed modules (in dependency order)
         installed_modules = get_installed_modules(current_db) if current_db else {"core"}
-        module_js = get_module_frontend_js(installed_modules)
+        # Page-wide scripts are tags; island-only ones load when the page draws their islands.
+        module_js, island_scripts = get_module_frontend_scripts(installed_modules)
 
         # User-menu items for the base-template auth dropdown. Each owning module
         # contributes its own entries here (never hardcoded in the template), so
@@ -563,6 +564,7 @@ class WebController(Controller):
             "page_js": page.custom_js if hasattr(page, "custom_js") and page.custom_js else [],
             # Module JS files (loaded in dependency order)
             "module_js": module_js,
+            "island_scripts": island_scripts,
             # Page info
             "page": page,
             "title": page.name,

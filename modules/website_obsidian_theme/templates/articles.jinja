@@ -1,0 +1,36 @@
+{#- Articles: the studio journal. The newest note leads on a large cover; the rest follow as index
+    rows beside it, each with its category, date and reading time on a rule and a small cover. -#}
+{%- set articles = settings.get('articles') or [] -%}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading or settings.view_all_text %}
+    <div class="ob-head" data-ob-reveal>
+      <div>
+        {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      </div>
+      <div class="ob-head-side">
+        {% if settings.subheading %}<p class="ob-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.view_all_text %}<a href="{{ settings.view_all_link or '#' }}" class="ob-link mt-3">{{ t(settings.view_all_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+    {% macro meta(a) -%}
+    <span class="ob-article-meta">{% if a.category %}<b>{{ t(a.category) }}</b>{% endif %}{% if a.date %}<span>{{ t(a.date) }}</span>{% endif %}{% if a.reading_time %}<span>{{ t(a.reading_time) }}</span>{% endif %}</span>
+    {%- endmacro %}
+    <div class="ob-journal">
+      {% for a in articles %}
+      <a href="{{ a.link or '#' }}" class="ob-article{% if loop.first %} ob-article--lead{% endif %}" data-ob-reveal>
+        <span class="ob-article-cover">
+          {% if a.image %}<img src="{{ a.image | image(1024 if loop.first else 512) }}" srcset="{{ a.image | image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 100vw, {{ '55vw' if loop.first else '15vw' }}" alt="" loading="lazy">{% else %}<span class="ob-case-plate" aria-hidden="true">{{ '%02d' | format(loop.index) }}</span>{% endif %}
+        </span>
+        <span class="ob-article-body">
+          {{ meta(a) }}
+          <span class="ob-article-title">{{ t(a.title or '') }}</span>
+          {% if a.excerpt %}<span class="ob-muted ob-article-excerpt">{{ t(a.excerpt) }}</span>{% endif %}
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>

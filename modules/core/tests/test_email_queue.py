@@ -57,6 +57,28 @@ class TestEmailQueueCreation(EmailQueueTestBase):
         self.assertEqual(entry.delivery_channel, "Email")
         self.assertEqual(entry.direction, "Outbound")
 
+    async def test_a_plain_text_body_is_sent_as_paragraphs_with_its_links(self):
+        # Delivery sends HTML: plain text with blank lines between paragraphs arrived as one
+        # run-on block with a bare, unclickable link.
+        entry = await get_model("Message").queue_email(
+            author=self.author, contact_emails=["test@example.com"], subject="Back",
+            body="Your server is responding again.\n\nYour page: https://example.com/s?a=1&b=2.",
+            layout="Branded",
+        )
+        self.assertEqual(
+            entry.content,
+            "<p>Your server is responding again.</p><p>Your page: "
+            '<a href="https://example.com/s?a=1&amp;b=2">https://example.com/s?a=1&amp;b=2</a>.</p>',
+        )
+
+    async def test_an_html_body_is_left_as_written(self):
+        body = '<p>Hi,</p>\n\n<p>See <a href="https://example.com">this</a>.</p>'
+        entry = await get_model("Message").queue_email(
+            author=self.author, contact_emails=["test@example.com"], subject="Hi", body=body,
+            layout="Branded",
+        )
+        self.assertEqual(entry.content, body)
+
     async def test_queue_email_stores_recipients(self):
         Message = get_model("Message")
         entry = await Message.queue_email(

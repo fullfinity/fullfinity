@@ -1,0 +1,85 @@
+# Employees ask for their own advances and see them (and their direct reports'); HR sees all.
+# Approving is the line manager's or an HR manager's; paying out, recording a repayment and
+# writing off are the HR manager's (EmployeeAdvance enforces both in its methods). Movements
+# are written only by those methods — everyone reads them, nobody types one.
+
+# --- EmployeeAdvance ---
+- data_type: ModelAccess
+  name: Employee Advance Access (Employee)
+  identifier: hr_advance_user_access
+  model: EmployeeAdvance
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Employee Advance Access (HR Manager)
+  identifier: hr_advance_manager_access
+  model: EmployeeAdvance
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- AdvanceMovement (read-only ledger) ---
+- data_type: ModelAccess
+  name: Advance Movement Access (Employee)
+  identifier: hr_advance_movement_user_access
+  model: AdvanceMovement
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+
+# --- Record rules: own and direct reports; HR sees all ---
+- data_type: RecordRule
+  identifier: hr_advance_own_rule
+  name: 'Employee Advance: own and direct reports'
+  model: EmployeeAdvance
+  groups: [[set, [hr_user]]]
+  rule: Q(employee__user__id__eq=uid) | Q(employee__manager__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+- data_type: RecordRule
+  identifier: hr_advance_all_rule
+  name: 'Employee Advance: HR sees all'
+  model: EmployeeAdvance
+  groups: [[set, [hr_assistant]]]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  identifier: hr_advance_movement_own_rule
+  name: 'Advance Movement: own and direct reports'
+  model: AdvanceMovement
+  groups: [[set, [hr_user]]]
+  rule: Q(advance__employee__user__id__eq=uid) | Q(advance__employee__manager__user__id__eq=uid)
+  read_perm: true
+- data_type: RecordRule
+  identifier: hr_advance_movement_all_rule
+  name: 'Advance Movement: HR sees all'
+  model: AdvanceMovement
+  groups: [[set, [hr_assistant]]]
+  rule: Q(id__gte=0)
+  read_perm: true
+# --- The accounting team sees every advance: they are assets on its balance sheet ---
+- data_type: RecordRule
+  identifier: hr_advance_accounting_rule
+  name: 'Employee Advance: accounting sees all'
+  model: EmployeeAdvance
+  groups: [[set, [invoicing_bookkeeper]]]
+  rule: Q(id__gte=0)
+  read_perm: true
+- data_type: RecordRule
+  identifier: hr_advance_movement_accounting_rule
+  name: 'Advance Movement: accounting sees all'
+  model: AdvanceMovement
+  groups: [[set, [invoicing_bookkeeper]]]
+  rule: Q(id__gte=0)
+  read_perm: true

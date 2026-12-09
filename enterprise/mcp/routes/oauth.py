@@ -404,7 +404,7 @@ class McpOAuthController(Controller):
         """
         from fullfinity.engine.web_page import _get_web_controller
 
-        web = _get_web_controller(request)
+        web = await _get_web_controller(request)
         path = "oauth/mcp/authorize"
         web._current_request = request
         web._preview_mode = False

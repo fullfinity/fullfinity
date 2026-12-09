@@ -39,3 +39,31 @@ class TestTenantDbRoles(TestCase):
             self.assertEqual(pw, db.tenant_db_password("saas_acme_1"))
         finally:
             db.per_tenant_roles_enabled = orig
+
+
+class TestTenantRoleExistsWithItsDatabase(TestCase):
+    async def test_creating_a_database_creates_its_role_with_it(self):
+        """The schema build connects as the tenant role, so the role must exist the moment the
+        database does. Created afterwards (by the deploy agent, once the build had finished), the
+        build asked for a role nobody had made yet, and no workspace on a SaaS node could be
+        created at all."""
+        import secrets
+
+        name = f"dev_scratch_role_{secrets.token_hex(4)}"
+        manager = db.DatabaseManager()
+        made = []
+
+        async def record(db_name):
+            made.append(db_name)
+
+        orig = db.create_tenant_role
+        db.create_tenant_role = record
+        try:
+            await manager.create_database(name)
+            self.assertEqual(made, [name])
+            # Adopting a database that already exists makes sure of its role too.
+            await manager.create_database(name)
+            self.assertEqual(made, [name, name])
+        finally:
+            db.create_tenant_role = orig
+            await manager.drop_database(name)

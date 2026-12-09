@@ -1,0 +1,26 @@
+{#- Before and After: each project's two pictures side by side, labelled. Works without script;
+    a theme may turn the pair into a slider. -#}
+<section class="py-5">
+  <div class="container">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="text-center mb-5 mx-auto" style="max-width: 46rem;">
+      {% if settings.eyebrow %}<p class="text-uppercase small fw-semibold text-primary mb-2">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="display-6 fw-bold mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead text-muted mb-0">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    {% for p in settings.get('projects') or [] %}
+    <figure class="mb-5">
+      <div class="row g-2">
+        {% for side, label in ((p.before, settings.before_label or t('Before')), (p.after, settings.after_label or t('After'))) %}
+        <div class="col-6 position-relative">
+          {% if side %}<img src="{{ side|image(1024) }}" srcset="{{ side|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 767px) 50vw, 40vw" alt="{{ t(p.alt or p.title or '') }}" class="img-fluid rounded-3 w-100" style="aspect-ratio: 4 / 3; object-fit: cover;" loading="lazy">{% else %}<div class="rounded-3 bg-body-tertiary border" style="aspect-ratio: 4 / 3;"></div>{% endif %}
+          <span class="badge text-bg-dark position-absolute top-0 start-0 m-3">{{ t(label) }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% if p.title or p.details %}<figcaption class="d-flex justify-content-between mt-2"><span class="fw-semibold">{{ t(p.title or '') }}</span><span class="text-muted small">{{ t(p.details or '') }}</span></figcaption>{% endif %}
+    </figure>
+    {% endfor %}
+  </div>
+</section>

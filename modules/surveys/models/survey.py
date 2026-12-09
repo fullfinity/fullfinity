@@ -150,10 +150,11 @@ class Survey(Model):
                 record["public_token"] = secrets.token_urlsafe(24)
         return await super().create(records)
 
-    @Model.calculate("responses", "responses__state", "responses__score_percentage")
+    @Model.calculate("responses", "responses__state", "responses__score_percentage",
+                     "responses__is_test")
     async def _compute_stats(self):
         for survey in self:
-            responses = survey.responses or []
+            responses = [r for r in (survey.responses or []) if not r.is_test]
             completed = [r for r in responses if r.state == "Completed"]
             survey.response_count = len(responses)
             survey.completed_count = len(completed)
@@ -200,6 +201,24 @@ class Survey(Model):
         if not self.public_token:
             await self.update(public_token=secrets.token_urlsafe(24))
         return {"type": "url", "url": f"/survey/s/{self.public_token}", "target": "new"}
+
+    async def action_test_run(self):
+        """Take the survey yourself, as a test run: in any state, past its access mode, its
+        one-response rule and any module's attempt rules (a course's enrollment and attempt
+        limit), and counted nowhere — see `SurveyResponse.is_test`."""
+        if not self.public_token:
+            await self.update(public_token=secrets.token_urlsafe(24))
+        return {"type": "url", "url": f"/survey/test/{self.public_token}", "target": "new"}
+
+    async def discard_finished_test_runs(self, respondent):
+        """Delete this person's submitted test runs of this survey, so each new test run starts
+        clean and old ones do not pile up. One still in progress is kept: reloading the page
+        resumes it, with its clock and its drawn questions."""
+        if respondent is None:
+            return
+        await get_model("SurveyResponse").filter(
+            survey=self.id, respondent=respondent.id, is_test=True, state__ne="In Progress",
+        ).delete()
 
     async def action_send_invites(self):
         """Queue an invitation email (with a personal link) for every unsent
@@ -266,7 +285,7 @@ class Survey(Model):
 
         SurveyResponse = get_model("SurveyResponse")
         responses = await SurveyResponse.filter(
-            survey=self.id, state="Completed",
+            survey=self.id, state="Completed", is_test=False,
         ).order_by("completed_at ASC").prefetch_related(
             "answers", "answers__selected_choices", "respondent",
         ).all()
@@ -303,7 +322,7 @@ class Survey(Model):
     async def action_view_responses(self):
         return await get_action(
             identifier="survey_responses_action",
-            global_filter=f"Q(survey={self.id})",
+            global_filter=f"Q(survey={self.id}) & Q(is_test=False)",
         )
 
     async def action_view_invites(self):
@@ -334,7 +353,7 @@ class Survey(Model):
         real_questions = [q for q in questions if not _is_section(q)]
 
         SurveyResponse = get_model("SurveyResponse")
-        responses = await SurveyResponse.filter(survey=self.id).prefetch_related(
+        responses = await SurveyResponse.filter(survey=self.id, is_test=False).prefetch_related(
             "answers", "answers__selected_choices",
         ).all()
         completed = [r for r in responses if r.state == "Completed"]
@@ -562,23 +581,27 @@ class Survey(Model):
         """
         return bool(self.time_limit) or bool(self.question_count)
 
-    async def start_sitting(self, respondent=None, invite=None, email=None, ip_address=None):
+    async def start_sitting(self, respondent=None, invite=None, email=None, ip_address=None,
+                            test=False):
         """Open (or resume) this respondent's sitting and return its response.
 
         A respondent with a sitting still running gets it back — reloading the page neither
         restarts the clock nor draws a new set of questions. One whose time ran out has it
         graded first, on what they saved. Raises `UserError` when the survey is closed or a
         module refuses the attempt (see `_sitting_refusal`).
+
+        A `test` sitting is a test run (`SurveyResponse.is_test`): it starts in any state, no
+        module is asked whether it may, and none is told it started.
         """
-        if self.state != "Open":
+        if self.state != "Open" and not test:
             raise UserError(t("This survey is not currently accepting responses."))
         SurveyResponse = get_model("SurveyResponse")
-        identified = self.access_mode != "Anyone with the link"
-        running = await self.running_sitting(respondent=respondent, invite=invite)
+        identified = test or self.access_mode != "Anyone with the link"
+        running = await self.running_sitting(respondent=respondent, invite=invite, test=test)
         if running is not None:
             return running
 
-        refusal = await self._sitting_refusal(respondent)
+        refusal = None if test else await self._sitting_refusal(respondent)
         if refusal:
             raise UserError(refusal)
 
@@ -592,15 +615,17 @@ class Survey(Model):
             "survey": self.id,
             "respondent": respondent.id if respondent and identified else None,
             "invite": invite.id if invite else None,
-            "email": email if identified else None,
-            "ip_address": await self._respondent_ip(ip_address),
+            "email": email if identified and not test else None,
+            "ip_address": None if test else await self._respondent_ip(ip_address),
             "response_token": secrets.token_urlsafe(24),
             "state": "In Progress",
             "started_at": now,
             "question_ids": drawn,
             "deadline": now + timedelta(minutes=self.time_limit) if self.time_limit else None,
+            "is_test": test,
         }]))[0]
-        await self._on_sitting_started(response)
+        if not test:
+            await self._on_sitting_started(response)
         return response
 
     async def _on_sitting_started(self, response):
@@ -609,18 +634,19 @@ class Survey(Model):
         attempt is."""
         return None
 
-    async def running_sitting(self, respondent=None, invite=None):
+    async def running_sitting(self, respondent=None, invite=None, test=False):
         """The respondent's sitting still within its time, or None — grading, on the way, any
-        whose time ran out. Never starts one: a page can ask this without spending an attempt."""
+        whose time ran out. Never starts one: a page can ask this without spending an attempt.
+        A test run and a real attempt are never each other's sitting."""
         SurveyResponse = get_model("SurveyResponse")
-        if respondent and self.access_mode != "Anyone with the link":
+        if respondent and (test or self.access_mode != "Anyone with the link"):
             owner = Q(respondent=respondent.id)
         elif invite:
             owner = Q(invite=invite.id)
         else:
             return None
         for running in await SurveyResponse.filter(
-            Q(survey=self.id) & Q(state="In Progress") & owner
+            Q(survey=self.id) & Q(state="In Progress") & Q(is_test=test) & owner
         ).order_by("id DESC").all():
             if running.is_past_deadline():
                 await self.finish_sitting(running)
@@ -639,7 +665,8 @@ class Survey(Model):
 
     async def finish_sitting(self, response):
         """Grade a sitting whose time ran out, on the answers saved before it did."""
-        return await self.record_response({}, response_token=response.response_token)
+        return await self.record_response(
+            {}, response_token=response.response_token, test=response.is_test)
 
     async def cron_finish_expired_sittings(cls):
         """Grade the sittings abandoned after their time ran out.
@@ -907,7 +934,7 @@ class Survey(Model):
 
     # ------------------------------------------------------------------ recording
     async def record_response(self, payload, respondent=None, invite=None,
-                              email=None, response_token=None, ip_address=None):
+                              email=None, response_token=None, ip_address=None, test=False):
         """The single, authoritative submission entry point (reused by every
         public route and by tests).
 
@@ -915,6 +942,11 @@ class Survey(Model):
         question type — see ``_normalize_answer``). Returns the completed
         ``SurveyResponse``. Raises ``UserError``/``ValidationError`` on any
         server-side violation; the client is never trusted for branching.
+
+        A `test` submission is a test run (`SurveyResponse.is_test`): accepted in any state,
+        past the one-response rule, graded, and then counted nowhere — no certificate is
+        issued and no module's completion hook runs. A test token never resumes a real
+        response, nor a real token a test run.
         """
         SurveyResponse = get_model("SurveyResponse")
         SurveyAnswer = get_model("SurveyAnswer")
@@ -926,7 +958,7 @@ class Survey(Model):
         late = False
         if await self.needs_sitting():
             sitting = await SurveyResponse.filter(
-                response_token=response_token, survey=self.id, state="In Progress",
+                response_token=response_token, survey=self.id, state="In Progress", is_test=test,
             ).first() if response_token else None
             if sitting is None:
                 raise UserError(t("Open this survey from its page to answer it."))
@@ -936,7 +968,7 @@ class Survey(Model):
                 payload = await sitting.saved_payload()
         # A sitting whose time ran out is graded even if the survey closed meanwhile: the
         # attempt happened, and leaving it open would leave it ungraded for ever.
-        if self.state == "Closed" and not late:
+        if self.state == "Closed" and not late and not test:
             raise UserError(t("This survey is closed and no longer accepting responses."))
         payload = {int(k): v for k, v in (payload or {}).items()}
 
@@ -974,26 +1006,19 @@ class Survey(Model):
         ).exists():
             raise UserError(t("This response has already been submitted."))
 
-        # 5. Enforce the one-response rule.
-        await self._enforce_response_limit(invite=invite, email=email)
+        # 5. Enforce the one-response rule (a test run is not a response it counts).
+        if not test:
+            await self._enforce_response_limit(invite=invite, email=email)
 
         # 6. Resume an in-progress response by token, or open a new one.
         response = None
         if response_token:
             response = await SurveyResponse.filter(
-                response_token=response_token, survey=self.id, state="In Progress",
+                response_token=response_token, survey=self.id, state="In Progress", is_test=test,
             ).first()
         if response is None:
-            response = (await SurveyResponse.create([{
-                "survey": self.id,
-                "respondent": (respondent.id if respondent and self.access_mode != "Anyone with the link" else None),
-                "invite": invite.id if invite else None,
-                "email": email if self.access_mode != "Anyone with the link" else None,
-                "ip_address": await self._respondent_ip(ip_address),
-                "response_token": secrets.token_urlsafe(24),
-                "state": "In Progress",
-                "started_at": utc_now(),
-            }]))[0]
+            response = (await SurveyResponse.create([self._new_response_vals(
+                respondent, invite, email, await self._respondent_ip(ip_address), test)]))[0]
         else:
             # Resuming: drop any prior partial answers and re-persist cleanly.
             await SurveyAnswer.filter(response=response.id).delete()
@@ -1017,6 +1042,10 @@ class Survey(Model):
         # 9. Certification + invite bookkeeping.
         if invite:
             await invite.mark_completed(response)
+        if test:
+            # Graded, and nothing more: a certificate is a credential and the hooks act on real
+            # results (a lead, course progress, an exam credit).
+            return response
         if self.is_certification and completion.get("is_passed") and self.certificate_report_id:
             await response.issue_certificate()
 
@@ -1024,6 +1053,23 @@ class Survey(Model):
         # response via __inherit__ without patching this method.
         await self._on_response_completed(response)
         return response
+
+    def _new_response_vals(self, respondent, invite, email, ip_address, test):
+        """The values a response opened by a submission or an autosave starts with. A test run
+        always names who is testing (to resume it and to clear it away) and keeps nothing
+        else about them."""
+        identified = self.access_mode != "Anyone with the link"
+        return {
+            "survey": self.id,
+            "respondent": respondent.id if respondent and (identified or test) else None,
+            "invite": invite.id if invite else None,
+            "email": email if identified and not test else None,
+            "ip_address": None if test else ip_address,
+            "response_token": secrets.token_urlsafe(24),
+            "state": "In Progress",
+            "started_at": utc_now(),
+            "is_test": test,
+        }
 
     async def _foreign_file_answers(self, questions, norm):
         """The file-upload questions whose answer references an attachment that was NOT
@@ -1087,11 +1133,12 @@ class Survey(Model):
         return records
 
     async def save_partial(self, payload, respondent=None, invite=None,
-                           email=None, response_token=None, ip_address=None):
+                           email=None, response_token=None, ip_address=None, test=False):
         """Autosave an in-progress response (no required-validation, no grading)
         so a respondent can resume later. Returns the SurveyResponse (its
-        ``response_token`` is the resume handle), or None if not open."""
-        if self.state != "Open":
+        ``response_token`` is the resume handle), or None if not open. A `test` save belongs
+        to a test run, which is saved in any state."""
+        if self.state != "Open" and not test:
             return None
         SurveyResponse = get_model("SurveyResponse")
         SurveyAnswer = get_model("SurveyAnswer")
@@ -1100,7 +1147,7 @@ class Survey(Model):
             # Only into the respondent's own running sitting, and never after its time is up —
             # a save that arrives late must not change what is graded.
             sitting = await SurveyResponse.filter(
-                response_token=response_token, survey=self.id, state="In Progress",
+                response_token=response_token, survey=self.id, state="In Progress", is_test=test,
             ).first() if response_token else None
             if sitting is None or sitting.is_past_deadline():
                 return sitting
@@ -1122,19 +1169,11 @@ class Survey(Model):
         response = None
         if response_token:
             response = await SurveyResponse.filter(
-                response_token=response_token, survey=self.id, state="In Progress",
+                response_token=response_token, survey=self.id, state="In Progress", is_test=test,
             ).first()
         if response is None:
-            response = (await SurveyResponse.create([{
-                "survey": self.id,
-                "respondent": (respondent.id if respondent and self.access_mode != "Anyone with the link" else None),
-                "invite": invite.id if invite else None,
-                "email": email if self.access_mode != "Anyone with the link" else None,
-                "ip_address": await self._respondent_ip(ip_address),
-                "response_token": secrets.token_urlsafe(24),
-                "state": "In Progress",
-                "started_at": utc_now(),
-            }]))[0]
+            response = (await SurveyResponse.create([self._new_response_vals(
+                respondent, invite, email, await self._respondent_ip(ip_address), test)]))[0]
         else:
             await SurveyAnswer.filter(response=response.id).delete()
         await self._write_answers(response, questions, norm, allowed=None)
@@ -1149,14 +1188,14 @@ class Survey(Model):
             return
         if mode == "One per invitation" and invite is not None:
             existing = await SurveyResponse.filter(
-                Q(invite=invite.id) & Q(state="Completed"),
+                Q(invite=invite.id) & Q(state="Completed") & Q(is_test=False),
                 survey=self.id,
             ).first()
             if existing:
                 raise UserError(t("This invitation has already been used to respond."))
         if mode == "One per email" and email:
             existing = await SurveyResponse.filter(
-                Q(email__iexact=email) & Q(state="Completed"),
+                Q(email__iexact=email) & Q(state="Completed") & Q(is_test=False),
                 survey=self.id,
             ).first()
             if existing:

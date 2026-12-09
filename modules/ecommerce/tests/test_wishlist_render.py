@@ -156,3 +156,14 @@ class TestWishlistRender(TestCase):
 
         self.assertIn(f"{self.BASE_PRICE + self.SURCHARGE:,.0f} ¥", html)
         self.assertNotIn(f"{self.BASE_PRICE:,.0f} ¥", html)
+
+    async def test_card_opens_the_saved_products_page(self):
+        """The image and the name both lead to the product, as on every other storefront
+        card — the card used to offer only Add to Cart and Remove, with no way back to the
+        product a shopper had saved."""
+        with elevate():
+            await self.product.update(website_slug="wishlist-render-product")
+        html = await self._render()
+
+        self.assertIn('class="product-card-link" href="/shop/product/wishlist-render-product"', html)
+        self.assertIn('<a href="/shop/product/wishlist-render-product">', html)

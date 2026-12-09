@@ -1,50 +1,58 @@
-{#- Crisp Theme: Centred hero — a narrow measure and a lot of air.
-
-    Still centred, because that is what the section is called and what a site owner picking it
-    expects. What changes is the proportion: the heading runs at display scale on a measure
-    deliberately narrower than the container, the sub sits narrower still, and the space around
-    it does the work that a background panel would do in the base template.
-
-    `heading_color`/`subheading_color` are this pack's own additions and override the palette
-    per section.
-    Vocabulary is the base module's plus those two: eyebrow, heading, subheading,
-    background_image, overlay_opacity, show_buttons, primary/secondary button text+link. -#}
-{%- set bg_video = settings.get('video_url')|video -%}
-{#- A video is media too: the pack's image classes, scrim and light type all key on
-    `has_bg`, so a hero with a video and no poster must not be styled as if bare. -#}
-{%- set has_bg = settings.background_image or bg_video -%}
-{%- set overlay = settings.overlay_opacity if settings.overlay_opacity is not none else 0.5 -%}
-{%- set hc = settings.heading_color -%}
-{%- set sc = settings.subheading_color -%}
-
-{# `hero-with-bg` is this pack's OWN class for a hero carrying a photograph and is what its
-   taller padding keys on, including the first-section rule that compensates the pull under
-   the navbar. `crisp-masthead-image` carries this variant's colour and veil rules; it does
-   not replace that class, and omitting it left a photographic hero with plain-hero spacing. #}
-<section class="position-relative overflow-hidden section-hero crisp-masthead{% if has_bg %} hero-with-bg crisp-masthead-image{% endif %}"
-         {% if settings.background_image and not bg_video %}style="background-image: url('{{ settings.background_image|image(2048) }}');"{% endif %}>
-    {{ background_video(settings, scrim=0) }}
-    {% if has_bg %}<div class="crisp-veil" style="opacity: {{ overlay }};"></div>{% endif %}
-
-    <div class="container crisp-masthead-inner">
-        <div class="crisp-masthead-block" data-animate>
-            {% if settings.eyebrow %}<div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}
-            <h1 class="crisp-masthead-title"{% if hc %} style="color: {{ hc }};"{% endif %}>{{ t(settings.heading) }}</h1>
-            {% endif %}
-            {% if settings.subheading %}
-            <p class="crisp-masthead-sub"{% if sc %} style="color: {{ sc }};"{% endif %}>{{ t(settings.subheading) }}</p>
-            {% endif %}
-            {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-            <div class="crisp-actions crisp-actions-center">
-                {% if settings.primary_button_text %}
-                <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
-                {% endif %}
-                {% if settings.secondary_button_text %}
-                <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
-                {% endif %}
-            </div>
-            {% endif %}
-        </div>
+{#- Hero, centred: the pill eyebrow, a large tight headline and the two buttons on the dot-grid
+    ground with the glow behind them, then the product window rising from below the fold. A
+    background picture or video turns it into a full-bleed poster instead, read under a scrim. -#}
+{%- set scrim = settings.get('overlay_opacity') -%}
+{%- if scrim is none or scrim == '' %}{% set scrim = 0.55 %}{% endif -%}
+{%- set scrim = scrim | float -%}
+{%- set bg_video = settings.get('video_url') | video -%}
+{%- set poster = settings.background_image or bg_video -%}
+<section class="cr-hero cr-hero--center{% if poster %} cr-hero--poster{% else %} cr-ground{% endif %}"
+  {%- if settings.background_image and not bg_video %} style="background-image: linear-gradient(rgba(0, 0, 0, {{ scrim }}), rgba(0, 0, 0, {{ scrim }})), url('{{ settings.background_image | image(2048) }}');"{% endif %}>
+  {{ background_video(settings, scrim=scrim) }}
+  <div class="cr-wrap cr-hero-copy" data-cr-reveal>
+    {% if settings.eyebrow %}<span class="cr-pill"><span class="cr-pill-dot" aria-hidden="true"></span>{{ t(settings.eyebrow) }}</span>{% endif %}
+    {% if settings.heading %}<h1 class="cr-display">{{ t(settings.heading) }}</h1>{% endif %}
+    {% if settings.subheading %}<p class="cr-lead cr-lead--lg">{{ t(settings.subheading) }}</p>{% endif %}
+    {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+    <div class="cr-actions justify-content-center">
+      {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg cr-shine">{{ t(settings.primary_button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+      {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-lg {% if poster %}btn-outline-light{% else %}btn-outline-dark{% endif %}">{{ t(settings.secondary_button_text) }}</a>{% endif %}
     </div>
+    {% endif %}
+  </div>
+  {% if not poster %}
+  <div class="cr-wrap">
+    <div class="cr-stage" data-cr-reveal>
+      <div class="cr-frame cr-beam" aria-hidden="true">
+        <div class="cr-app">
+          <div class="cr-app-bar"><span class="cr-dots"><i></i><i></i><i></i></span><span class="cr-app-url"><i class="bi bi-lock-fill"></i><span class="cr-sk" style="--w: 7rem;"></span></span><kbd class="cr-kbd" data-fig="⌘K"></kbd></div>
+          <div class="cr-app-body">
+            <div class="cr-app-side"><b class="cr-app-logo"></b><i class="is-on"></i><i></i><i></i><i></i><i></i><i class="cr-gap"></i><i></i><i></i></div>
+            <div class="cr-app-main">
+              <div class="cr-app-head"><span class="cr-sk cr-sk--strong" style="--w: 9rem;"></span><span class="cr-app-tabs"><i class="is-on"></i><i></i><i></i></span></div>
+              <div class="cr-app-kpis">
+                <div><span class="cr-sk" style="--w: 60%;"></span><b data-fig="$84.2k"></b><em data-fig="+12.4%"></em></div>
+                <div><span class="cr-sk" style="--w: 70%;"></span><b data-fig="98.6%"></b><em data-fig="+3.1%"></em></div>
+                <div class="d-none d-md-grid"><span class="cr-sk" style="--w: 50%;"></span><b data-fig="2.4d"></b><em data-fig="−5.0d"></em></div>
+              </div>
+              <div class="cr-app-chart">
+                <svg viewBox="0 0 400 120" preserveAspectRatio="none">
+                  <defs><linearGradient id="crArea-{{ section_id }}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: var(--theme-primary); stop-opacity: 0.32;"/><stop offset="1" style="stop-color: var(--theme-primary); stop-opacity: 0;"/></linearGradient></defs>
+                  <path class="cr-chart-area" d="M0 96 C30 92 50 70 80 74 S130 88 160 64 S210 40 240 48 S290 30 320 26 S370 16 400 8 L400 120 L0 120 Z" fill="url(#crArea-{{ section_id }})"/>
+                  <path class="cr-chart-prev" d="M0 104 C40 100 70 92 110 94 S170 80 210 82 S280 66 320 62 S370 52 400 46"/>
+                  <path class="cr-chart-line" d="M0 96 C30 92 50 70 80 74 S130 88 160 64 S210 40 240 48 S290 30 320 26 S370 16 400 8"/>
+                </svg>
+              </div>
+              <div class="cr-app-rows">
+                <div><i></i><span class="cr-sk" style="--w: 38%;"></span><span class="cr-tag cr-tag--new"></span><b data-fig="$1,240"></b></div>
+                <div><i></i><span class="cr-sk" style="--w: 30%;"></span><span class="cr-tag cr-tag--fix"></span><b data-fig="$318"></b></div>
+                <div><i></i><span class="cr-sk" style="--w: 44%;"></span><span class="cr-tag"></span><b data-fig="$2,906"></b></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
 </section>

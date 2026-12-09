@@ -1,22 +1,17 @@
-{#- Obsidian Theme: Content split — prose at a measure, picture unframed.
-
-    Shares the split hero's construction. `content` is richtext from the builder and is emitted
-    with `| sanitize_html`, as base does. -#}
-{%- set image_left = settings.image_position != 'right' -%}
-<section class="section-content" style="background: var(--theme-background); padding: 5rem 0;">
-    <div class="container">
-        <div class="obs-split{% if image_left %} obs-split-flip{% endif %}">
-            <div data-animate>
-                {% if settings.eyebrow %}<div class="obs-label mb-3">{{ t(settings.eyebrow) }}</div>{% endif %}
-                {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
-                {% if settings.content %}<div class="obs-prose">{{ t(settings.content) | sanitize_html }}</div>{% endif %}
-                {% if settings.button_text %}
-                <div class="obs-actions"><a href="{{ settings.button_link or '#' }}" class="btn btn-primary">{{ t(settings.button_text) }}</a></div>
-                {% endif %}
-            </div>
-            <div data-animate data-delay="100">
-                {% if settings.image %}<img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" class="obs-figure">{% endif %}
-            </div>
-        </div>
+{#- Content with image: the text column and a framed image, offset against each other. -#}
+<section class="ob-section">
+  <div class="ob-wrap">
+    <div class="ob-split ob-split--even{% if settings.image_position == 'left' %} ob-split--flip{% endif %}">
+      <div class="ob-split-copy" data-ob-reveal>
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.content %}<div class="ob-prose mt-3">{{ settings.content | sanitize_html }}</div>{% endif %}
+        {% if settings.button_text %}<a href="{{ settings.button_link or '#' }}" class="ob-link mt-3">{{ t(settings.button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+      </div>
+      {% if settings.image %}
+      <figure class="ob-split-media ob-split-media--offset" data-ob-reveal>
+        <div class="ob-frame"><img class="ob-media" src="{{ settings.image | image(1024) }}" srcset="{{ settings.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" loading="lazy"></div>
+      </figure>
+      {% endif %}
     </div>
+  </div>
 </section>

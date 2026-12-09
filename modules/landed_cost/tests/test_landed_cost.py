@@ -79,7 +79,7 @@ class LandedCostTestBase(TestCase):
         """lines: list of (product, amount, split_method)."""
         LandedCost = get_model("LandedCost")
         LandedCostLine = get_model("LandedCostLine")
-        lc = await LandedCost.create(company=self.company, currency=self.currency)
+        lc = await LandedCost.create(company=self.company, applies_to="Receipts", currency=self.currency)
         await lc.update(transfers=[["link", t.id] for t in transfers])
         for product, amount, split in lines:
             await LandedCostLine.create(
@@ -147,7 +147,7 @@ class TestLandedCost(LandedCostTestBase):
     async def test_validate_requires_cost_line(self):
         transfer = await self._receipt([(self.variant_a, 5, 10.0)])
         LandedCost = get_model("LandedCost")
-        lc = await LandedCost.create(company=self.company, currency=self.currency)
+        lc = await LandedCost.create(company=self.company, applies_to="Receipts", currency=self.currency)
         await lc.update(transfers=[["link", transfer.id]])
         with self.assertRaises(UserError):
             await lc.action_validate()
@@ -254,3 +254,23 @@ class TestCreateFromVendorBill(TestCase):
         )
         with self.assertRaises(UserError):
             await bill.action_create_landed_cost()
+
+
+class TestLandedCostAppliesToMigration(LandedCostTestBase):
+    async def test_ledger_data_1_earlier_landed_costs_apply_to_receipts(self):
+        """Every landed cost from before `applies_to` listed receipts. Whatever the column
+        was filled with on upgrade (the default answers Purchase Orders once Purchase is
+        installed), the step puts them back on Receipts so recomputing keeps their receipts."""
+        from fullfinity.engine.context import env_ctx
+        from fullfinity.engine.models import Model
+        from fullfinity.modules.landed_cost.migrations import landed_costs_say_what_they_apply_to
+
+        transfer = await self._receipt([(self.variant_a, 2, 10.0)])
+        lc = await self._make_lc([transfer], [(self.freight, 10.0, "By Value")])
+        await Model.flush()
+        await env_ctx.get().conn.execute(
+            "UPDATE landedcost SET applies_to = 'Something Else' WHERE id = $1", lc.id
+        )
+        await landed_costs_say_what_they_apply_to(env_ctx.get())
+        row = await env_ctx.get().conn.fetchrow("SELECT applies_to FROM landedcost WHERE id = $1", lc.id)
+        self.assertEqual(row["applies_to"], "Receipts")

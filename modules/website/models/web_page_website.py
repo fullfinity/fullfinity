@@ -597,6 +597,68 @@ class WebsitePageSection(Model):
         hint="A locked section (a page's dynamic core) can be configured but not deleted or moved.",
     )
 
+    async def create(cls, records):
+        """A new section takes its template's sample text for every setting it was not given.
+
+        Sample text is a starting point, copied in here and owned by the section from then on;
+        a render never reads it (see `merge_section_settings`), so a theme switch or a theme
+        update cannot change what this section says. Every route creates through here — the
+        builder, `create_from_template`, a module's or the demo's data file — so a section a
+        data file seeded with only its picture still starts with its words. A value the caller
+        gave always wins."""
+        await cls._take_sample_text(records)
+        return await super().create(records)
+
+    async def update(cls, records, **vals):
+        """Settings written over a section keep the sample text for what they leave out.
+
+        A data file that manages a page writes its section's `settings_data` again on every
+        module update, with only the keys it sets — so the sample text copied in at creation
+        would be lost and those settings render blank. So a data file's write takes the same
+        fill as `create`. Every other write (the builder, an upgrade step, code) stores
+        exactly what it was given."""
+        from_file = any(record.ctx.get("from_data_file") for record in records or [])
+        if "settings_data" not in vals or not records or not from_file:
+            return await super().update(records, **vals)
+        updated = []
+        for record in records:
+            filled = [{
+                "template_identifier": vals.get("template_identifier", record.template_identifier),
+                "page": record.page_id,
+                "settings_data": vals["settings_data"],
+            }]
+            await cls._take_sample_text(filled)
+            updated.extend(await super().update(
+                [record], **{**vals, "settings_data": filled[0]["settings_data"]}
+            ))
+        return RecordList(updated)
+
+    async def _take_sample_text(cls, records):
+        """Fill each record's `settings_data` from the sample text of the template its site
+        DRAWS (see `drawn_template`). A value the record already has always wins."""
+        from fullfinity.modules.website._section_settings import (
+            drawn_template, sample_settings, site_theme_module_id,
+        )
+
+        Page = get_model("WebPage")
+        with elevate():
+            for record in records:
+                identifier = record.get("template_identifier")
+                if not identifier:
+                    continue
+                page = record.get("page")
+                page_id = page.id if isinstance(page, Model) else page
+                site_id = None
+                if page_id:
+                    page_record = await Page.filter(id=page_id).first()
+                    site_id = page_record.website_id if page_record else None
+                template = await drawn_template(identifier, await site_theme_module_id(site_id))
+                if template is None:
+                    continue
+                settings = sample_settings(template)
+                settings.update(record.get("settings_data") or {})
+                record["settings_data"] = settings
+
     async def create_from_template(
         cls,
         template_identifier: str,
@@ -647,14 +709,9 @@ class WebsitePageSection(Model):
             existing = await cls.filter(**{f"{owner_field}__id__eq": owner_id}).count()
             order = existing + 1
 
-        # The page owns its words from the moment the section is added: a content default is
-        # STARTER COPY seeded here, not a render-time fallback (see `content_setting_keys` — a
-        # fallback let one page's heading appear on another). Schema-level defaults are seeded
-        # too, so starter copy works whichever half of the schema declares it.
-        starter = dict(template.default_settings or {})
-        for entry in template.schema or []:
-            if isinstance(entry, dict) and entry.get("content") and "default" in entry:
-                starter.setdefault(entry["id"], entry["default"])
+        # The sample text is copied in by `create`, from the copy of the template the page's
+        # theme draws, never read at render.
+        starter = {}
 
         # Create section - only store identifier and settings (no template content copy)
         section_data = {
@@ -678,6 +735,19 @@ class WebsitePageSection(Model):
             await self.page.fetch_related("website")
             return self.page.website
         return None
+
+    @Model.client_callable
+    async def starting_settings(self):
+        """The settings this section would start with if it were added now: the sample text of
+        the template its site draws — what the builder's Reset to defaults puts back.
+
+        Asked of `_take_sample_text`, the step every new section goes through, so a reset and a
+        newly added section cannot start from different words. Writes nothing; the builder
+        saves the result like any edit."""
+        records = [{"template_identifier": self.template_identifier, "page": self.page_id,
+                    "settings_data": {}}]
+        await type(self)._take_sample_text(records)
+        return records[0]["settings_data"]
 
     @Model.client_callable
     async def render_preview(self, settings: dict = None):
@@ -750,14 +820,11 @@ class WebsitePageSection(Model):
                 pass
 
         # Use provided settings or stored settings
-        default_settings = template_record.default_settings or {}
         user_settings = settings if settings is not None else (self.settings_data or {})
 
         # Resolve the merchant's copy to the reader's language BEFORE the merge, so no theme
         # template has to change: `{{ t(settings.heading) }}` receives a value already in the
-        # right language and `t()` passes it through. The `default_settings` half keeps going
-        # through `t()` for real, which is correct — those strings are shipped by the module
-        # and shared by every section that uses the template.
+        # right language and `t()` passes it through.
         if settings is None:
             user_settings = overlay_json(
                 self.translations,
@@ -766,9 +833,11 @@ class WebsitePageSection(Model):
                 self.translatable_setting_keys(template_record.schema),
             )
 
-        from fullfinity.modules.website._settings_safety import safe_link_settings
+        from fullfinity.modules.website._section_settings import merge_section_settings
 
-        merged_settings = safe_link_settings(template_record.schema, {**default_settings, **user_settings})
+        # The live page's merge, so the builder shows exactly what the page will: setting
+        # defaults under the section's own values, never the template's sample text.
+        merged_settings = merge_section_settings(template_record, user_settings)
 
         try:
             # The same data the live page draws, for the settings being edited — so changing

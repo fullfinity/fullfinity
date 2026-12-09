@@ -1,0 +1,155 @@
+# Advances recovered from pay, on payslips of their own (Sophie Laurent and Daniel Okafor
+# have no other payslips in the Payroll demo, so these are their whole pay history).
+# Payslip figures follow the Standard Employee structure — basic 70%, housing 20%,
+# transport 10% of wage; pension 5% (employee and employer) — plus the advance recovery.
+
+# ══════ A loan halfway through its recovery: 6,000 over six months, three taken ══════
+- data_type: EmployeeAdvance
+  identifier: demo_hr_advance_laurent_loan
+  kind: Loan
+  employee: demo_employee_sophie_laurent
+  amount: 6000.0
+  date: "2026-08-20"
+  reason: Deposit on a new flat.
+  recovery_method: Payroll Deduction
+  instalment_basis: Number of Instalments
+  instalment_count: 6
+  recovery_start: "2026-09-01"
+  state: Open
+  apply_once: true
+- {data_type: AdvanceMovement, identifier: demo_hr_advance_laurent_paid, advance: demo_hr_advance_laurent_loan, kind: Disbursement, date: "2026-08-25", amount: 6000.0, apply_once: true}
+
+# ══════ A salary advance fully recovered on one payslip ══════
+- data_type: EmployeeAdvance
+  identifier: demo_hr_advance_okafor_salary
+  kind: Salary Advance
+  employee: demo_employee_daniel_okafor
+  amount: 1500.0
+  date: "2026-10-06"
+  reason: Family emergency travel.
+  recovery_method: Payroll Deduction
+  instalment_basis: Number of Instalments
+  instalment_count: 1
+  recovery_start: "2026-10-01"
+  state: Settled
+  apply_once: true
+- {data_type: AdvanceMovement, identifier: demo_hr_advance_okafor_paid, advance: demo_hr_advance_okafor_salary, kind: Disbursement, date: "2026-10-07", amount: 1500.0, apply_once: true}
+
+# ══════ A loan carried in from before the system: 2,400 left at cut-over, six to go ══════
+- data_type: EmployeeAdvance
+  identifier: demo_hr_advance_khan_opening
+  kind: Loan
+  employee: demo_employee_aisha_khan
+  amount: 2400.0
+  date: "2026-11-30"
+  is_opening_balance: true
+  reason: Education loan taken in 2025; 2,400 still owed at cut-over.
+  recovery_method: Payroll Deduction
+  instalment_basis: Number of Instalments
+  instalment_count: 6
+  recovery_start: "2026-12-01"
+  state: Open
+  apply_once: true
+- {data_type: AdvanceMovement, identifier: demo_hr_advance_khan_opening_balance, advance: demo_hr_advance_khan_opening, kind: Opening Balance, date: "2026-11-30", amount: 2400.0, apply_once: true}
+
+# ── The payslips that recovered them ──
+
+- data_type: Payslip
+  identifier: demo_hr_payslip_laurent_2026_09
+  employee: demo_employee_sophie_laurent
+  contract: demo_hr_contract_laurent
+  date_from: "2026-09-01"
+  date_to: "2026-09-30"
+  state: Locked
+  settlement_type: Regular
+  gross: 9500.0
+  total_deductions: 1475.0
+  net: 8025.0
+  employer_cost: 475.0
+  amount_paid: 8025.0
+  payment_date: "2026-09-30"
+  payment_reference: BANK-2026-09-PAYROLL
+  apply_once: true
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_09_basic, payslip: demo_hr_payslip_laurent_2026_09, code: basic, name: Basic Salary, component_type: Base, amount: 6650.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_09_housing, payslip: demo_hr_payslip_laurent_2026_09, code: housing, name: Housing Allowance, component_type: Allowance, amount: 1900.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_09_transport, payslip: demo_hr_payslip_laurent_2026_09, code: transport, name: Transport Allowance, component_type: Allowance, amount: 950.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_09_pension, payslip: demo_hr_payslip_laurent_2026_09, code: pension, name: Pension Contribution, component_type: Deduction, amount: 475.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_09_employer_pension, payslip: demo_hr_payslip_laurent_2026_09, code: employer_pension, name: Employer Pension, component_type: Employer Contribution, amount: 475.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_09_advance, payslip: demo_hr_payslip_laurent_2026_09, code: advance_recovery, name: Loan recovery — Sophie Laurent, component_type: Deduction, amount: 1000.0, employee_advance: demo_hr_advance_laurent_loan, settles_account_role: employee_advances, apply_once: true}
+- {data_type: AdvanceMovement, identifier: demo_hr_payslip_laurent_2026_09_movement, advance: demo_hr_advance_laurent_loan, kind: Payroll Deduction, date: "2026-09-30", amount: -1000.0, payslip: demo_hr_payslip_laurent_2026_09, apply_once: true}
+
+
+- data_type: Payslip
+  identifier: demo_hr_payslip_laurent_2026_10
+  employee: demo_employee_sophie_laurent
+  contract: demo_hr_contract_laurent
+  date_from: "2026-10-01"
+  date_to: "2026-10-31"
+  state: Locked
+  settlement_type: Regular
+  gross: 9500.0
+  total_deductions: 1475.0
+  net: 8025.0
+  employer_cost: 475.0
+  amount_paid: 8025.0
+  payment_date: "2026-10-31"
+  payment_reference: BANK-2026-10-PAYROLL
+  apply_once: true
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_10_basic, payslip: demo_hr_payslip_laurent_2026_10, code: basic, name: Basic Salary, component_type: Base, amount: 6650.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_10_housing, payslip: demo_hr_payslip_laurent_2026_10, code: housing, name: Housing Allowance, component_type: Allowance, amount: 1900.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_10_transport, payslip: demo_hr_payslip_laurent_2026_10, code: transport, name: Transport Allowance, component_type: Allowance, amount: 950.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_10_pension, payslip: demo_hr_payslip_laurent_2026_10, code: pension, name: Pension Contribution, component_type: Deduction, amount: 475.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_10_employer_pension, payslip: demo_hr_payslip_laurent_2026_10, code: employer_pension, name: Employer Pension, component_type: Employer Contribution, amount: 475.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_10_advance, payslip: demo_hr_payslip_laurent_2026_10, code: advance_recovery, name: Loan recovery — Sophie Laurent, component_type: Deduction, amount: 1000.0, employee_advance: demo_hr_advance_laurent_loan, settles_account_role: employee_advances, apply_once: true}
+- {data_type: AdvanceMovement, identifier: demo_hr_payslip_laurent_2026_10_movement, advance: demo_hr_advance_laurent_loan, kind: Payroll Deduction, date: "2026-10-31", amount: -1000.0, payslip: demo_hr_payslip_laurent_2026_10, apply_once: true}
+
+
+- data_type: Payslip
+  identifier: demo_hr_payslip_laurent_2026_11
+  employee: demo_employee_sophie_laurent
+  contract: demo_hr_contract_laurent
+  date_from: "2026-11-01"
+  date_to: "2026-11-30"
+  state: Locked
+  settlement_type: Regular
+  gross: 9500.0
+  total_deductions: 1475.0
+  net: 8025.0
+  employer_cost: 475.0
+  amount_paid: 8025.0
+  payment_date: "2026-11-30"
+  payment_reference: BANK-2026-11-PAYROLL
+  apply_once: true
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_11_basic, payslip: demo_hr_payslip_laurent_2026_11, code: basic, name: Basic Salary, component_type: Base, amount: 6650.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_11_housing, payslip: demo_hr_payslip_laurent_2026_11, code: housing, name: Housing Allowance, component_type: Allowance, amount: 1900.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_11_transport, payslip: demo_hr_payslip_laurent_2026_11, code: transport, name: Transport Allowance, component_type: Allowance, amount: 950.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_11_pension, payslip: demo_hr_payslip_laurent_2026_11, code: pension, name: Pension Contribution, component_type: Deduction, amount: 475.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_11_employer_pension, payslip: demo_hr_payslip_laurent_2026_11, code: employer_pension, name: Employer Pension, component_type: Employer Contribution, amount: 475.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_laurent_2026_11_advance, payslip: demo_hr_payslip_laurent_2026_11, code: advance_recovery, name: Loan recovery — Sophie Laurent, component_type: Deduction, amount: 1000.0, employee_advance: demo_hr_advance_laurent_loan, settles_account_role: employee_advances, apply_once: true}
+- {data_type: AdvanceMovement, identifier: demo_hr_payslip_laurent_2026_11_movement, advance: demo_hr_advance_laurent_loan, kind: Payroll Deduction, date: "2026-11-30", amount: -1000.0, payslip: demo_hr_payslip_laurent_2026_11, apply_once: true}
+
+
+- data_type: Payslip
+  identifier: demo_hr_payslip_okafor_2026_10
+  employee: demo_employee_daniel_okafor
+  contract: demo_hr_contract_okafor
+  date_from: "2026-10-01"
+  date_to: "2026-10-31"
+  state: Locked
+  settlement_type: Regular
+  gross: 8200.0
+  total_deductions: 1910.0
+  net: 6290.0
+  employer_cost: 410.0
+  amount_paid: 6290.0
+  payment_date: "2026-10-31"
+  payment_reference: BANK-2026-10-PAYROLL
+  apply_once: true
+- {data_type: PayslipLine, identifier: demo_hr_payslip_okafor_2026_10_basic, payslip: demo_hr_payslip_okafor_2026_10, code: basic, name: Basic Salary, component_type: Base, amount: 5740.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_okafor_2026_10_housing, payslip: demo_hr_payslip_okafor_2026_10, code: housing, name: Housing Allowance, component_type: Allowance, amount: 1640.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_okafor_2026_10_transport, payslip: demo_hr_payslip_okafor_2026_10, code: transport, name: Transport Allowance, component_type: Allowance, amount: 820.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_okafor_2026_10_pension, payslip: demo_hr_payslip_okafor_2026_10, code: pension, name: Pension Contribution, component_type: Deduction, amount: 410.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_okafor_2026_10_employer_pension, payslip: demo_hr_payslip_okafor_2026_10, code: employer_pension, name: Employer Pension, component_type: Employer Contribution, amount: 410.0, apply_once: true}
+- {data_type: PayslipLine, identifier: demo_hr_payslip_okafor_2026_10_advance, payslip: demo_hr_payslip_okafor_2026_10, code: advance_recovery, name: Salary Advance recovery — Daniel Okafor, component_type: Deduction, amount: 1500.0, employee_advance: demo_hr_advance_okafor_salary, settles_account_role: employee_advances, apply_once: true}
+- {data_type: AdvanceMovement, identifier: demo_hr_payslip_okafor_2026_10_movement, advance: demo_hr_advance_okafor_salary, kind: Payroll Deduction, date: "2026-10-31", amount: -1500.0, payslip: demo_hr_payslip_okafor_2026_10, apply_once: true}
+

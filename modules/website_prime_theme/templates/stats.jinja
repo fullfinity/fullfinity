@@ -1,20 +1,18 @@
-{#- Prime: stats — the numbers that answer "can I rely on you".
-
-    Years in business, jobs completed, average response time, warranty length. Big figure in
-    the accent, label under it, on the tinted band so the row reads as a single claim rather
-    than four cards.
-
-    Vocabulary is the base module's (stats[].value/label, heading). -#}
-<section class="section-band">
-  <div class="container">
-    {% if settings.heading %}
-    <div class="prime-section-head"><h2>{{ t(settings.heading) }}</h2></div>
+{#- Stats: each figure in a soft organic badge, the label beneath. -#}
+{%- set stats = settings.get('stats') or [] -%}
+<section class="pm-sec">
+  <div class="pm-wrap">
+    {% if settings.heading or settings.subheading %}
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
     {% endif %}
-    <div class="row g-4 text-center">
-      {% for stat in settings.stats or [] %}
-      <div class="col-6 col-lg-3">
-        <div class="prime-stat-value">{{ stat.value }}</div>
-        <div class="prime-stat-label">{{ t(stat.label or '') }}</div>
+    <div class="pm-stats" style="--pm-n: {{ [[stats | length, 1] | max, 5] | min }};">
+      {% for stat in stats %}
+      <div class="pm-stat" data-pm-reveal>
+        <span class="pm-stat-badge">{{ t(stat.value) }}</span>
+        {% if stat.label %}<p>{{ t(stat.label) }}</p>{% endif %}
       </div>
       {% endfor %}
     </div>

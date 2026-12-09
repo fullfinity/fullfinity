@@ -196,3 +196,31 @@ class TestExistingBalancesAreUnchanged(OpeningBalanceBase):
         # Capped: full at the cap by the allocation, −8 refills to the cap within days,
         # then the future leave comes off it.
         self.assertEqual(await self._balance(emp, capped, as_of), 19.0)
+
+
+class TestOpeningBalancesImport(OpeningBalanceBase):
+    """A migration records one opening per employee and type, so they arrive as a spreadsheet
+    through the list's import — by name, with the source as its readable text."""
+
+    async def test_a_spreadsheet_of_openings_imports_and_sets_the_balances(self):
+        from fullfinity.engine.api.api import import_file
+        emp = await self._emp(hire_date=HIRED)
+        ltype = await self._accruing()
+        body = {
+            "fields": ["employee", "time_off_type", "date", "quantity", "source"],
+            "data": [
+                ["Employee", "Time Off Type", "Date", "Quantity", "Source"],
+                [emp.name, ltype.name, "01/01/2026", "14", "Opening Balance"],
+            ],
+            "date_format": "MM/DD/YYYY",
+        }
+        result = await import_file("TimeOffLedger", body)
+        self.assertEqual(result["summary"]["created"], 1, result)
+        self.assertEqual(result["summary"]["errors"], 0, result)
+        self.assertEqual(await self._balance(emp, ltype, D), 14.0)
+
+        # The same file again is refused row by row: one opening per employee, type and day.
+        again = await import_file("TimeOffLedger", body)
+        self.assertEqual(again["summary"]["created"], 0, again)
+        self.assertEqual(again["summary"]["errors"], 1, again)
+        self.assertEqual(await self._balance(emp, ltype, D), 14.0)

@@ -1,49 +1,46 @@
-{#- Business Theme: Pricing — the recommended plan is physically larger.
-
-    Emphasis by SCALE, which is this pack's device: the featured plan is taller and more
-    elevated than its neighbours rather than merely tinted, so it wins at a glance across a
-    wide screen. The plans are centre-aligned on that taller card so the difference reads as
-    deliberate rather than as a layout error.
-
-    `show_toggle`/`yearly_price` are declared in the shared schema and the base template
-    ignores both; the yearly figure is printed under the monthly one when the toggle is asked
-    for, rather than shipping a JS price switcher.
-    Vocabulary is the base module's: heading, subheading, show_toggle, plans ->
-    name/description/price/yearly_price/period/features[].text/button_text/button_link/featured. -#}
-<section class="section-pricing py-5">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="biz-head biz-head-center" data-animate>
-            {% if settings.eyebrow %}<div class="biz-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="biz-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-        <div class="biz-plans" data-animate>
-            {% for plan in settings.plans or [] %}
-            <div class="biz-plan{% if plan.featured %} biz-plan-featured{% endif %}">
-                {% if plan.featured %}<span class="biz-plan-flag">{{ t('Most Popular') }}</span>{% endif %}
-                <h3 class="biz-plan-name">{{ t(plan.name) }}</h3>
-                <div class="biz-plan-price">
-                    <span class="biz-plan-amount">{{ t(plan.price) }}</span>
-                    {% if plan.period %}<span class="biz-plan-period">/{{ t(plan.period) }}</span>{% endif %}
-                </div>
-                {% if settings.show_toggle and plan.yearly_price %}
-                <div class="biz-plan-alt">{{ t(plan.yearly_price) }} {{ t('billed yearly') }}</div>
-                {% endif %}
-                {% if plan.description %}<p class="biz-plan-desc">{{ t(plan.description) }}</p>{% endif %}
-                {% if plan.features %}
-                <ul class="biz-plan-list">
-                    {% for f in plan.features %}
-                    <li><i class="bi bi-check-lg" aria-hidden="true"></i><span>{{ t(f.text) }}</span></li>
-                    {% endfor %}
-                </ul>
-                {% endif %}
-                <a href="{{ plan.button_link or '#' }}" class="btn {% if plan.featured %}btn-primary{% else %}btn-secondary{% endif %} biz-plan-cta">
-                    {{ t(plan.button_text or 'Get Started') }}
-                </a>
-            </div>
-            {% endfor %}
-        </div>
+{#- Fee arrangements: plans as engagement cards, the recommended one topped in brass, fees in tabular
+    numerals. The monthly/yearly switch is two radio buttons and a :has() rule, so it needs no script. -#}
+{%- set plans = settings.get('plans') or [] -%}
+{%- set has_yearly = plans | selectattr('yearly_price') | list -%}
+<section class="bz-sec bz-pricing">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow or 'Fees') }}</span></div>
+    <div>
+      {% if settings.heading or settings.subheading %}
+      <header class="bz-head bz-head--split" data-bz-reveal>
+        {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      </header>
+      {% endif %}
+      {% if settings.show_toggle and has_yearly %}
+      <div class="bz-switch" role="radiogroup" aria-label="{{ t('Billing period') }}">
+        <input type="radio" id="bz-m-{{ section_id }}" name="bz-bill-{{ section_id }}" checked>
+        <label for="bz-m-{{ section_id }}">{{ t('Monthly') }}</label>
+        <input type="radio" id="bz-y-{{ section_id }}" name="bz-bill-{{ section_id }}" class="bz-yearly">
+        <label for="bz-y-{{ section_id }}">{{ t('Yearly') }}</label>
+      </div>
+      {% endif %}
+      <div class="bz-plans" style="--bz-n: {{ [[plans | length, 1] | max, 4] | min }};">
+        {% for plan in plans %}
+        <article class="bz-card bz-plan{% if plan.featured %} bz-card--featured{% endif %}" data-bz-reveal>
+          <div class="d-flex justify-content-between align-items-center gap-2">
+            <h3 class="bz-h3">{{ t(plan.name) }}</h3>
+            {% if plan.featured %}<span class="bz-badge">{{ t('Recommended') }}</span>{% endif %}
+          </div>
+          {% if plan.description %}<p>{{ t(plan.description) }}</p>{% endif %}
+          <div class="bz-price bz-num">
+            {% if settings.show_toggle and plan.yearly_price %}
+            <span class="bz-price-monthly"><b>{{ t(plan.price) }}</b>{% if plan.period %} <span class="bz-muted bz-small">/ {{ t(plan.period) }}</span>{% endif %}</span>
+            <span class="bz-price-yearly"><b>{{ t(plan.yearly_price) }}</b> <span class="bz-muted bz-small">/ {{ t('year') }}</span></span>
+            {% else %}
+            <b>{{ t(plan.price) }}</b>{% if plan.period %} <span class="bz-muted bz-small">/ {{ t(plan.period) }}</span>{% endif %}
+            {% endif %}
+          </div>
+          <ul class="bz-ticks">{% for feature in plan.features or [] %}<li>{{ t(feature.text) }}</li>{% endfor %}</ul>
+          <div class="bz-card-foot"><a href="{{ plan.button_link or '#' }}" class="btn {% if plan.featured %}btn-primary{% else %}bz-btn-line{% endif %} w-100">{{ t(plan.button_text or 'Get Started') }}</a></div>
+        </article>
+        {% endfor %}
+      </div>
     </div>
+  </div>
 </section>

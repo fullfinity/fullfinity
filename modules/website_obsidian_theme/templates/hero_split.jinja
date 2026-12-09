@@ -1,33 +1,27 @@
-{#- Obsidian Theme: Split hero — copy at a measure, image plain beside it.
-
-    Base splits 6/6. Here the copy takes five columns and the image seven, and the image carries
-    no frame, shadow or border — this pack's register is that a picture is a picture. The
-    eyebrow uses the label gutter's type so the hero belongs to the same system as the sections
-    below it. -#}
-{%- set image_left = settings.image_position == 'left' -%}
-{# No inline padding or background on a .section-hero. `.section-hero` already declares
-   `padding: 6rem 0` and `background: var(--theme-background)`, and an inline style beats a
-   stylesheet rule — which matters because this pack adds the site header's height to the
-   FIRST section's top padding when the page carries an OVERLAY header and the nav floats
-   over this hero. An inline padding discards that clearance and the hero's first line
-   renders underneath the header. #}
-<section class="section-hero">
-    <div class="container position-relative" style="z-index: 2;">
-        <div class="obs-split{% if image_left %} obs-split-flip{% endif %}">
-            <div data-animate>
-                {% if settings.eyebrow %}<div class="obs-label mb-3">{{ t(settings.eyebrow) }}</div>{% endif %}
-                {% if settings.heading %}<h1 class="obs-hero-title">{{ t(settings.heading) }}</h1>{% endif %}
-                {% if settings.subheading %}<p class="obs-hero-sub">{{ t(settings.subheading) }}</p>{% endif %}
-                {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-                <div class="obs-actions">
-                    {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
-                    {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-outline-primary btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
-                </div>
-                {% endif %}
-            </div>
-            <div data-animate data-delay="100">
-                {{ media_slot(settings, css_class='obs-figure') }}
-            </div>
+{#- Hero with image: an asymmetric frame. The copy takes seven columns and the heading runs past
+    them; the image sits in the remaining five, dropped below the top line and captioned like a
+    figure in a catalogue. -#}
+{%- set has_media = settings.image or (settings.get('video_url') | video) -%}
+<section class="ob-hero-split{% if settings.image_position == 'left' %} ob-hero-split--flip{% endif %}">
+  <div class="ob-wrap">
+    <div class="ob-split">
+      <div class="ob-split-copy" data-ob-reveal>
+        {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h1 class="ob-display ob-display--split">{{ t(settings.heading) }}</h1>{% endif %}
+        {% if settings.subheading %}<p class="ob-lead mt-4">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+        <div class="ob-actions mt-4">
+          {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}<i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>{% endif %}
+          {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="ob-link">{{ t(settings.secondary_button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
         </div>
+        {% endif %}
+      </div>
+      {% if has_media %}
+      <figure class="ob-split-media" data-ob-reveal>
+        <div class="ob-frame">{{ media_slot(settings, css_class='ob-media') }}</div>
+        {% if settings.image_alt %}<figcaption class="ob-fig"><span>{{ t('Fig.') }} 01</span>{{ t(settings.image_alt) }}</figcaption>{% endif %}
+      </figure>
+      {% endif %}
     </div>
+  </div>
 </section>

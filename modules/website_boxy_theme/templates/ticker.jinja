@@ -1,0 +1,13 @@
+{#- Ticker: the promises run past on the livery stripe, ink type on the van colour between chevron edges,
+    each word set off by a chevron. Large or small; Reverse runs it the other way. Still when the reader
+    asks for reduced motion. -#}
+{%- set words = t(settings.words_text or '').split('\n') | map('trim') | select | list -%}
+<section class="bx-ticker bx-ticker--{{ 'small' if settings.size == 'small' else 'large' }}{% if settings.reverse %} bx-ticker--reverse{% endif %}" aria-label="{{ words | join(', ') }}">
+  <div class="bx-stripe bx-stripe--thin" aria-hidden="true"></div>
+  <div class="bx-ticker-band">
+    <div class="bx-ticker-track" aria-hidden="true">
+      {% for pass in range(2) %}{% for word in words %}<span>{{ word }}</span>{% endfor %}{% endfor %}
+    </div>
+  </div>
+  <div class="bx-stripe bx-stripe--thin" aria-hidden="true"></div>
+</section>

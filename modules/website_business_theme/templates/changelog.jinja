@@ -1,0 +1,43 @@
+{#- Changelog as a register of changes: each entry numbered and dated in the margin of the list, the
+    title in the serif, and its changes as lines led by a small-caps kind. A line is Kind|What
+    changed; the kind's style is read from the source line, the words shown from the translation of
+    the whole list, line for line. -#}
+{%- set releases = settings.get('releases') or [] -%}
+{%- macro head(settings, split=true) -%}
+{% if settings.heading or settings.subheading %}
+<header class="bz-head{% if split %} bz-head--split{% endif %}" data-bz-reveal>
+  {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+  {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+</header>
+{% endif %}
+{%- endmacro -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow) if settings.eyebrow else t('Updates') }}</span></div>
+    <div>
+      {{ head(settings) }}
+      <ol class="bz-log">
+        {% for r in releases %}
+        {%- set src = (r.changes_text or '').split('\n') | map('trim') | select | list -%}
+        {%- set shown = t(r.changes_text or '').split('\n') | map('trim') | select | list -%}
+        {%- if shown | length != src | length %}{% set shown = src %}{% endif -%}
+        <li class="bz-log-entry" data-bz-reveal>
+          <div class="bz-log-when">{% if r.version %}<span class="bz-log-no bz-num">{{ r.version }}</span>{% endif %}{% if r.date %}<span class="bz-label bz-num">{{ t(r.date) }}</span>{% endif %}</div>
+          <div>
+            {% if r.title %}<h3 class="bz-h3">{{ t(r.title) }}</h3>{% endif %}
+            {% if r.summary %}<p class="bz-muted">{{ t(r.summary) }}</p>{% endif %}
+            {% if src %}
+            <ul class="bz-log-changes">
+              {% for line in src %}{% set kind = line.split('|', 1)[0].strip() | lower if '|' in line else '' %}{% set words = shown[loop.index0].split('|', 1) %}
+              <li>{% if kind %}<span class="bz-kind bz-kind--{{ kind | replace(' ', '-') }}">{{ words[0].strip() }}</span><span>{{ words[1].strip() if words | length > 1 else '' }}</span>{% else %}<span></span><span>{{ shown[loop.index0] }}</span>{% endif %}</li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% if settings.link_text %}<div class="mt-4"><a href="{{ settings.link or '#' }}" class="bz-link">{{ t(settings.link_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+    </div>
+  </div>
+</section>

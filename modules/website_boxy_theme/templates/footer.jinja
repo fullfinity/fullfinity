@@ -1,74 +1,107 @@
-{#- Boxy: Footer — a ruled colophon.
+{#- Footer: every footer style from one template, picked by the style the site chose. The ink ground
+    with the livery stripe along its top edge: the brand, the phone number as a big button, the link
+    columns, the small print.
 
-    The masthead's counterpart at the foot of the page: the brand block sits in the rail, the
-    link columns run beside it as ruled cells, and a single rule separates the whole thing from
-    the copyright line.
+    footer    brand, description, phone and social beside the link columns
+    mega      the same, with the Newsletter app's sign-up when that app is installed
+    cta       a hi-vis panel with the guarantee stamp, the call button and the quote button, then the small print
+    minimal   brand, phone and the small print
 
-    It uses the PAGE palette, not the `--theme-footer_*` one. Those variables belong to the
-    site-wide chrome footer, which runs on its own dark ground; this is an ordinary page
-    section sitting on the band tint (base renders the same section as `bg-light`). Colouring
-    it with `--theme-footer_text` put near-white type on a light band — the company name read
-    as blank space.
-
-    The social set matches what the base template renders (seven networks), which is wider than
-    the schema lists — the extra keys are read by the shared chrome and a footer that dropped
-    them would silently lose links a site had already filled in.
-    Vocabulary is the base module's: logo, company_name, description, copyright, show_social,
-    social_*, show_legal_links, privacy_link, terms_link, link_columns -> title/links. -#}
-<footer class="bx-colophon">
-    <div class="container">
-        <div class="row g-0 bx-colophon-top">
-            <div class="col-lg-4 bx-colophon-brand">
-                {% if settings.logo %}
-                <img src="{{ settings.logo|image(512) }}" alt="{{ t(settings.company_name or '') }}" class="bx-colophon-logo">
-                {% elif settings.company_name %}
-                <div class="bx-colophon-name">{{ t(settings.company_name) }}</div>
-                {% endif %}
-
-                {% if settings.description %}
-                <p class="bx-colophon-desc">{{ t(settings.description) }}</p>
-                {% endif %}
-
-                {% if settings.show_social %}
-                <div class="bx-colophon-social">
-                    {% if settings.social_facebook %}<a href="{{ settings.social_facebook }}" target="_blank" rel="noopener" aria-label="Facebook"><i class="bi bi-facebook"></i></a>{% endif %}
-                    {% if settings.social_twitter %}<a href="{{ settings.social_twitter }}" target="_blank" rel="noopener" aria-label="X"><i class="bi bi-twitter-x"></i></a>{% endif %}
-                    {% if settings.social_linkedin %}<a href="{{ settings.social_linkedin }}" target="_blank" rel="noopener" aria-label="LinkedIn"><i class="bi bi-linkedin"></i></a>{% endif %}
-                    {% if settings.social_instagram %}<a href="{{ settings.social_instagram }}" target="_blank" rel="noopener" aria-label="Instagram"><i class="bi bi-instagram"></i></a>{% endif %}
-                    {% if settings.social_youtube %}<a href="{{ settings.social_youtube }}" target="_blank" rel="noopener" aria-label="YouTube"><i class="bi bi-youtube"></i></a>{% endif %}
-                    {% if settings.social_tiktok %}<a href="{{ settings.social_tiktok }}" target="_blank" rel="noopener" aria-label="TikTok"><i class="bi bi-tiktok"></i></a>{% endif %}
-                    {% if settings.social_github %}<a href="{{ settings.social_github }}" target="_blank" rel="noopener" aria-label="GitHub"><i class="bi bi-github"></i></a>{% endif %}
-                </div>
-                {% endif %}
-            </div>
-
-            <div class="col-lg-8">
-                <div class="bx-colophon-columns">
-                    {% for column in settings.link_columns or [] %}
-                    <div class="bx-colophon-column">
-                        {% if column.title %}
-                        <h3 class="bx-colophon-column-title">{{ t(column.title) }}</h3>
-                        {% endif %}
-                        <ul class="bx-colophon-list">
-                            {% for link in column.links or [] %}
-                            <li><a href="{{ link.url }}" class="footer-link">{{ t(link.label) }}</a></li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-        </div>
-
-        <div class="bx-colophon-base">
-            <span>{{ t(settings.copyright or '© ' ~ now.year ~ ' ' ~ (settings.company_name or 'Company') ~ '. All rights reserved.') }}</span>
-
-            {% if settings.show_legal_links %}
-            <span class="bx-colophon-legal">
-                {% if settings.privacy_link %}<a href="{{ settings.privacy_link }}" class="footer-link">{{ t('Privacy') }}</a>{% endif %}
-                {% if settings.terms_link %}<a href="{{ settings.terms_link }}" class="footer-link">{{ t('Terms') }}</a>{% endif %}
-            </span>
-            {% endif %}
-        </div>
+    Link columns are a title and `Label|URL` lines, the key every footer style stores them under. -#}
+{%- set layout = (chrome_identifier or 'footer') | replace('footer_', '') -%}
+{%- set brand = settings.company_name or brand_name or website_name or site_name or '' -%}
+{%- set phone = settings.phone or company_phone or '' -%}
+{%- set year = (now.year if now else '') | string -%}
+{%- set full = layout in ('footer', 'mega') and (settings.description or settings.get('link_columns') or (layout == 'mega' and settings.show_newsletter and newsletter_signup)) -%}
+{%- set copyright = (t(settings.copyright) | replace('{year}', year)) if settings.copyright else ('© ' ~ year ~ ' ' ~ brand) -%}
+{%- macro bx_stamp(ring, big, small, uid) -%}
+<span class="bx-stamp" role="img" aria-label="{{ big }} {{ small }}"><svg viewBox="0 0 160 160" aria-hidden="true" focusable="false"><defs><path id="bxarc-{{ uid }}" d="M80 80m-62 0a62 62 0 1 1 124 0a62 62 0 1 1-124 0"/></defs><circle class="s-face" cx="80" cy="80" r="78"/><circle class="s-ring" cx="80" cy="80" r="49"/><circle class="s-ring" cx="80" cy="80" r="74"/><text class="s-text" dy="4.5"><textPath href="#bxarc-{{ uid }}" textLength="384" lengthAdjust="spacing">{{ ring }}</textPath></text><text class="s-big" x="80" y="{{ 86 if small else 92 }}" text-anchor="middle">{{ big }}</text>{% if small %}<text class="s-small" x="80" y="104" text-anchor="middle">{{ small }}</text>{% endif %}</svg></span>
+{%- endmacro -%}
+{%- macro social() -%}
+{%- if settings.show_social and (settings.social_facebook or settings.social_twitter or settings.social_linkedin or settings.social_instagram or settings.social_youtube or settings.social_tiktok or settings.social_github) %}
+<div class="bx-footer-social">
+  {% if settings.social_facebook %}<a href="{{ settings.social_facebook }}" target="_blank" rel="noopener" aria-label="{{ t('Facebook') }}"><i class="bi bi-facebook" aria-hidden="true"></i></a>{% endif %}
+  {% if settings.social_instagram %}<a href="{{ settings.social_instagram }}" target="_blank" rel="noopener" aria-label="{{ t('Instagram') }}"><i class="bi bi-instagram" aria-hidden="true"></i></a>{% endif %}
+  {% if settings.social_youtube %}<a href="{{ settings.social_youtube }}" target="_blank" rel="noopener" aria-label="{{ t('YouTube') }}"><i class="bi bi-youtube" aria-hidden="true"></i></a>{% endif %}
+  {% if settings.social_tiktok %}<a href="{{ settings.social_tiktok }}" target="_blank" rel="noopener" aria-label="{{ t('TikTok') }}"><i class="bi bi-tiktok" aria-hidden="true"></i></a>{% endif %}
+  {% if settings.social_linkedin %}<a href="{{ settings.social_linkedin }}" target="_blank" rel="noopener" aria-label="{{ t('LinkedIn') }}"><i class="bi bi-linkedin" aria-hidden="true"></i></a>{% endif %}
+  {% if settings.social_twitter %}<a href="{{ settings.social_twitter }}" target="_blank" rel="noopener" aria-label="{{ t('X') }}"><i class="bi bi-twitter-x" aria-hidden="true"></i></a>{% endif %}
+  {% if settings.social_github %}<a href="{{ settings.social_github }}" target="_blank" rel="noopener" aria-label="{{ t('GitHub') }}"><i class="bi bi-github" aria-hidden="true"></i></a>{% endif %}
+</div>
+{%- endif -%}
+{%- endmacro -%}
+{%- macro brand_mark() -%}
+<a href="/" class="bx-footer-brand">
+  {%- if settings.logo %}<img src="{{ settings.logo | image(512) }}" alt="{{ brand }}">
+  {%- else %}<span class="bx-brandmark" aria-hidden="true">{{ brand[:1] | upper }}</span>{{ brand }}{% endif -%}
+</a>
+{%- endmacro -%}
+{%- macro call(size='') -%}
+{%- if phone %}<a class="bx-call {{ size }}" href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span><small>{{ t('Call us') }}</small>{{ phone }}</span></a>{% endif -%}
+{%- endmacro -%}
+<footer class="bx-footer bx-ink bx-footer--{{ layout }}">
+  <div class="bx-stripe" aria-hidden="true"></div>
+  <div class="bx-wrap">
+    {% if layout == 'cta' and (settings.cta_heading or settings.cta_text or settings.cta_button_label or phone) %}
+    <div class="bx-footer-cta">
+      <div class="d-none d-lg-block">{{ bx_stamp(t('Guaranteed work · Fixed prices · Tidy finish ·'), '100%', t('Guaranteed'), 'footer') }}</div>
+      <div>
+        {% if settings.cta_heading %}<h2 class="bx-title">{{ t(settings.cta_heading) }}</h2>{% endif %}
+        {% if settings.cta_text %}<p class="mt-3 bx-lead" style="color: inherit;">{{ t(settings.cta_text) }}</p>{% endif %}
+      </div>
+      <div class="bx-actions">
+        {{ call() }}
+        {% if settings.cta_button_label %}<a href="{{ settings.cta_button_url or '#' }}" class="btn bx-btn-ink btn-lg">{{ t(settings.cta_button_label) }}</a>{% endif %}
+      </div>
     </div>
+    {% endif %}
+
+    {% if full %}
+    <div class="bx-footer-top">
+      <div class="row g-4 g-lg-5">
+        <div class="col-lg-4">
+          {{ brand_mark() }}
+          {% if settings.description %}<p class="mt-3" style="color: var(--theme-footer_text_muted); max-width: 38ch;">{{ t(settings.description) }}</p>{% endif %}
+          <div class="mt-4 d-flex flex-wrap gap-3 align-items-center">{{ call() }}</div>
+          <div class="mt-4">{{ social() }}</div>
+        </div>
+        {% for column in settings.get('link_columns') or [] %}
+        <div class="col-6 col-md-3 col-lg-2">
+          <p class="bx-footer-head">{{ t(column.title) }}</p>
+          <ul class="bx-footer-links">
+            {% if column.links %}{% for link in column.links %}<li><a href="{{ link.url }}">{{ t(link.label) }}</a></li>{% endfor %}
+            {% else %}
+              {%- for line in t(column.links_text or '').split('\n') %}{%- set parts = line.split('|') %}{%- if parts | length > 1 and parts[0].strip() %}
+              <li><a href="{{ parts[1].strip() | safe_url }}">{{ parts[0].strip() }}</a></li>
+              {%- endif %}{%- endfor %}
+            {% endif %}
+          </ul>
+        </div>
+        {% endfor %}
+        {% if layout == 'mega' and settings.show_newsletter and newsletter_signup %}
+        <div class="col-lg-4">
+          <div class="bx-news">
+            <p class="bx-footer-head mb-2">{{ t(settings.newsletter_title or 'Newsletter') }}</p>
+            {% if settings.newsletter_text %}<p style="color: var(--theme-footer_text_muted);">{{ t(settings.newsletter_text) }}</p>{% endif %}
+            <div data-component="{{ newsletter_signup.component }}" data-props='{{ {"sectionId": None, "buttonText": settings.newsletter_cta or "Subscribe"} | tojson }}'></div>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    <div class="pt-5 pb-4 d-flex flex-wrap align-items-center justify-content-between gap-4">
+      {{ brand_mark() }}
+      <div class="d-flex flex-wrap align-items-center gap-3">{% if layout != 'cta' %}{{ call('bx-call--sm') }}{% endif %}{{ social() }}</div>
+    </div>
+    {% endif %}
+    <div class="bx-footer-bottom">
+      <span>{{ copyright }}</span>
+      {% if settings.show_legal_links %}
+      <div class="d-flex flex-wrap align-items-center gap-3">
+        <a href="{{ settings.privacy_link or '#' }}">{{ t('Privacy Policy') }}</a><a href="{{ settings.terms_link or '#' }}">{{ t('Terms of Service') }}</a>
+      </div>
+      {% endif %}
+    </div>
+  </div>
 </footer>

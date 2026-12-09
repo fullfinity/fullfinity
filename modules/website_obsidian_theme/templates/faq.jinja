@@ -1,39 +1,23 @@
-{#- Obsidian Theme: FAQ — index rows that open in place.
-
-    The question sits beside its number in the same gutter the features use, and opens with a
-    plus that rotates to a cross. No card, no border, no chevron — a long list stays quiet and
-    the answer indents under the question's own column.
-
-    Ids are scoped by `section_id`; base hardcodes `#faqAccordion`, so two FAQ sections on one
-    page drive each other's rows.
-    Vocabulary is the base module's plus this pack's additions where declared: heading,
-    subheading, questions -> question/answer. -#}
-{%- set sid = section_id or 'faq' -%}
-<section class="section-faq" style="background: var(--theme-background); padding: 5rem 0;">
-    <div class="container">
-        {% if settings.eyebrow or settings.heading or settings.subheading %}
-        <div class="obs-head" data-animate>
-            {% if settings.eyebrow %}<div class="obs-label">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-        <div class="obs-faq" id="faq-{{ sid }}">
-            {% for item in settings.questions or [] %}
-            <div>
-                <button class="obs-faq-q{% if not loop.first %} collapsed{% endif %}" type="button"
-                        data-bs-toggle="collapse" data-bs-target="#faq-{{ sid }}-{{ loop.index }}"
-                        aria-expanded="{{ 'true' if loop.first else 'false' }}"
-                        aria-controls="faq-{{ sid }}-{{ loop.index }}">
-                    <span class="obs-label">{{ '%02d' % loop.index }}</span>
-                    <span>{{ t(item.question) }}</span>
-                    <span class="obs-faq-mark" aria-hidden="true">+</span>
-                </button>
-                <div id="faq-{{ sid }}-{{ loop.index }}" class="collapse{% if loop.first %} show{% endif %}" data-bs-parent="#faq-{{ sid }}">
-                    <p class="obs-faq-a">{{ t(item.answer) }}</p>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
+{#- FAQ: numbered index rows that open in place. Native <details> sharing a name, so one stays open
+    at a time without a script. The page's FAQ structured data reads `questions` from settings,
+    not this markup. -#}
+<section class="ob-section">
+  <div class="ob-wrap">
+    <div class="ob-faq-layout">
+      {% if settings.heading or settings.subheading %}
+      <div class="ob-faq-head" data-ob-reveal>
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="ob-lead mt-3">{{ t(settings.subheading) }}</p>{% endif %}
+      </div>
+      {% endif %}
+      <div class="ob-faq" data-ob-reveal>
+        {% for item in settings.get('questions') or [] %}
+        <details name="ob-faq-{{ section_id }}"{% if loop.first %} open{% endif %}>
+          <summary><span class="ob-num">{{ '%02d' | format(loop.index) }}</span><span class="ob-faq-q">{{ t(item.question) }}</span><span class="ob-faq-toggle" aria-hidden="true"></span></summary>
+          <div class="ob-faq-a">{{ t(item.answer) }}</div>
+        </details>
+        {% endfor %}
+      </div>
     </div>
+  </div>
 </section>

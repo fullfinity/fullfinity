@@ -1,53 +1,25 @@
-{#- Obsidian: the showcase — the thing first, then what it does.
-
-    Two earlier attempts were wrong for the same reason: they were different without being
-    useful. The pack's generic `obs-split` was a two-column layout this theme already used
-    twice elsewhere, and the "bleed" that replaced it floated a panel of text over a
-    photograph, which fights the photograph and reads as decoration rather than as
-    information.
-
-    A showcase has an obvious job. The image is presented at full width as the subject — a
-    screenshot, a fitted kitchen, a finished install — and the features sit UNDER it in a row,
-    each a short claim about what is in the picture. That is how a launch page works, it is
-    the arrangement a dark, high-contrast pack is best at, and no other section in this theme
-    or any other uses it.
-
-    `image_position` chooses whether the image leads or the copy does — the one thing that
-    still means something once the two are stacked rather than side by side.
-
-    Vocabulary unchanged: features[].title/description/icon, eyebrow, image, image_alt,
-    image_position, heading, subheading. -#}
-{%- set image_first = settings.image_position != 'left' -%}
-<section class="section-features obs-showcase">
-    <div class="container">
-        {% if settings.eyebrow or settings.heading or settings.subheading %}
-        <div class="obs-head" data-animate>
-            {% if settings.eyebrow %}<div class="obs-label">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        {% if settings.image and image_first %}
-        <figure class="obs-showcase-media" data-animate>
-            <img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}">
-        </figure>
-        {% endif %}
-
-        <div class="obs-showcase-grid">
-            {% for feature in settings.features or [] %}
-            <div class="obs-showcase-item" data-animate data-animate-delay="{{ loop.index0 * 60 }}">
-                {% if feature.icon %}<i class="bi bi-{{ feature.icon }}"></i>{% endif %}
-                {% if feature.title %}<h3 class="obs-feature-title">{{ t(feature.title) }}</h3>{% endif %}
-                {% if feature.description %}<p>{{ t(feature.description) }}</p>{% endif %}
-            </div>
-            {% endfor %}
-        </div>
-
-        {% if settings.image and not image_first %}
-        <figure class="obs-showcase-media obs-showcase-media-last" data-animate>
-            <img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}">
-        </figure>
-        {% endif %}
+{#- Features with image: the image held in an offset frame on one side, a numbered list on the other
+    with each row on its own rule. -#}
+<section class="ob-section">
+  <div class="ob-wrap">
+    <div class="ob-split ob-split--even{% if settings.image_position == 'left' %} ob-split--flip{% endif %}">
+      <div class="ob-split-copy" data-ob-reveal>
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="ob-lead mt-3">{{ t(settings.subheading) }}</p>{% endif %}
+        <ol class="ob-rows mt-4">
+          {% for feature in settings.get('features') or [] %}
+          <li class="ob-row">
+            <span class="ob-num">{{ '%02d' | format(loop.index) }}</span>
+            <div><h3 class="ob-h4">{% if feature.icon %}<i class="bi bi-{{ feature.icon }} me-2" aria-hidden="true"></i>{% endif %}{{ t(feature.title) }}</h3>{% if feature.description %}<p class="ob-muted m-0">{{ t(feature.description) }}</p>{% endif %}</div>
+          </li>
+          {% endfor %}
+        </ol>
+      </div>
+      {% if settings.image %}
+      <figure class="ob-split-media ob-split-media--offset" data-ob-reveal>
+        <div class="ob-frame"><img class="ob-media" src="{{ settings.image | image(1024) }}" srcset="{{ settings.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" loading="lazy"></div>
+      </figure>
+      {% endif %}
     </div>
+  </div>
 </section>

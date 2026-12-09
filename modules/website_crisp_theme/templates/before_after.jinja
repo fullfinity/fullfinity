@@ -1,0 +1,31 @@
+{#- Before and after: each project as two windows side by side, the before one muted and the after
+    one on the gradient edge with the glow, each labelled with a chip, and an arrow between them.
+    Works without a script; on a phone the two stack. -#}
+<section class="cr-section">
+  <div class="cr-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.eyebrow %}<span class="cr-label">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    {% for p in settings.get('projects') or [] %}
+    <figure class="cr-ba" data-cr-reveal>
+      <div class="cr-ba-pair">
+        {% for side, label, after in ((p.before, settings.before_label or t('Before'), false), (p.after, settings.after_label or t('After'), true)) %}
+        <div class="cr-ba-side{% if after %} cr-ba-side--after{% endif %}">
+          <span class="cr-chip{% if after %} cr-chip--new{% else %} cr-chip--line{% endif %}">{{ t(label) }}</span>
+          <div class="cr-window">
+            <div class="cr-app-bar"><span class="cr-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            {% if side %}<img src="{{ side | image(1024) }}" srcset="{{ side | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 767px) 100vw, 45vw" alt="{{ t(p.alt or p.title or '') }}" loading="lazy">{% else %}<span class="cr-article-art" aria-hidden="true"></span>{% endif %}
+          </div>
+        </div>
+        {% if not after %}<span class="cr-ba-arrow" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>{% endif %}
+        {% endfor %}
+      </div>
+      {% if p.title or p.details %}<figcaption><b>{{ t(p.title or '') }}</b>{% if p.details %}<span class="cr-mono cr-muted">{{ t(p.details) }}</span>{% endif %}</figcaption>{% endif %}
+    </figure>
+    {% endfor %}
+  </div>
+</section>

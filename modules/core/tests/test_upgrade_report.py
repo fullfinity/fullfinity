@@ -370,6 +370,46 @@ class UpgradeReportTest(TestCase):
         assert len(stale) == 1, f"expected the stale RecordRule filter field reported, got {findings}"
         assert stale[0].module == "dev_scratch_addon2"
 
+    async def test_audit_install_reads_a_database_the_release_has_not_reached(self):
+        """#316: `preview --db` and `migrate` run the NEW code against the database BEFORE the
+        upgrade, so a column the release adds is not there yet. The audit read every surface
+        model's declared columns, and 0.11.0's new `PortalAction.attention_filter` aborted it on
+        every server. Here `recordrule` lacks a column the code declares: the audit still reads
+        the custom module's rule and reports its stale filter."""
+        from fullfinity.engine.base import get_model, elevate
+
+        Module = get_model("Module")
+        RecordRule = get_model("RecordRule")
+        with elevate():
+            category = await get_model("ModuleCategory").filter().first()
+            await Module.create(
+                name="dev_scratch_addon3", identifier="dev_scratch_addon3",
+                path="/tmp/dev_scratch_addon3_not_under_product", description="scratch",
+                category=category, icon="box", state="Installed",
+            )
+            import fullfinity.engine.reference_surfaces as _rs
+            saved = _rs.validate_references_or_raise
+
+            async def _noop(records, env, only_fields=None):
+                return
+            _rs.validate_references_or_raise = _noop
+            try:
+                await RecordRule.create(
+                    name="stale rule", identifier="dev_scratch_rule_ahead",
+                    model=self.MODEL, module="dev_scratch_addon3",
+                    rule="Q(zzz_ahead_gone='x')", read_perm=True,
+                )
+            finally:
+                _rs.validate_references_or_raise = saved
+            await RecordRule.flush()
+            # The database predates a column the code declares (rolled back with the test).
+            await self.execute_ddl("ALTER TABLE recordrule DROP COLUMN delete_perm")
+
+            findings = await ur.audit_install(self.env)
+
+        stale = [f for f in findings if "zzz_ahead_gone" in f.ref]
+        assert len(stale) == 1, f"expected the stale rule reported, got {findings}"
+
     async def test_audit_install_finds_stale_report_body(self):
         """preview validates report BODIES soundly (via the Jinja AST validator, not a regex):
         a custom template whose body reads a field that no longer exists on its bound model

@@ -67,18 +67,26 @@
    shell's stylesheet, keyed on the same `.dropdown-toggle` class. #}
 {% macro chrome_caret() %}<i class="bi bi-chevron-down chrome-caret" aria-hidden="true"></i>{% endmacro %}
 
-{# The navigation items as <li> elements: mega menus, dropdowns and simple links. #}
+{# The navigation items as <li> elements: mega menus, dropdowns and simple links.
+
+   On a wide screen the menu stays on ONE row. Each item carries `data-nav-index`, and after them
+   comes a "More" item, hidden, holding a copy of every item as a dropdown entry. The page script
+   (website components.js, `fitNavMenus`) hides items from the end while the row does not fit and
+   shows their copies under More instead; a wider window or a smaller font brings them back. A
+   long menu, or a theme with a large font, otherwise wrapped onto a second row under the first.
+   The copies are rendered here, not built in the browser, so they are translated and escaped like
+   every other link and take the theme's own dropdown styling. #}
 {% macro chrome_nav_items() %}
 {% for item in nav_items or [] %}
   {% if item.mega_menu_html %}
-  <li class="nav-item dropdown mega-menu">
+  <li class="nav-item dropdown mega-menu" data-nav-index="{{ loop.index0 }}">
     <a class="nav-link dropdown-toggle" href="{{ item.url }}" role="button" data-bs-toggle="dropdown" aria-expanded="false"{% if item.open_in_new_tab %} target="_blank"{% endif %}>
       {% if item.icon %}<i class="{{ item.icon }} me-1"></i>{% endif %}{{ t(item.label) }}{{ chrome_caret() }}
     </a>
     <div class="dropdown-menu mega-menu-content">{{ item.mega_menu_html | safe }}</div>
   </li>
   {% elif item.children %}
-  <li class="nav-item dropdown">
+  <li class="nav-item dropdown" data-nav-index="{{ loop.index0 }}">
     <a class="nav-link dropdown-toggle" href="{{ item.url }}" role="button" data-bs-toggle="dropdown" aria-expanded="false"{% if item.open_in_new_tab %} target="_blank"{% endif %}>
       {% if item.icon %}<i class="{{ item.icon }} me-1"></i>{% endif %}{{ t(item.label) }}{{ chrome_caret() }}
     </a>
@@ -93,13 +101,30 @@
     </ul>
   </li>
   {% else %}
-  <li class="nav-item">
+  <li class="nav-item" data-nav-index="{{ loop.index0 }}">
     <a class="nav-link" href="{{ item.url }}"{% if item.open_in_new_tab %} target="_blank"{% endif %}>
       {% if item.icon %}<i class="{{ item.icon }} me-1"></i>{% endif %}{{ t(item.label) }}
     </a>
   </li>
   {% endif %}
 {% endfor %}
+{% if (nav_items or []) | length > 1 %}
+  <li class="nav-item dropdown chrome-nav-more" data-nav-more hidden>
+    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">{{ t('More') }}{{ chrome_caret() }}</a>
+    <ul class="dropdown-menu dropdown-menu-end">
+      {% for item in nav_items %}{% set index = loop.index0 %}
+        {% if item.children and not item.mega_menu_html %}
+      <li data-nav-overflow="{{ index }}" hidden><h6 class="dropdown-header">{{ t(item.label) }}</h6></li>
+          {% for child in item.children %}
+      <li data-nav-overflow="{{ index }}" hidden><a class="dropdown-item" href="{{ child.url }}"{% if child.open_in_new_tab %} target="_blank"{% endif %}>{{ t(child.label) }}</a></li>
+          {% endfor %}
+        {% else %}
+      <li data-nav-overflow="{{ index }}" hidden><a class="dropdown-item" href="{{ item.url }}"{% if item.open_in_new_tab %} target="_blank"{% endif %}>{{ t(item.label) }}</a></li>
+        {% endif %}
+      {% endfor %}
+    </ul>
+  </li>
+{% endif %}
 {% endmacro %}
 
 {# The same links as plain anchors, for a layout that is not a Bootstrap navbar

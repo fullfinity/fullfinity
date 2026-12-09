@@ -90,7 +90,7 @@ Put a module folder under `modules/` — **bring your own** (copy/clone an exist
 or **scaffold a fresh one** with the CLI inside the running container:
 
 ```bash
-docker compose exec -w /app/modules fullfinity fullfinity -c /app/config.yaml new my_module   # scaffold a skeleton in ./modules
+docker compose exec fullfinity fullfinity -c /app/config.yaml new my_module --path /app/modules   # scaffold a skeleton in ./modules
 docker compose exec fullfinity fullfinity -c /app/config.yaml -db dev --init my_module --init-only  # create the db + install
 docker compose exec fullfinity fullfinity -c /app/config.yaml test --module my_module  # run its tests
 ```
@@ -121,6 +121,6 @@ The same stack runs in production — just harden the config:
 - `config.example.yaml` — the reference config; copy it to `config.yaml` (yours, git-ignored).
 - `modules/` — your module folders (mounted live; git-ignored except `.gitkeep`).
 - `typings/` — editor type stubs for the Fullfinity API. Don't edit.
-- `AGENTS.md` — points AI assistants to the developer docs.
+- `AGENTS.md` (and `CLAUDE.md`, which loads it) — how an AI assistant builds and checks a module here.
 
 Reference: **https://developer.fullfinity.com**. Read existing modules as examples.

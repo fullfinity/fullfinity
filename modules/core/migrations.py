@@ -800,6 +800,7 @@ _SHIPPED_SLASH_PREFIXES = {
     # people
     "hr_employee_sequence": "EMP/",
     "hr_expense_sequence": "EXP/%(year)s/",
+    "hr_advance_sequence": "ADV-%(year)s-",   # shipped hyphenated; nothing to move
     "hr_contract_sequence": "CON/%(year)s/",
     "hr_applicant_sequence": "APP/%(year)s/",
     # other apps
@@ -1610,3 +1611,22 @@ async def mention_tokens_become_chips(env):
             changed += 1
         if changed:
             logger.info("Mentions: rewrote %d message(s) from @[id] tokens to name chips.", changed)  # i18n: diagnostic
+
+
+async def make_company_logos_public(env):
+    """`data` id=80: a company's Logo becomes a public file.
+
+    A website with no logo of its own draws its company's in the header, so the company logo
+    is shown to anonymous visitors — and stored private, it was refused to any of them who had
+    no session (a crawler, a link preview, a first visit landing on the 404 page). The field
+    is public now, so new uploads are; this makes the ones already uploaded public too.
+    Idempotent, and a no-op on a fresh database.
+    """
+    await env.conn.execute(
+        """
+        UPDATE attachment
+           SET is_public = true
+         WHERE NOT is_public
+           AND id::text IN (SELECT image::text FROM company WHERE image IS NOT NULL)
+        """
+    )

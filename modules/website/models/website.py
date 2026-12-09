@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.modules.core.timezones import TIMEZONE_CHOICES
+from fullfinity.modules.website._section_settings import sample_settings
 
 
 def collect_text_values(target: dict, obj):
@@ -225,9 +226,12 @@ class Website(Model):
         hint="Fallback image shown when a page without its own social image is shared.",
     )
 
-    # Branding
+    # Branding. Public, because every visitor is shown them: the header draws the logo on
+    # every page, and a crawler or a link preview fetches it with no session at all. Stored
+    # private, a page that opens no visitor session (the 404 page) drew a broken image.
     logo = File(
         description="Logo",
+        public=True,
     )
     # A second image rather than a filter over the first: inverting a logo turns a coloured
     # mark into its photographic negative, and only a monochrome one survives it. The header
@@ -235,9 +239,11 @@ class Website(Model):
     logo_dark = File(
         description="Dark Mode Logo",
         hint="Shown in the header when a visitor views the site in dark mode. Leave blank to use the Logo in both.",
+        public=True,
     )
     favicon = File(
         description="Favicon",
+        public=True,
     )
 
     # Social links
@@ -542,6 +548,9 @@ class Website(Model):
             vals["domain"] = cls.normalize_host(vals["domain"])
 
         result = await super().update(records, **vals)
+        if vals.get("header_template") or vals.get("footer_template") or "theme" in vals:
+            for record in records:
+                await record._take_chrome_sample_text()
         # Archiving matters as much as the flag itself: archive the default and the company
         # is left with none, so an unmatched host would fall through to whichever site the
         # database happened to return first — the arbitrariness this whole mechanism exists
@@ -557,6 +566,41 @@ class Website(Model):
         if not settling and ("is_default" in vals or "active" in vals):
             await cls._settle_default(records)
         return result
+
+    async def _take_chrome_sample_text(self):
+        """Copy the sample text of the header and footer this site now draws into every
+        setting the site has never had.
+
+        A header or footer taken on is one created, whether a theme brought it or the owner
+        picked it in the builder: its words are copied in here and owned by the site from then
+        on, because a render never reads a template's sample text (see
+        `merge_section_settings`). A value the site already holds is never replaced, so a
+        theme switch keeps every word the header already says.
+
+        The sample is that of the copy the site DRAWS: its theme's own version of the
+        identifier when the theme ships one, else the chosen record."""
+        from fullfinity.modules.website._section_settings import drawn_template
+
+        await self.fetch_related("theme", "header_template", "footer_template")
+        theme_module_id = self.theme.theme_module_id if self.theme else None
+
+        async def filled(template, saved):
+            if not template:
+                return saved
+            drawn = await drawn_template(template.identifier, theme_module_id)
+            merged = sample_settings(drawn or template)
+            merged.update(saved or {})
+            return merged
+
+        changes = {}
+        header = await filled(self.header_template, self.header_settings)
+        if header != (self.header_settings or {}) and self.header_template:
+            changes["header_settings"] = header
+        footer = await filled(self.footer_template, self.footer_settings)
+        if footer != (self.footer_settings or {}) and self.footer_template:
+            changes["footer_settings"] = footer
+        if changes:
+            await self.update(**changes)
 
     async def _settle_default(cls, records):
         """Leave every company touched by this write with exactly one default site.

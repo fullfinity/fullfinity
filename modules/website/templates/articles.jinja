@@ -1,0 +1,28 @@
+{#- Articles: cards with category, date and reading time. -#}
+<section class="py-5">
+  <div class="container">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="text-center mb-5 mx-auto" style="max-width: 46rem;">
+      {% if settings.eyebrow %}<p class="text-uppercase small fw-semibold text-primary mb-2">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="display-6 fw-bold mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead text-muted mb-0">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="row g-4">
+      {% for a in settings.get('articles') or [] %}
+      <div class="col-md-6 col-lg-4">
+        <a href="{{ a.link or '#' }}" class="card h-100 text-decoration-none text-reset">
+          {% if a.image %}<img src="{{ a.image|image(512) }}" srcset="{{ a.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 100vw, 33vw" alt="" class="card-img-top" style="aspect-ratio: 16 / 9; object-fit: cover;" loading="lazy">{% endif %}
+          <div class="card-body">
+            {% if a.category %}<span class="badge bg-primary-subtle text-primary-emphasis mb-2">{{ t(a.category) }}</span>{% endif %}
+            <h3 class="h5 fw-bold">{{ t(a.title) }}</h3>
+            {% if a.excerpt %}<p class="text-muted small mb-0">{{ t(a.excerpt) }}</p>{% endif %}
+          </div>
+          {% if a.date or a.reading_time %}<div class="card-footer bg-transparent text-muted small">{{ t(a.date or '') }}{% if a.date and a.reading_time %} · {% endif %}{{ t(a.reading_time or '') }}</div>{% endif %}
+        </a>
+      </div>
+      {% endfor %}
+    </div>
+    {% if settings.view_all_text %}<div class="text-center mt-4"><a href="{{ settings.view_all_link or '#' }}" class="btn btn-outline-primary">{{ t(settings.view_all_text) }}</a></div>{% endif %}
+  </div>
+</section>

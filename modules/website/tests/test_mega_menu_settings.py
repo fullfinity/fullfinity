@@ -273,11 +273,11 @@ class TestMegaMenuRenders(TestCase):
             self.skipTest(f"{identifier} not installed")
         return record
 
-    async def test_renders_the_shipped_columns_when_nothing_is_saved(self):
-        """The menu item saves only what differs from the defaults, so an untouched mega menu
-        stores `{}` — and must still render the shipped content rather than an empty panel."""
+    async def test_an_untouched_mega_menu_renders_the_sample_it_stored(self):
+        """A menu item stores the mega menu's sample text when the mega menu is chosen (see
+        `WebsiteMenuItem`), so an untouched one renders it — and no later theme changes it."""
         record = await self._base_record()
-        html = await self._render(record, {})
+        html = await self._render(record, dict(record.default_settings or {}))
         for expected in ("Products", "Analytics", "Resources"):
             self.assertIn(
                 expected, html,
@@ -300,10 +300,11 @@ class TestMegaMenuRenders(TestCase):
 
     async def test_the_featured_panel_is_driven_by_its_flat_keys(self):
         record = await self._base_record()
-        shown = await self._render(record, {"featured_title": "Panel On"})
+        sample = dict(record.default_settings or {})
+        shown = await self._render(record, {**sample, "featured_title": "Panel On"})
         self.assertIn("Panel On", shown)
 
-        hidden = await self._render(record, {"featured_show": False})
+        hidden = await self._render(record, {**sample, "featured_show": False})
         self.assertNotIn(
             "What's New", hidden,
             "clearing the featured toggle left the panel rendering — the control does nothing",
@@ -335,7 +336,7 @@ class TestMegaMenuRenders(TestCase):
         )
 
         # And with no theme in force it still falls back to the base's own markup.
-        plain = await self._render(base, {})
+        plain = await self._render(base, dict(base.default_settings or {}))
         self.assertNotIn("THEMED MARKUP", plain)
         self.assertIn("Products", plain)
 

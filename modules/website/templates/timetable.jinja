@@ -1,0 +1,41 @@
+{#- Timetable: one column per day in the order Days lists them. A class whose Day matches the
+    source text of a line is listed under it; the day names shown are translated, line for line.
+    A class whose day is not listed appears under "Other days". On a phone the days stack. -#}
+{%- set days = (settings.days_text or '').split('\n') | map('trim') | select | list -%}
+{%- set shown_days = t(settings.days_text or '').split('\n') | map('trim') | select | list -%}
+{%- if shown_days | length != days | length %}{% set shown_days = days %}{% endif -%}
+{%- set classes = settings.get('classes') or [] -%}
+{%- set others = [] -%}{%- for c in classes %}{% if (c.day or '') not in days %}{% set _ = others.append(c) %}{% endif %}{% endfor -%}
+<section class="py-5">
+  <div class="container">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="text-center mb-5 mx-auto" style="max-width: 46rem;">
+      {% if settings.eyebrow %}<p class="text-uppercase small fw-semibold text-primary mb-2">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="display-6 fw-bold mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead text-muted mb-0">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="row g-3 row-cols-1 row-cols-md-3 row-cols-lg-{{ [days | length, 6] | min or 1 }}">
+      {% for day in days %}{% set day_index = loop.index0 %}
+      <div class="col">
+        <div class="card h-100"><div class="card-body">
+          <h3 class="h6 fw-bold border-bottom pb-2">{{ shown_days[day_index] }}</h3>
+          {% for c in classes if (c.day or '') == day %}
+          <div class="mb-3"><div class="small text-muted">{{ c.time or '' }}</div><div class="fw-semibold">{{ t(c.name) }}</div><div class="small">{{ t(c.level or '') }}{% if c.instructor %} · {{ t(c.instructor) }}{% endif %}</div>{% if c.note %}<div class="small text-primary">{{ t(c.note) }}</div>{% endif %}</div>
+          {% else %}<p class="text-muted small mb-0">{{ t('No classes') }}</p>{% endfor %}
+        </div></div>
+      </div>
+      {% endfor %}
+    </div>
+    {% if others %}
+    <h3 class="h6 fw-bold mt-4">{{ t('Other days') }}</h3>
+    <ul class="list-unstyled small">{% for c in others %}<li>{{ t(c.day or '') }} {{ c.time or '' }} · {{ t(c.name) }}{% if c.level %} · {{ t(c.level) }}{% endif %}{% if c.instructor %} · {{ t(c.instructor) }}{% endif %}{% if c.note %} · {{ t(c.note) }}{% endif %}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if settings.note or settings.cta_text %}
+    <div class="d-flex flex-wrap gap-3 justify-content-center align-items-center mt-4">
+      {% if settings.note %}<p class="text-muted small mb-0">{{ t(settings.note) }}</p>{% endif %}
+      {% if settings.cta_text %}<a href="{{ settings.cta_link or '#' }}" class="btn btn-primary">{{ t(settings.cta_text) }}</a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>

@@ -1,58 +1,45 @@
-{#- Crisp Theme: Pricing — one row of plans, the recommended one raised.
-
-    The plans share a row and a baseline so the eye compares straight across. Emphasis is depth
-    rather than colour: the featured plan lifts onto the pack's soft shadow with a tinted
-    border, instead of being filled with the accent — a solid indigo column beside two white
-    ones stops being a comparison and becomes an advert.
-
-    `show_toggle`/`yearly_price` are in the shared schema and the base template ignores both.
-    The yearly figure is printed under the monthly one when the toggle is asked for, rather
-    than shipping a JS price switcher.
-    Vocabulary is the base module's plus this pack's `eyebrow`: heading, subheading,
-    show_toggle, plans -> name/description/price/yearly_price/period/features[].text/
-    button_text/button_link/featured. -#}
-<section class="section-pricing py-5" style="background: var(--theme-background);">
-    <div class="container py-4">
-        {% if settings.eyebrow or settings.heading or settings.subheading %}
-        <div class="text-center mb-5" data-animate>
-            {% if settings.eyebrow %}<div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="crisp-aside-text mx-auto mb-0" style="max-width: 36rem;">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        <div class="crisp-plans" data-animate>
-            {% for plan in settings.plans or [] %}
-            <div class="crisp-plan{% if plan.featured %} crisp-plan-featured{% endif %}">
-                <div class="crisp-plan-head">
-                    <h3 class="crisp-plan-name">{{ t(plan.name) }}</h3>
-                    {% if plan.featured %}<span class="crisp-plan-flag">{{ t('Most Popular') }}</span>{% endif %}
-                </div>
-
-                <div class="crisp-plan-price">
-                    <span class="crisp-plan-amount">{{ t(plan.price) }}</span>
-                    {% if plan.period %}<span class="crisp-plan-period">/{{ t(plan.period) }}</span>{% endif %}
-                </div>
-                {% if settings.show_toggle and plan.yearly_price %}
-                <div class="crisp-plan-alt">{{ t(plan.yearly_price) }} {{ t('billed yearly') }}</div>
-                {% endif %}
-
-                {% if plan.description %}<p class="crisp-plan-desc">{{ t(plan.description) }}</p>{% endif %}
-
-                {% if plan.features %}
-                <ul class="crisp-plan-list">
-                    {% for feature in plan.features %}
-                    <li><i class="bi bi-check-lg" aria-hidden="true"></i><span>{{ t(feature.text) }}</span></li>
-                    {% endfor %}
-                </ul>
-                {% endif %}
-
-                <a href="{{ plan.button_link or '#' }}"
-                   class="btn {% if plan.featured %}btn-primary{% else %}btn-secondary{% endif %} crisp-plan-cta">
-                    {{ t(plan.button_text or 'Get Started') }}
-                </a>
-            </div>
-            {% endfor %}
-        </div>
+{#- Pricing: plan cards with a mono price period, tick lists and the recommended plan on the gradient
+    edge with a glow. Monthly/yearly is two radio buttons and a :has() rule: no script needed. -#}
+{%- set plans = settings.get('plans') or [] -%}
+{%- set has_yearly = plans | selectattr('yearly_price') | list -%}
+<section class="cr-section cr-pricing cr-ground">
+  <div class="cr-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
+    {% endif %}
+    {% if settings.show_toggle and has_yearly %}
+    <div class="text-center">
+      <div class="cr-switch" role="radiogroup" aria-label="{{ t('Billing period') }}">
+        <input type="radio" id="cr-m-{{ section_id }}" name="cr-bill-{{ section_id }}" checked>
+        <label for="cr-m-{{ section_id }}">{{ t('Monthly') }}</label>
+        <input type="radio" id="cr-y-{{ section_id }}" name="cr-bill-{{ section_id }}" class="cr-yearly">
+        <label for="cr-y-{{ section_id }}">{{ t('Yearly') }} <span class="cr-chip">{{ t('2 months free') }}</span></label>
+      </div>
+    </div>
+    {% endif %}
+    <div class="cr-grid cr-plans" style="--cr-cols: {{ [plans | length, 4] | min or 3 }};">
+      {% for plan in plans %}
+      <article class="cr-card cr-plan{% if plan.featured %} cr-card--glow cr-plan--featured{% endif %}" data-cr-reveal>
+        <div class="d-flex justify-content-between align-items-center gap-2">
+          <h3 class="cr-h4 m-0">{{ t(plan.name) }}</h3>
+          {% if plan.featured %}<span class="cr-chip cr-chip--new">{{ t('Most popular') }}</span>{% endif %}
+        </div>
+        {% if plan.description %}<p class="cr-muted cr-small m-0">{{ t(plan.description) }}</p>{% endif %}
+        <div class="cr-price">
+          {% if settings.show_toggle and plan.yearly_price %}
+          <span class="cr-price-monthly"><span class="cr-num">{{ t(plan.price) }}</span>{% if plan.period %}<span class="cr-per">/ {{ t(plan.period) }}</span>{% endif %}</span>
+          <span class="cr-price-yearly"><span class="cr-num">{{ t(plan.yearly_price) }}</span><span class="cr-per">/ {{ t('year') }}</span></span>
+          {% else %}
+          <span class="cr-num">{{ t(plan.price) }}</span>{% if plan.period %}<span class="cr-per">/ {{ t(plan.period) }}</span>{% endif %}
+          {% endif %}
+        </div>
+        <a href="{{ plan.button_link or '#' }}" class="btn {% if plan.featured %}btn-primary cr-shine{% else %}btn-outline-dark{% endif %} w-100">{{ t(plan.button_text or 'Get started') }}</a>
+        <ul class="cr-ticks">{% for feature in plan.features or [] %}<li>{{ t(feature.text) }}</li>{% endfor %}</ul>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
 </section>

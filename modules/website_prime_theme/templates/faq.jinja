@@ -1,35 +1,21 @@
-{#- Prime: FAQ — the questions asked on the phone, answered before the call.
-
-    "Do you charge a call-out fee?", "Are you insured?", "How soon can you come?". Open
-    accordion rows on a hairline rather than boxed cards: this is a list to skim, and a
-    visitor is looking for one line in it.
-
-    Vocabulary is the base module's (questions[].question/answer, heading, subheading). -#}
-<section>
-  <div class="container">
-    {% if settings.heading or settings.subheading %}
-    <div class="prime-section-head">
-      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
-      {% if settings.subheading %}<p class="lead">{{ t(settings.subheading) }}</p>{% endif %}
-    </div>
-    {% endif %}
-
-    <div class="prime-measure mx-auto">
-      <div class="accordion prime-faq" id="faq-{{ section_id }}">
-        {% for item in settings.questions or [] %}
-        <div class="accordion-item">
-          <h3 class="accordion-header">
-            <button class="accordion-button{% if not loop.first %} collapsed{% endif %}" type="button"
-                    data-bs-toggle="collapse" data-bs-target="#faq-{{ section_id }}-{{ loop.index }}">
-              {{ t(item.question or '') }}
-            </button>
-          </h3>
-          <div id="faq-{{ section_id }}-{{ loop.index }}"
-               class="accordion-collapse collapse{% if loop.first %} show{% endif %}"
-               data-bs-parent="#faq-{{ section_id }}">
-            <div class="accordion-body">{{ t(item.answer or '') }}</div>
-          </div>
-        </div>
+{#- FAQ: the heading on the left with a small arch of botanical drawing, the questions on the right as
+    soft cards that open (native details, no script). The page builds the FAQ structured data itself
+    from `questions`, so none is written here. -#}
+<section class="pm-sec">
+  <div class="pm-wrap">
+    <div class="pm-faq-layout">
+      <header class="pm-head pm-head--start mb-0" data-pm-reveal>
+        {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        <div class="pm-arch pm-placeholder d-none d-lg-block mt-5" style="max-width: 15rem; aspect-ratio: 3 / 3.4;" aria-hidden="true"><span class="pm-bot pm-bot--2"></span></div>
+      </header>
+      <div class="pm-faq">
+        {% for item in settings.get('questions') or [] %}
+        <details data-pm-reveal{% if loop.first %} open{% endif %}>
+          <summary>{{ t(item.question) }}</summary>
+          {% if item.answer %}<div class="pm-faq-a"><p>{{ t(item.answer) }}</p></div>{% endif %}
+        </details>
         {% endfor %}
       </div>
     </div>

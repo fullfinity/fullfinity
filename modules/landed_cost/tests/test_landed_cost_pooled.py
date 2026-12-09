@@ -252,7 +252,7 @@ class TestLandedCostDatedAcrossMidnight(PooledBase):
 
         LandedCost = get_model("LandedCost")
         today = utc_now().date()
-        lc = await LandedCost.create(company=self.company, currency=self.currency, date=today + timedelta(days=1))
+        lc = await LandedCost.create(company=self.company, applies_to="Receipts", currency=self.currency, date=today + timedelta(days=1))
         await lc.update(transfers=[["link", receipt.id]])
         await get_model("LandedCostLine").create(
             landed_cost=lc.id, description="Freight", amount=10.0, split_method="By Value", account=self.freight.id,

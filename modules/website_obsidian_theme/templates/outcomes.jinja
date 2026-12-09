@@ -1,0 +1,33 @@
+{#- Outcomes: one ruled row per story. The result is set at display size in the signal colour with
+    its label beneath; beside it, the quote and who said it. -#}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      <div>
+        {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      </div>
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
+    </div>
+    {% endif %}
+    <ol class="ob-results">
+      {% for s in settings.get('stories') or [] %}
+      <li class="ob-result" data-ob-reveal>
+        <div class="ob-result-figure">
+          <span class="ob-result-value">{{ t(s.outcome or '') }}</span>
+          {% if s.outcome_label %}<span class="ob-muted">{{ t(s.outcome_label) }}</span>{% endif %}
+        </div>
+        <blockquote class="ob-quote m-0">
+          {% if s.quote %}<p>{{ t(s.quote) }}</p>{% endif %}
+          <footer class="ob-sign">
+            {% if s.avatar %}<img src="{{ s.avatar | image(256) }}" alt="" loading="lazy" width="48" height="48">{% elif s.name %}<span class="ob-initials" aria-hidden="true">{{ s.name[:1] }}</span>{% endif %}
+            <span><b>{{ t(s.name or '') }}</b>{% if s.detail %}<span class="ob-muted">{{ t(s.detail) }}</span>{% endif %}</span>
+          </footer>
+        </blockquote>
+      </li>
+      {% endfor %}
+    </ol>
+    {% if settings.cta_text %}<div class="mt-4"><a href="{{ settings.cta_link or '#' }}" class="ob-link">{{ t(settings.cta_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+  </div>
+</section>

@@ -1,40 +1,42 @@
-{#- Prime: gallery — recent work.
-
-    The portfolio of a service business is photographs of finished jobs, so this is a plain
-    tight grid with the caption underneath (the job and the place, which is what makes it
-    persuasive locally). No lightbox chrome invented here: the base setting is respected by
-    linking each image to itself, which the browser handles.
-
-    Vocabulary is the base module's (images[].image/alt/caption, columns, show_captions,
-    heading, subheading). -#}
-{#- A select stores its choice as text ("4"), so it is read as a number. -#}
-{%- set columns = (settings.columns | int) or 3 -%}
-{%- set tablet = settings.columns_tablet or 2 -%}
-{%- set mobile = settings.columns_mobile or 2 -%}
-<section>
-  {# The grid is driven by the section's own settings rather than by Bootstrap's fixed
-     breakpoints, because this section offers four of them — count at three widths and the
-     gap — and a `col-lg-4` can only express one. #}
-  <div class="container prime-grid"
-       style="--prime-grid-columns: {{ columns }}; --prime-grid-tablet: {{ tablet }}; --prime-grid-mobile: {{ mobile }}; --prime-grid-gap: {{ settings.gap or '1rem' }};">
+{#- Gallery: rounded frames, or arches when the pictures are portrait (3/4), in a grid that follows
+    Columns on a desktop, Tablet Columns from 768px and Mobile Columns below it (6 = two across,
+    12 = one), with the chosen aspect ratio and gap. Captions are set in italic Fraunces beneath. The
+    lightbox is the website module's, keyed on the modal markup and data attributes kept here. -#}
+{%- set gaps = {'1': '0.35rem', '2': '0.75rem', '3': '1.25rem', '4': '2rem'} -%}
+{%- set ratio = settings.aspect_ratio if settings.aspect_ratio in ('1/1', '4/3', '16/9', '3/4') else '1/1' -%}
+{%- set cols = (settings.columns | int) or 3 -%}
+{%- set cols_md = (settings.columns_tablet | int) or 3 -%}
+{%- set cols_sm = 12 // ((settings.columns_mobile | int) or 6) -%}
+<section class="pm-sec">
+  <div class="pm-wrap">
     {% if settings.heading or settings.subheading %}
-    <div class="prime-section-head">
-      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
-      {% if settings.subheading %}<p class="lead">{{ t(settings.subheading) }}</p>{% endif %}
-    </div>
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
     {% endif %}
-
-    <div class="prime-grid-track">
-      {% for image in settings.images or [] %}
-      <figure class="prime-shot" style="--prime-shot-ratio: {{ settings.aspect_ratio or '4 / 3' }};">
-          {% if settings.enable_lightbox %}<a href="{{ image.image }}" target="_blank" rel="noopener">{% endif %}
-          <img src="{{ image.image|image(512) }}" srcset="{{ image.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 50vw, 33vw" alt="{{ t(image.alt or image.caption or '') }}">
-          {% if settings.enable_lightbox %}</a>{% endif %}
-          {% if settings.show_captions and image.caption %}
-          <figcaption>{{ t(image.caption) }}</figcaption>
-          {% endif %}
+    <div class="pm-gallery{% if ratio == '3/4' %} pm-gallery--arch{% endif %}" style="--pm-cols: {{ cols }}; --pm-cols-md: {{ cols_md }}; --pm-cols-sm: {{ cols_sm }}; --pm-gap: {{ gaps.get(settings.gap | string, '1.25rem') }};">
+      {% for image in settings.get('images') or [] %}
+      {%- set img = (image.image or '') | string -%}
+      {%- set art = img.startswith('/website_prime_theme/static/images/') -%}
+      <figure class="pm-gallery-item" data-pm-reveal>
+        <a href="{{ image.image | image(2048) }}" class="pm-gallery-frame gallery-item{% if art %} pm-art{% endif %}{% if settings.enable_lightbox %} gallery-lightbox{% endif %}"
+           {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section_id }}" data-image="{{ image.image | image(2048) }}" data-caption="{{ t(image.caption or '') }}"{% endif %}
+           style="aspect-ratio: {{ ratio }};">
+          {% if art %}<img src="{{ img }}" alt="{{ t(image.alt or image.caption or 'Gallery image') }}" loading="lazy">
+          {% else %}<img src="{{ image.image | image(512) }}" srcset="{{ image.image | image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) {{ (100 // cols_sm) }}vw, (max-width: 991px) {{ (100 // cols_md) }}vw, {{ (100 // cols) }}vw" alt="{{ t(image.alt or image.caption or 'Gallery image') }}" loading="lazy">{% endif %}
+        </a>
+        {% if settings.show_captions and image.caption %}<figcaption>{{ t(image.caption) }}</figcaption>{% endif %}
       </figure>
       {% endfor %}
     </div>
   </div>
+  {% if settings.enable_lightbox %}
+  <div class="modal fade pm-lightbox" id="galleryModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl"><div class="modal-content"><div class="modal-body p-0 text-center">
+      <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3" data-bs-dismiss="modal" aria-label="{{ t('Close') }}"></button>
+      <img src="" alt="" class="img-fluid gallery-modal-image"><p class="mt-3 gallery-modal-caption"></p>
+    </div></div></div>
+  </div>
+  {% endif %}
 </section>

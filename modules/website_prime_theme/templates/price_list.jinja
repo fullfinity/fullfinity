@@ -1,0 +1,49 @@
+{#- Price list: a quiet menu, like a spa's. Items are gathered under their group (in the order the
+    groups first appear), each with its name and price joined by a dotted leader, the duration and an
+    optional tag in soft pills, a short description and any inclusions ticked beneath. A featured item
+    sits on a soft tint. -#}
+{%- set items = settings.get('items') or [] -%}
+{%- set groups = [] -%}
+{%- for item in items %}{% if (item.group or '') not in groups %}{% set _ = groups.append(item.group or '') %}{% endif %}{% endfor -%}
+<section class="pm-sec">
+  <span class="pm-bot pm-bot--3" style="width: 15rem; height: 21rem; inset-inline-end: -3rem; top: 2rem; opacity: 0.3;" aria-hidden="true"></span>
+  <div class="pm-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="pm-menu">
+      {% for group in groups %}
+      <div class="pm-menu-group" data-pm-reveal>
+        {% if group %}<h3><span class="pm-sprig" aria-hidden="true"></span>{{ t(group) }}</h3>{% endif %}
+        {% for item in items if (item.group or '') == group %}
+        <div class="pm-menu-item{% if item.featured %} pm-menu-item--featured{% endif %}">
+          <div class="pm-menu-line">
+            <h4>{{ t(item.name) }}</h4>
+            {% if item.price %}<span class="pm-leader" aria-hidden="true"></span><span class="pm-menu-price">{{ t(item.price) }}{% if item.price_note %}<small>{{ t(item.price_note) }}</small>{% endif %}</span>{% endif %}
+          </div>
+          {% if item.duration or item.tag %}
+          <div class="pm-menu-meta">
+            {% if item.duration %}<span class="pm-badge"><i class="bi bi-clock" aria-hidden="true"></i>{{ t(item.duration) }}</span>{% endif %}
+            {% if item.tag %}<span class="pm-badge pm-badge--warm">{{ t(item.tag) }}</span>{% endif %}
+          </div>
+          {% endif %}
+          {% if item.description %}<p>{{ t(item.description) }}</p>{% endif %}
+          {% if item.features_text %}<ul class="pm-ticks pm-small mt-2">{% for line in t(item.features_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+          {% if item.link_text %}<a class="pm-link" href="{{ item.link or '#' }}">{{ t(item.link_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+    {% if settings.note or settings.cta_text %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-5" data-pm-reveal>
+      {% if settings.note %}<p class="pm-muted pm-small m-0">{{ t(settings.note) }}</p>{% endif %}
+      {% if settings.cta_text %}<a href="{{ settings.cta_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.cta_text) }}</a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>

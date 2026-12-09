@@ -1,25 +1,22 @@
-{#- Obsidian: the closing slab.
-
-    Every pack shipped the same centred box here. This one is a slab: a hairline above and
-    below, oversized type, nothing else — no card, no panel, no shadow. It sits on the pack's
-    own section tint, so its type stays on the palette rather than being forced on-dark like
-    the plate.
-
-    Vocabulary unchanged: heading, subheading, show_buttons, primary/secondary button
-    text+link. -#}
-<section class="section-cta obs-slab">
-    <div class="container text-center" data-animate>
-        {% if settings.heading %}<h2 class="obs-slab-title">{{ t(settings.heading) }}</h2>{% endif %}
-        {% if settings.subheading %}<p class="obs-sub mx-auto">{{ t(settings.subheading) }}</p>{% endif %}
-        {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-        <div class="obs-plate-actions">
-            {% if settings.primary_button_text %}
-            <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
-            {% endif %}
-            {% if settings.secondary_button_text %}
-            <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
-            {% endif %}
-        </div>
-        {% endif %}
+{#- Call to action: the closing title card. On the stage, the heading set huge with its last word in
+    outline (it fills with the signal colour when the section is hovered), the actions beneath it. -#}
+{%- set heading = t(settings.heading or '') -%}
+{%- set words = heading.split(' ') -%}
+<section class="ob-cta ob-stage position-relative overflow-hidden">
+  <div class="ob-wrap ob-cta-body" data-ob-reveal>
+    {% if heading %}
+    <h2 class="ob-display ob-display--cta">
+      {%- if words | length > 1 -%}{{ words[:-1] | join(' ') }} <span class="ob-outline">{{ words[-1] }}</span>{%- else -%}{{ heading }}{%- endif -%}
+    </h2>
+    {% endif %}
+    <div class="ob-cta-foot">
+      {% if settings.subheading %}<p class="ob-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+      <div class="ob-actions">
+        {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}<i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>{% endif %}
+        {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="ob-link">{{ t(settings.secondary_button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+      </div>
+      {% endif %}
     </div>
+  </div>
 </section>

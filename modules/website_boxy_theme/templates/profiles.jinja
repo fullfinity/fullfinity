@@ -1,0 +1,48 @@
+{#- Profiles: the crew as ID cards. A photo, or the person's initials painted on a coloured tile; the role
+    on a sticker, a line about them, their licences as ticks, languages and when they work as small
+    labelled rows, and an email and booking link at the foot. -#}
+{%- set people = settings.get('people') or [] -%}
+{%- macro bx_pic(src, alt, sizes='(max-width: 991px) 100vw, 50vw', w=1024) -%}
+{%- if (src | string).startswith('/website_boxy_theme/static/images/') %}<img src="{{ src }}" alt="{{ alt }}" loading="lazy">
+{%- else %}<img src="{{ src | image(w) }}" srcset="{{ src | image_srcset(512, 1024, 2048) }}" sizes="{{ sizes }}" alt="{{ alt }}" loading="lazy">{% endif -%}
+{%- endmacro -%}
+<section class="bx-sec">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--split">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="bx-grid bx-team" style="--bx-cols: {{ [[people | length, 1] | max, 4] | min }};">
+      {% for m in people %}
+      <article class="bx-box bx-member">
+        <div class="bx-member-photo{% if not m.image %} bx-mono{% endif %}"{% if not m.image %} aria-hidden="true"{% endif %}>
+          {% if m.image %}{{ bx_pic(m.image, m.name or '', '(max-width: 767px) 100vw, 25vw', 512) }}
+          {% else %}{% for w in (m.name or '').split()[:2] %}{{ w[:1] | upper }}{% endfor %}{% endif %}
+        </div>
+        <div class="bx-member-body">
+          {% if m.role %}<span class="bx-tag bx-tag--plain">{{ t(m.role) }}</span>{% endif %}
+          <h3 class="bx-h3">{{ m.name }}</h3>
+          {% if m.bio %}<p class="m-0">{{ t(m.bio) }}</p>{% endif %}
+          {% set creds = t(m.credentials_text or '').split('\n') | map('trim') | select | list %}
+          {% if creds %}<ul class="bx-ticks bx-ticks--sm">{% for c in creds %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+          {% if m.languages or m.availability %}
+          <dl class="bx-facts">
+            {% if m.languages %}<div><dt><i class="bi bi-translate" aria-hidden="true"></i><span class="visually-hidden">{{ t('Languages') }}</span></dt><dd>{{ t(m.languages) }}</dd></div>{% endif %}
+            {% if m.availability %}<div><dt><i class="bi bi-calendar-week" aria-hidden="true"></i><span class="visually-hidden">{{ t('Availability') }}</span></dt><dd>{{ t(m.availability) }}</dd></div>{% endif %}
+          </dl>
+          {% endif %}
+          {% if m.email or m.link_text %}
+          <div class="bx-member-foot">
+            {% if m.email %}<a href="mailto:{{ m.email }}" class="bx-mail"><i class="bi bi-envelope-fill" aria-hidden="true"></i>{{ m.email }}</a>{% endif %}
+            {% if m.link_text %}<a href="{{ m.link or '#' }}" class="btn btn-primary btn-sm">{{ t(m.link_text) }}</a>{% endif %}
+          </div>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>

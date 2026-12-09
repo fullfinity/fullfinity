@@ -157,9 +157,10 @@ class TestEngineCompatibility(TestCase):
         self.assertTrue(is_engine_compatible(1, running_major=1))
         self.assertTrue(is_engine_compatible("1", running_major=1))  # int-coercible
 
-    async def test_different_major_incompatible(self):
-        self.assertFalse(is_engine_compatible(2, running_major=1))   # 1.x app on 2.0 engine
-        self.assertFalse(is_engine_compatible(1, running_major=2))   # 2.x app on 1.0 engine
+    async def test_a_newer_major_is_refused_and_an_older_one_runs(self):
+        self.assertFalse(is_engine_compatible(2, running_major=1))   # 2.x app on a 1.x engine
+        self.assertTrue(is_engine_compatible(1, running_major=2))    # 1.x app on a 2.x engine (#335)
+        self.assertFalse(is_engine_compatible(0, running_major=2))   # there is no major 0
 
     async def test_missing_or_bad_declaration_fails_closed(self):
         self.assertFalse(is_engine_compatible(None, running_major=1))
@@ -394,3 +395,121 @@ class TestDatabaseShapeIsPartOfTheBump(TestCase):
             need, why = await database_bump(root, "v0.0.1")
         self.assertEqual(need, MINOR)
         self.assertIn("recorded no database shape", why)
+
+
+class TestOnlyShippedModulesNumberTheRelease(TestCase):
+    """The bump is computed from what ships. `custom/` (our hosting, store and growth code) is in
+    the gate's module universe because the gates scan it, but it is in no release image — and a
+    rename there used to raise the release's version like one in a shipped app
+    (fullfinity-core#271)."""
+
+    async def _demanded(self, renamed_in):
+        import subprocess
+        from unittest import mock
+
+        from fullfinity.engine import schema_baseline, version_gate
+
+        with tempfile.TemporaryDirectory() as root:
+            dirs = {"shipped_mod": os.path.join(root, "fullfinity", "modules", "shipped_mod"),
+                    "internal_mod": os.path.join(root, "custom", "internal_mod")}
+
+            def ledger(identifier, entries):
+                with open(os.path.join(dirs[identifier], "schema_changes.yaml"), "w") as fh:
+                    fh.write("changes:\n" + "".join(
+                        f"- id: {i}\n  module: {identifier}\n  model: Thing\n  action: rename\n"
+                        f"  field: new_{i}\n  from: old_{i}\n" for i in entries))
+
+            for identifier, path in dirs.items():
+                os.makedirs(path)
+                ledger(identifier, [])
+            git = lambda *a: subprocess.run(["git", "-C", root, *a], check=True, capture_output=True)
+            git("init", "-q")
+            git("add", "-A")
+            git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "r")
+            git("tag", "v1.0.0")
+            ledger(renamed_in, [1])
+
+            async def no_surface(module_list=None):
+                return {}
+
+            async def no_database_change(repo_root, prev_tag):
+                return version_gate.NONE, None
+
+            with mock.patch.object(schema_baseline, "gate_module_universe", lambda: ([], dirs)), \
+                    mock.patch.object(schema_baseline, "build_field_surface", no_surface), \
+                    mock.patch.object(schema_baseline, "partition_surface", lambda surface: {}), \
+                    mock.patch.object(version_gate, "removed_modules_since", lambda *a: set()), \
+                    mock.patch.object(version_gate, "database_bump", no_database_change):
+                return await version_gate.demanded_bump(root, "v1.0.0")
+
+    async def test_a_rename_in_a_shipped_module_is_a_major(self):
+        need, driver = await self._demanded("shipped_mod")
+        self.assertEqual(need, MAJOR)
+        self.assertEqual(driver, "shipped_mod")
+
+    async def test_a_rename_in_custom_does_not_number_the_release(self):
+        need, _driver = await self._demanded("internal_mod")
+        self.assertLess(need, MAJOR, "a change in custom/ raised the release's version")
+
+
+class TestOneMajorAYear(TestCase):
+    """From 1.0 the version follows the calendar: the first release on or after September 20 is the
+    next major, every other release a minor. Content-driven majors would have made nearly every
+    release one (fullfinity-core#272); what a release contains is its label instead."""
+
+    def _rank(self, prev, prev_date, today):
+        import datetime
+        from fullfinity.engine.version_gate import scheduled_rank
+        return scheduled_rank(prev, datetime.date(*prev_date), datetime.date(*today))
+
+    async def test_before_1_0_the_changes_still_decide(self):
+        self.assertIsNone(self._rank((0, 11, 0), (2026, 9, 1), (2026, 9, 25)))
+
+    async def test_the_first_release_after_september_20_is_a_major(self):
+        self.assertEqual(self._rank((1, 4, 0), (2027, 9, 10), (2027, 9, 20)), MAJOR)
+        self.assertEqual(self._rank((1, 4, 0), (2027, 9, 10), (2027, 10, 2)), MAJOR)
+
+    async def test_every_other_release_is_a_minor(self):
+        self.assertEqual(self._rank((2, 0, 0), (2027, 9, 20), (2027, 9, 21)), MINOR)
+        self.assertEqual(self._rank((1, 3, 0), (2027, 2, 1), (2027, 9, 19)), MINOR)
+
+    async def test_a_year_with_no_release_still_gets_one_major(self):
+        self.assertEqual(self._rank((1, 3, 0), (2027, 8, 1), (2029, 1, 5)), MAJOR)
+
+    async def test_the_version_is_the_calendars_whatever_the_changes(self):
+        self.assertEqual(next_version((1, 4, 0), MAJOR, scheduled=MINOR), "1.5.0")
+        self.assertEqual(next_version((1, 4, 0), NONE, scheduled=MAJOR), "2.0.0")
+
+    async def test_a_request_that_disagrees_with_the_calendar_is_refused(self):
+        for kwargs in ({"bump": "major"}, {"bump": "patch"}, {"version": "1.4.1"}):
+            with self.assertRaises(ReleaseVersionError) as caught:
+                next_version((1, 4, 0), NONE, scheduled=MINOR, **kwargs)
+            self.assertIn("September 20", str(caught.exception))
+        self.assertEqual(next_version((1, 4, 0), NONE, scheduled=MINOR, version="1.5.0"), "1.5.0")
+
+    async def test_the_tag_gate_holds_a_tag_to_the_calendar(self):
+        from fullfinity.engine.version_gate import bump_shortfall
+        self.assertIsNone(bump_shortfall((1, 4, 0), (2, 0, 0), NONE, scheduled=MAJOR))
+        self.assertIn("September 20", bump_shortfall((1, 4, 0), (2, 0, 0), NONE, scheduled=MINOR))
+        self.assertIn("September 20", bump_shortfall((1, 4, 0), (1, 5, 0), NONE, scheduled=MAJOR))
+
+
+class TestAModuleNamesTheReleaseItNeeds(TestCase):
+    """`requires: 0.11.0` names the lowest release a module runs on; the engine follows from it,
+    and install refuses it on an older release (fullfinity-core#261)."""
+
+    async def test_requires_is_read_once_for_everyone(self):
+        from fullfinity.engine.version_gate import manifest_requirement
+        self.assertEqual(manifest_requirement({"requires": "0.11.0"}), (1, "0.11.0", None))
+        self.assertEqual(manifest_requirement({"requires": "2.1.0", "requires_engine": 2}), (2, "2.1.0", None))
+        self.assertEqual(manifest_requirement({"requires_engine": 1}), (1, None, None))
+        self.assertIsNotNone(manifest_requirement({"requires": "0.11"})[2])
+        self.assertIsNotNone(manifest_requirement({"requires": "2.0.0", "requires_engine": 1})[2])
+        self.assertIsNotNone(manifest_requirement({})[2])
+
+    async def test_a_release_meets_what_it_equals_or_exceeds(self):
+        from fullfinity.engine.version_gate import meets_release
+        self.assertTrue(meets_release("", "0.10.0"))
+        self.assertTrue(meets_release("0.11.0", "0.11.0"))
+        self.assertTrue(meets_release("0.11.0", "0.12.3"))
+        self.assertFalse(meets_release("0.11.0", "0.10.9"))

@@ -130,6 +130,20 @@
         properties:
           readonly: Q(state__neq='Draft')
           visible_setting: Q(enable_multi_currency=True)
+    # What the charges are spread over: the kind, then the one picker for that kind. The
+    # bridges that add a kind (purchase orders, manufacturing orders) put their picker here.
+    - type: column
+      anchor: targets
+      content:
+      - type: field
+        name: applies_to
+        properties:
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: transfers
+        properties:
+          visible: Q(applies_to='Receipts')
+          readonly: Q(state__neq='Draft')
     - type: column
       anchor: entries
       content:
@@ -149,25 +163,6 @@
           visible: Q(state='Cancelled')
   - type: tabs
     content:
-    - type: tab
-      name: targets
-      title: Targets
-      anchor: targets
-      properties:
-        icon: Target
-      content:
-      - type: row
-        content:
-        - type: column
-          span: 12
-          title: Receipts
-          anchor: receipts
-          content:
-          - type: field
-            name: transfers
-            properties:
-              nolabel: true
-              readonly: Q(state__neq='Draft')
     - type: tab
       title: Cost Lines
       anchor: cost_lines

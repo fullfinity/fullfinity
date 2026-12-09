@@ -1,0 +1,38 @@
+{#- Case studies as a file of matters: each an engraved plate (or the owner's photograph), the client
+    and year in small caps, the matter in the serif and its practice areas beneath. -#}
+{%- set cases = settings.get('cases') or [] -%}
+{%- macro head(settings, split=true) -%}
+{% if settings.heading or settings.subheading %}
+<header class="bz-head{% if split %} bz-head--split{% endif %}" data-bz-reveal>
+  {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+  {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+</header>
+{% endif %}
+{%- endmacro -%}
+{%- macro plate(src, alt, fallback, sizes="(max-width: 991px) 100vw, 45vw") -%}
+{%- set s = (src or "") | string -%}
+{%- if s and not (s.startswith("/website_business_theme/static/images/") and s.endswith(".svg")) -%}
+<img src="{{ src | image(1024) }}" srcset="{{ src | image_srcset(512, 1024, 2048) }}" sizes="{{ sizes }}" alt="{{ alt }}" loading="lazy">
+{%- else -%}
+<div class="bz-art"><img src="{{ s or fallback }}" alt="{{ alt }}" loading="lazy"></div>
+{%- endif -%}
+{%- endmacro -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow) if settings.eyebrow else t('Matters') }}</span></div>
+    <div>
+      {{ head(settings) }}
+      <div class="bz-insights" style="--bz-n: {{ [[cases | length, 1] | max, 3] | min }};">
+        {% for c in cases %}
+        <a class="bz-article bz-case" href="{{ c.link or '#' }}" data-bz-reveal>
+          <div class="bz-article-img">{{ plate(c.image, t(c.image_alt or c.title or ''), '/website_business_theme/static/images/bz-facade.svg', '(max-width: 767px) 100vw, 33vw') }}</div>
+          <div class="bz-article-meta"><span>{{ t(c.client or '') }}</span><span class="bz-num">{{ c.year or '' }}</span></div>
+          <h3>{{ t(c.title) }}</h3>
+          {% if c.tags %}<ul class="bz-matters">{% for tag in t(c.tags).split(',') if tag.strip() %}<li>{{ tag.strip() }}</li>{% endfor %}</ul>{% endif %}
+        </a>
+        {% endfor %}
+      </div>
+      {% if settings.button_text %}<div class="mt-4"><a href="{{ settings.button_link or '#' }}" class="btn bz-btn-line">{{ t(settings.button_text) }}</a></div>{% endif %}
+    </div>
+  </div>
+</section>

@@ -17,6 +17,7 @@ import inspect
 
 from fullfinity.engine.base import get_model
 from fullfinity.engine.client_callable import client_callable_names
+from fullfinity.engine.functions import is_function
 
 # Field-type name (registry `type`) → JSON Schema fragment. Anything unmapped falls back to string.
 _SCALAR_SCHEMA = {
@@ -242,7 +243,7 @@ def _method_ops(model_class, model_name: str, tag: str, fields_meta: dict, calla
             member = getattr(model_class, name)
         except Exception:
             continue
-        if not callable(member) or not (inspect.isfunction(member) or inspect.ismethod(member)):
+        if not callable(member) or not (is_function(member) or inspect.ismethod(member)):
             continue
         doc = inspect.getdoc(member) or f"Invoke the `{name}` action on {model_name}."
         paths[f"/api/execute/{model_name}/{name}"] = {

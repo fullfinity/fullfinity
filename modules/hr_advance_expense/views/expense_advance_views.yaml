@@ -1,0 +1,59 @@
+# The cash advance a report accounts for, in its rail beside the employee; what it covered
+# in the totals; and a way from each record to the other.
+- data_type: UiView
+  name: expense_report_form_view_advance
+  identifier: expense_report_form_view_advance
+  inherited_view: expense_report_form_view
+  type: Form
+  model: ExpenseReport
+  arch:
+    operations:
+    - action: add
+      target: {field: employee}
+      position: after
+      value:
+        type: field
+        name: advance
+        properties:
+          placeholder: No cash advance
+    - action: add
+      target: {field: total}
+      position: after
+      value:
+        type: field
+        name: advance_settled
+        properties:
+          visible: Q(advance_settled__neq=0)
+    - action: add
+      target: {anchor: action_cancel}
+      position: after
+      value:
+        type: linkButton
+        name: advance
+        properties:
+          label: Cash Advance
+          icon: HandCoins
+          method: action_view_advance
+          groups: [hr_user]
+          visible: Q(advance__isnull=False)
+
+- data_type: UiView
+  name: employee_advance_form_view_expense
+  identifier: employee_advance_form_view_expense
+  inherited_view: employee_advance_form_view
+  type: Form
+  model: EmployeeAdvance
+  arch:
+    operations:
+    - action: add
+      target: {anchor: action_cancel}
+      position: after
+      value:
+        type: linkButton
+        name: expense_report_count
+        properties:
+          label: Expense Reports
+          icon: Receipt
+          method: action_view_expense_reports
+          groups: [hr_user]
+          visible: Q(expense_report_count__gt=0)

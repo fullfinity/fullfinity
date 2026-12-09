@@ -1,0 +1,32 @@
+{#- Mega menu, columns: links with icons under italic Fraunces heads, and a featured note on a soft
+    tint with a small picture. -#}
+{%- set columns = settings.get('columns') or [] -%}
+{%- set fimg = (settings.featured_image or '') | string -%}
+{%- set fart = fimg.startswith('/website_prime_theme/static/images/') -%}
+<div class="pm-mega">
+  <div class="pm-wrap">
+    {% if settings.heading or settings.description %}<div class="mb-3">{% if settings.heading %}<span class="pm-mega-head">{{ t(settings.heading) }}</span>{% endif %}{% if settings.description %}<span class="pm-muted ms-2">{{ t(settings.description) }}</span>{% endif %}</div>{% endif %}
+    <div class="pm-mega-grid" style="--pm-cols: {{ [columns | length, 4] | min or 3 }};{% if settings.featured_show %} --pm-feature: minmax(0, 1fr);{% endif %}">
+      {% for column in columns %}
+      <div class="pm-mega-col">
+        <h6><span class="pm-sprig" aria-hidden="true"></span>{{ t(column.title) }}</h6>
+        {% for link in column.links or [] %}
+        <a href="{{ link.url }}" class="pm-mega-link">
+          <span class="pm-well pm-well--sm"><i class="bi bi-{{ link.icon or column.icon or 'arrow-right' }}" aria-hidden="true"></i></span>
+          <span><b>{{ t(link.label) }}</b>{% if link.description %}<small>{{ t(link.description) }}</small>{% endif %}</span>
+        </a>
+        {% endfor %}
+      </div>
+      {% endfor %}
+      {% if settings.featured_show %}
+      <div class="pm-mega-feature">
+        {% if fart %}<div class="pm-arch pm-art" aria-hidden="true"><img src="{{ fimg }}" alt="" style="object-position: center 75%;"></div>
+        {% elif fimg %}<div class="pm-arch"><img src="{{ settings.featured_image | image(512) }}" alt="" loading="lazy"></div>{% endif %}
+        {% if settings.featured_title %}<span class="pm-mega-head">{{ t(settings.featured_title) }}</span>{% endif %}
+        {% if settings.featured_description %}<p class="pm-muted pm-small m-0">{{ t(settings.featured_description) }}</p>{% endif %}
+        {% if settings.featured_button_text and settings.featured_button_url %}<a href="{{ settings.featured_button_url }}" class="pm-link">{{ t(settings.featured_button_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>

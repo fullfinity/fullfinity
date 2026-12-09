@@ -1,26 +1,15 @@
-{#- Prime: logo cloud — accreditations, not clients.
-
-    A trades site does not have customer logos; it has Gas Safe, NICEIC, Checkatrade, a
-    manufacturer's approval. So the marks sit on cards on the band with room around them,
-    rather than as a faint greyscale strip that reads as "brands we sold to".
-
-    Vocabulary is the base module's (logos, heading). -#}
-<section class="section-band">
-  <div class="container">
-    {% if settings.heading %}
-    <div class="text-center mb-4"><div class="prime-eyebrow">{{ t(settings.heading) }}</div></div>
-    {% endif %}
-    <div class="row g-3 justify-content-center align-items-center">
-      {% for logo in settings.logos or [] %}
-      <div class="col-6 col-md-4 col-lg-2">
-        <div class="prime-accred">
-          {% if logo.image %}
-          <img src="{{ logo.image|image(512) }}" alt="{{ logo.name or '' }}">
-          {% elif logo.name %}
-          <span class="prime-accred-name">{{ logo.name }}</span>
-          {% endif %}
-        </div>
-      </div>
+{#- Logos: a quiet row. An uploaded logo is shown softened to grey; a name alone is set in italic
+    Fraunces, the names parted by small round dots. -#}
+{%- set logos = settings.get('logos') or [] -%}
+<section class="pm-sec pm-sec--tight">
+  <div class="pm-wrap">
+    {% if settings.heading %}<p class="pm-center pm-muted mb-4" style="font-size: 1rem;">{{ t(settings.heading) }}</p>{% endif %}
+    <div class="pm-logos" data-pm-reveal>
+      {% for logo in logos %}
+      {% if not loop.first %}<span class="pm-logo-dot" aria-hidden="true"></span>{% endif %}
+      {% if logo.url %}<a class="pm-logo" href="{{ logo.url }}" target="_blank" rel="noopener">{% else %}<span class="pm-logo">{% endif %}
+        {%- if logo.image %}<img src="{{ logo.image | image(256) }}" alt="{{ logo.name or '' }}" loading="lazy">{% else %}{{ logo.name }}{% endif -%}
+      {% if logo.url %}</a>{% else %}</span>{% endif %}
       {% endfor %}
     </div>
   </div>

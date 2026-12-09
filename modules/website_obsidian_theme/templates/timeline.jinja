@@ -1,33 +1,22 @@
-{#- Obsidian Theme: Timeline — the date in the label gutter.
-
-    The same index as the features and the process, with the date taking the gutter. Base
-    alternates entries either side of a centre spine, which halves the measure and forces every
-    entry short; here the dates line up as a column and can be scanned, which is the only thing
-    anyone does with a timeline.
-
-    settings.get('items'), not settings.items — `settings` is a dict and Jinja resolves
-    attributes before subscripts, so `.items` is the dict's own method.
-    Vocabulary is the base module's: heading, subheading, items -> date/title/description/icon. -#}
-<section class="section-timeline" style="background: var(--theme-background); padding: 5rem 0;">
-    <div class="container">
-        {% if settings.heading or settings.subheading %}
-        <div class="obs-head" data-animate>
-            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-        <div class="obs-index">
-            {% for item in settings.get('items') or [] %}
-            <div class="obs-entry" data-animate data-delay="{{ (loop.index0 % 4) * 50 }}">
-                <div class="obs-label">{% if item.date %}{{ t(item.date) }}{% endif %}</div>
-                <div>
-                    <h3 class="obs-entry-title">
-                        {% if item.icon %}<i class="bi bi-{{ item.icon }} me-2" aria-hidden="true"></i>{% endif %}{{ t(item.title) }}
-                    </h3>
-                    {% if item.description %}<p class="obs-entry-text">{{ t(item.description) }}</p>{% endif %}
-                </div>
-            </div>
-            {% endfor %}
-        </div>
+{#- Timeline: one ruled row per moment, the year set in outline at display size, the event beside it. -#}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
     </div>
+    {% endif %}
+    <ol class="ob-years">
+      {% for item in settings.get('items') or [] %}
+      <li class="ob-year" data-ob-reveal>
+        <span class="ob-year-date ob-outline">{{ t(item.date or '') }}</span>
+        <div>
+          <h3 class="ob-h3">{% if item.icon %}<i class="bi bi-{{ item.icon }} me-2" aria-hidden="true"></i>{% endif %}{{ t(item.title) }}</h3>
+          {% if item.description %}<p class="ob-muted m-0">{{ t(item.description) }}</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
 </section>

@@ -975,6 +975,32 @@ class Payslip(Model):
         """
         return _service_functions(await cls._tenure_start(contract), d_to)
 
+    async def _year_to_date(cls, employee_id, year_start, before, fields):
+        """The employee's year so far, as `{key: total}` for `fields` (`{key: field name}`):
+        what was paid, taxed or charged from `year_start` up to the payslip starting on
+        `before` — THE year-to-date answer, which every rule that reads one calls.
+
+        The year's latest `PayrollYearOpening` dated before `before` states the year up to
+        the end of its date (pay from a previous employer or a previous system). Computed
+        and locked payslips of the year that start after it add to it; those that start on
+        or before it are already in it. With no opening, the year is the payslips alone.
+        Each field names a number that exists on both models, under the same name."""
+        names = list(fields.values())
+        # Read as plain rows: the field names are the caller's, so they are looked up by name.
+        opening = await get_model("PayrollYearOpening").filter(
+            employee=employee_id, date__gte=year_start, date__lt=before,
+        ).order_by("date DESC", "id DESC").values("date", *names).first()
+        slips = cls.filter(
+            employee=employee_id, state__in=["Computed", "Locked"],
+            date_from__gte=year_start, date_to__lt=before,
+        )
+        if opening is not None:
+            slips = slips.filter(date_from__gt=opening["date"])
+        earlier = await slips.values(*names).all()
+        rows = earlier + ([opening] if opening is not None else [])
+        # Plain rows carry the database's Decimal; the rules work in floats.
+        return {key: sum(float(row[name]) for row in rows) for key, name in fields.items()}
+
     def _payslip_function_docs(cls):
         """(signature, name, description) of every function `_payslip_functions` provides."""
         return [(
@@ -1744,6 +1770,16 @@ class Payslip(Model):
                 )
                 gross += -amount
 
+        # Money the company is owed back, taken from what is left after everything above —
+        # an employee loan or salary advance (hr_advance_payroll). Each module answers for its
+        # own and passes the rest on; recovery never takes the net below zero.
+        for vals in await cls._extra_recoveries(slip, ctx, round_money(gross - deductions, currency)):
+            amount = round_money(vals.get("amount", 0.0), currency)
+            if amount <= 0:
+                continue
+            await PayslipLine.create(**{**vals, "payslip": slip.id, "component_type": "Deduction", "amount": amount})
+            deductions += amount
+
         net = round_money(gross - deductions, currency)
         if net < 0:
             raise UserError(
@@ -1769,6 +1805,19 @@ class Payslip(Model):
                 worked_hours=ctx.get("worked_hours", 0.0), overtime_hours=ctx.get("overtime_hours", 0.0),
             )
         await cls._link_overtime(slip)
+
+    async def _extra_recoveries(cls, slip, ctx, available):
+        """Deductions that take back money the company is owed, decided after the salary
+        structure has run: a list of PayslipLine values (`code`, `name`, `amount` and any
+        field the extending module adds), each amount in the payslip's currency.
+
+        After the structure, because a recovery is bounded by what the period actually left
+        to pay — `available`, the net so far — and a structure component cannot know that.
+        Nor does it have to be added to every company's and every country's structure, which
+        is where one that was forgotten would silently recover nothing. An extending module
+        returns `await super()._extra_recoveries(...)` plus its own, never more in total than
+        `available` less what the others took."""
+        return []
 
     async def _link_overtime(cls, slip):
         """Link the period's approved overtime to this payslip — the per-tier basis
@@ -2050,6 +2099,11 @@ class PayslipLine(Model):
         on_delete="SET NULL",
     )
     amount = Monetary(default=0.0, description="Amount", currency_field="currency")
+    # The account role a deduction is credited to instead of Deductions Payable, when it is
+    # not owed to anyone else but settles money the employee owes the company (an employee
+    # advance → `employee_advances`). Read by the accounting bridge; blank for an ordinary
+    # deduction. Set by the module that writes the line, never typed.
+    settles_account_role = Char(max_length=64, readonly=True, description="Settles Account Role")
     # Set on the line that takes back (or hands back) a leave salary advance: which advance
     # it settles. What the employee still owes on an advance is read from these lines.
     leave_advance = ManyToOne(

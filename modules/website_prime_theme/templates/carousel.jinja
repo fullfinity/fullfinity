@@ -1,0 +1,43 @@
+{#- Carousel: wide rounded slides, the theme's illustration (in the palette's duotone) or an owner's
+    photograph behind, the words on a soft frosted card low on the left. Behaviour is the website
+    module's WebsiteCarousel island, keyed on the class names. -#}
+{%- set slides = settings.get('slides') or [] -%}
+{%- set autoplay = settings.autoplay if settings.autoplay is defined else true -%}
+{%- set show_indicators = settings.show_indicators if settings.show_indicators is defined else true -%}
+{%- set show_arrows = settings.show_arrows if settings.show_arrows is defined else true -%}
+{%- set carousel_id = 'carousel-' ~ (section_id or 'default') -%}
+<section class="pm-sec pm-sec--tight section-carousel">
+  <div class="pm-wrap">
+    <div data-component="WebsiteCarousel" data-props='{"id": "{{ carousel_id }}", "autoplay": {{ autoplay | lower }}, "interval": {{ settings.interval | int(5000) }}}'></div>
+    <div id="{{ carousel_id }}" class="carousel-container pm-carousel" data-pm-reveal>
+      <div class="carousel-track" style="display: flex; transition: transform var(--theme-transition-smooth);">
+        {% for slide in slides %}
+        {%- set img = (slide.get('image') or '') | string -%}
+        {%- set art = not img or img.startswith('/website_prime_theme/static/images/') -%}
+        {%- set scrim = slide.get('overlay_opacity') -%}{%- set scrim = scrim | float if scrim not in (none, '') else 0.3 -%}
+        <div class="carousel-slide" style="min-width: 100%;">
+          <div class="pm-slide" style="--pm-h: {{ (settings.height or 520) | css_px }};{% if not art %} background-image: linear-gradient(180deg, rgba(12, 16, 13, {{ scrim * 0.3 }}) 40%, rgba(12, 16, 13, {{ [scrim + 0.2, 0.85] | min }})), url('{{ slide.get('image') | image(2048) }}');{% endif %}">
+            {% if art %}<div class="pm-art" aria-hidden="true"><img src="{{ img or '/website_prime_theme/static/images/pm-reformer.svg' }}" alt=""></div>{% endif %}
+            {% if slide.get('heading') or slide.get('subheading') or slide.get('button_text') %}
+            <div class="pm-slide-copy">
+              {% if slide.get('heading') %}<h2>{{ t(slide.get('heading')) }}</h2>{% endif %}
+              {% if slide.get('subheading') %}<p>{{ t(slide.get('subheading')) }}</p>{% endif %}
+              {% if slide.get('button_text') and slide.get('button_link') %}<a href="{{ slide.get('button_link') }}" class="btn btn-primary">{{ t(slide.get('button_text')) }}</a>{% endif %}
+            </div>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% if slides | length > 1 and (show_indicators or show_arrows) %}
+      <div class="pm-carousel-nav">
+        {% if show_indicators %}<div class="carousel-indicators">{% for slide in slides %}<button class="carousel-indicator{% if loop.first %} active{% endif %}" type="button" data-slide-index="{{ loop.index0 }}" aria-label="{{ t('Go to slide {n}', n=loop.index) }}"></button>{% endfor %}</div>{% endif %}
+        {% if show_arrows %}
+        <button class="carousel-arrow carousel-prev" type="button" aria-label="{{ t('Previous slide') }}"><i class="bi bi-arrow-left" aria-hidden="true"></i></button>
+        <button class="carousel-arrow carousel-next" type="button" aria-label="{{ t('Next slide') }}"><i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>

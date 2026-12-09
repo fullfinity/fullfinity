@@ -1,37 +1,24 @@
-{#- Business Theme: FAQ — elevated cards, full measure.
-
-    Base centres a narrow column of hairline accordion items. Here each question is its own
-    elevated card at full width, which matches how this pack treats every other list, and gives
-    a long enterprise FAQ real separation between entries.
-
-    Ids are scoped by `section_id` — base hardcodes `#faqAccordion`, so two FAQ sections on one
-    page drive each other's rows.
-    Vocabulary is the base module's: heading, subheading, questions -> question/answer. -#}
-{%- set sid = section_id or 'faq' -%}
-<section class="section-faq biz-band py-5">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="biz-head biz-head-center" data-animate>
-            {% if settings.eyebrow %}<div class="biz-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="biz-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-        <div class="biz-faq" id="faq-{{ sid }}">
-            {% for item in settings.questions or [] %}
-            <div class="biz-faq-item" data-animate data-animate-delay="{{ (loop.index0 % 4) * 40 }}">
-                <button class="biz-faq-q{% if not loop.first %} collapsed{% endif %}" type="button"
-                        data-bs-toggle="collapse" data-bs-target="#faq-{{ sid }}-{{ loop.index }}"
-                        aria-expanded="{{ 'true' if loop.first else 'false' }}"
-                        aria-controls="faq-{{ sid }}-{{ loop.index }}">
-                    <span>{{ t(item.question) }}</span>
-                    <svg class="biz-faq-chevron" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z"/></svg>
-                </button>
-                <div id="faq-{{ sid }}-{{ loop.index }}" class="collapse{% if loop.first %} show{% endif %}" data-bs-parent="#faq-{{ sid }}">
-                    <p class="biz-faq-a">{{ t(item.answer) }}</p>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
+{#- FAQ: numbered questions in the serif, ruled. Native <details> sharing a name, so one stays open at
+    a time without a script. The page's FAQ structured data reads `questions` from settings, not this
+    markup. -#}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow or 'Questions') }}</span></div>
+    <div>
+      {% if settings.heading or settings.subheading %}
+      <header class="bz-head bz-head--split" data-bz-reveal>
+        {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      </header>
+      {% endif %}
+      <div class="bz-faq" data-bz-reveal>
+        {% for item in settings.get('questions') or [] %}
+        <details name="bz-faq-{{ section_id }}"{% if loop.first %} open{% endif %}>
+          <summary><span>{{ t(item.question) }}</span><i class="bi bi-plus-lg bz-faq-toggle" aria-hidden="true"></i></summary>
+          <div class="bz-faq-a">{{ t(item.answer) }}</div>
+        </details>
+        {% endfor %}
+      </div>
     </div>
+  </div>
 </section>

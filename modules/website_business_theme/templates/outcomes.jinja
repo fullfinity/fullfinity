@@ -1,0 +1,33 @@
+{#- Outcomes as reported results: the figure set large in the serif with its label in small caps, the
+    client's words beneath and their monogram roundel; ruled into columns. -#}
+{%- set stories = settings.get('stories') or [] -%}
+{%- macro head(settings, split=true) -%}
+{% if settings.heading or settings.subheading %}
+<header class="bz-head{% if split %} bz-head--split{% endif %}" data-bz-reveal>
+  {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+  {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+</header>
+{% endif %}
+{%- endmacro -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow) if settings.eyebrow else t('Results') }}</span></div>
+    <div>
+      {{ head(settings) }}
+      <div class="bz-quotes" style="--bz-n: {{ [[stories | length, 1] | max, 3] | min }};">
+        {% for s in stories %}
+        {%- set parts = (s.name or '?').split() -%}
+        <figure class="bz-quote bz-outcome" data-bz-reveal>
+          {% if s.outcome %}<div class="bz-outcome-fig"><b class="bz-num">{{ t(s.outcome) }}</b>{% if s.outcome_label %}<span class="bz-label">{{ t(s.outcome_label) }}</span>{% endif %}</div>{% endif %}
+          {% if s.quote %}<blockquote>{{ t(s.quote) }}</blockquote>{% endif %}
+          <figcaption class="bz-person">
+            <span class="bz-mono bz-mono--sm" aria-hidden="true"><b>{{ (parts[0][:1] ~ (parts[-1][:1] if parts | length > 1 else '')) | upper }}</b>{% if s.avatar %}<img src="{{ s.avatar | image(128) }}" alt="" loading="lazy">{% endif %}</span>
+            <div><b>{{ s.name }}</b>{% if s.detail %}<span>{{ t(s.detail) }}</span>{% endif %}</div>
+          </figcaption>
+        </figure>
+        {% endfor %}
+      </div>
+      {% if settings.cta_text %}<div class="mt-4"><a href="{{ settings.cta_link or '#' }}" class="bz-link">{{ t(settings.cta_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+    </div>
+  </div>
+</section>

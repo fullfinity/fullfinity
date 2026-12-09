@@ -191,3 +191,27 @@ class CpfFileTest(SingaporePayslipTest):
             self.assertIn(detail, lines)
         self.assertEqual(filename, "234567891APTE01JAN201801.DTL")
         self.assertTrue(lines[-1].startswith(f"F9{key}{len(lines):07d}"))
+
+
+class CpfYearToDateOpeningTest(SingaporePayslipTest):
+    """A company starting on Fullfinity mid-year records the wages earlier payroll subjected to
+    CPF, and the yearly Additional Wage ceiling is measured against them."""
+
+    async def test_an_opening_uses_up_the_ceiling_as_payslips_here_would_have(self):
+        # CPF's example above, with January run on the previous payroll.
+        employee, contract = await self._employee(9000.0)
+        await get_model("PayrollYearOpening").create(
+            employee=employee.id, date=date(2026, 1, 31), cpf_ordinary_wages=8000.0,
+            cpf_additional_wages=6000.0, cpf_additional_paid=100000.0,
+        )
+        await self._month(employee, contract, 2026, 2)
+        slip, lines = await self._month(employee, contract, 2026, 3, bonus=10000.0)
+        self.assertEqual((lines["cpf_er"], lines["cpf_emp"]), (1360.0, 1600.0))   # ceiling used up
+        self.assertEqual(slip.cpf_additional_wages, 0.0)
+
+    async def test_without_an_opening_the_bonus_attracts_cpf(self):
+        # What #307 reported: January unknown, so the ceiling looks unused.
+        employee, contract = await self._employee(9000.0)
+        await self._month(employee, contract, 2026, 2)
+        _slip, lines = await self._month(employee, contract, 2026, 3, bonus=10000.0)
+        self.assertGreater(lines["cpf_emp"], 1600.0)

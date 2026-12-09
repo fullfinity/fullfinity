@@ -1,0 +1,18 @@
+{#- Project Spotlight: one project in depth, its outcomes and its credits. -#}
+<section class="py-5">
+  <div class="container">
+    <div class="row g-5 align-items-center">
+      <div class="col-lg-6">
+        {% if settings.image %}<img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" class="img-fluid rounded-3 w-100" loading="lazy">{% else %}<div class="rounded-3 bg-body-tertiary border" style="aspect-ratio: 4 / 3;"></div>{% endif %}
+      </div>
+      <div class="col-lg-6">
+        <p class="text-uppercase small fw-semibold text-primary mb-2">{{ t(settings.eyebrow or '') }}{% if settings.client %} · {{ t(settings.client) }}{% endif %}{% if settings.year %} · {{ settings.year }}{% endif %}</p>
+        {% if settings.heading %}<h2 class="display-6 fw-bold">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.summary %}<p class="lead text-muted">{{ t(settings.summary) }}</p>{% endif %}
+        {% if settings.get('outcomes') %}<div class="row g-3 my-3">{% for o in settings.get('outcomes') %}<div class="col"><div class="h3 fw-bold mb-0">{{ t(o.value) }}</div><div class="text-muted small">{{ t(o.label) }}</div></div>{% endfor %}</div>{% endif %}
+        {% if settings.get('credits') %}<dl class="row small mb-4">{% for c in settings.get('credits') %}<dt class="col-5 text-muted fw-normal">{{ t(c.role) }}</dt><dd class="col-7 mb-1">{{ t(c.names) }}</dd>{% endfor %}</dl>{% endif %}
+        {% if settings.button_text %}<a href="{{ settings.button_link or '#' }}" class="btn btn-primary">{{ t(settings.button_text) }}</a>{% endif %}
+      </div>
+    </div>
+  </div>
+</section>

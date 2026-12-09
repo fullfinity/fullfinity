@@ -1,28 +1,27 @@
-{#- Business Theme: Split CTA — the ask on the gradient, the image beside it.
-
-    Same gradient band as the centred CTA, divided: the ask one side, the picture bleeding to
-    the panel's rounded edge on the other. Buttons take the light/outline-white pair because
-    the ground is the brand gradient, not the page.
-
-    Note `image_position` lists left before right for this section (the hero orders it the
-    other way), so the default is image-left and the test is against 'right'. -#}
-{%- set image_left = settings.image_position != 'right' -%}
-<section class="section-cta py-5">
-    <div class="container py-4">
-        <div class="cta-gradient biz-cta-split{% if image_left %} biz-split-flip{% endif %}" data-animate>
-            <div class="biz-cta-copy">
-                {% if settings.heading %}<h2 class="biz-cta-title">{{ t(settings.heading) }}</h2>{% endif %}
-                {% if settings.subheading %}<p class="biz-cta-sub">{{ t(settings.subheading) }}</p>{% endif %}
-                {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-                <div class="biz-actions">
-                    {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-light btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
-                    {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-outline-white btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
-                </div>
-                {% endif %}
-            </div>
-            <div class="biz-cta-figure">
-                {% if settings.image %}<img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}">{% endif %}
-            </div>
+{#- Call to action with image, on the deep-ink ground: the request beside an engraved plate (or the
+    owner's photograph). -#}
+{%- set img = (settings.image or '') | string -%}
+{%- set art = img.startswith('/website_business_theme/static/images/') and img.endswith('.svg') -%}
+<section class="bz-sec bz-ink">
+  <div class="bz-wrap">
+    <div class="bz-cta-split{% if settings.image_position == 'right' %} bz-cta-split--flip{% endif %}">
+      <figure class="bz-plate m-0" style="background: transparent; box-shadow: none;" data-bz-reveal>
+        <div class="bz-plate-frame" style="background: transparent;">
+          {% if img and not art %}<img src="{{ settings.image | image(1024) }}" srcset="{{ settings.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" loading="lazy">
+          {% else %}<div class="bz-art"><img src="{{ img or '/website_business_theme/static/images/bz-desk.svg' }}" alt="{{ t(settings.image_alt or '') }}" loading="lazy"></div>{% endif %}
         </div>
+      </figure>
+      <div class="d-grid gap-4 justify-items-start" data-bz-reveal>
+        <div class="bz-rule" aria-hidden="true"></div>
+        {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+        <div class="bz-actions">
+          {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
+          {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="bz-link">{{ t(settings.secondary_button_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+        </div>
+        {% endif %}
+      </div>
     </div>
+  </div>
 </section>

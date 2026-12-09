@@ -1,26 +1,16 @@
-{#- Obsidian Theme: Stats — the label above the value.
-
-    Inverting the usual order is the whole point: with the small uppercase label first and the
-    figure under it, the row scans as a table of measurements rather than as a bragging strip.
-    Monochrome, no dividers, no gradient — the other packs shout here, this one states.
-
-    Vocabulary is the base module's plus this pack's additions where declared: heading,
-    subheading, stats -> value/label. -#}
-<section class="section-stats" style="background: var(--theme-band); padding: 4rem 0;">
-    <div class="container">
-        {% if settings.heading or settings.subheading %}
-        <div class="obs-head" data-animate>
-            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-        <div class="obs-figures" data-animate>
-            {% for stat in settings.stats or [] %}
-            <div>
-                {% if stat.label %}<div class="obs-figure-label">{{ t(stat.label) }}</div>{% endif %}
-                <div class="obs-figure-value">{{ stat.value }}</div>
-            </div>
-            {% endfor %}
-        </div>
-    </div>
+{#- Stats: the figures set in the display face as large as the column allows, each with its label
+    beneath a rule. On the band, so a run of figures reads as one strip. -#}
+{%- set stats = settings.get('stats') or [] -%}
+<section class="ob-section ob-section--band">
+  <div class="ob-wrap">
+    {% if settings.heading %}<div class="ob-head" data-ob-reveal><h2 class="ob-title ob-title--sm">{{ t(settings.heading) }}</h2></div>{% endif %}
+    <dl class="ob-stats" style="--ob-n: {{ [stats | length, 1] | max }};">
+      {% for stat in stats %}
+      <div class="ob-stat" data-ob-reveal>
+        <dt class="ob-stat-label">{{ t(stat.label) }}</dt>
+        <dd class="ob-stat-value">{{ t(stat.value) }}</dd>
+      </div>
+      {% endfor %}
+    </dl>
+  </div>
 </section>

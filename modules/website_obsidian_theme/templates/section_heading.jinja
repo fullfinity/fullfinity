@@ -1,20 +1,14 @@
-{#- Obsidian Theme: Section Heading -#}
-{% set align = settings.alignment or 'center' %}
-<section style="padding: 4rem 0; background: var(--theme-background);">
-  <div class="container">
-    <div class="text-{{ align }} mx-auto" style="max-width: {{ settings.max_width or '800px' }};" data-animate>
-      {% if settings.eyebrow %}
-      <p style="font-size: 0.75rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--theme-text_muted); margin-bottom: 0.75rem;">{{ t(settings.eyebrow) }}</p>
-      {% endif %}
-      {% if settings.heading %}
-      <h2 style="font-size: 2.25rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">{{ t(settings.heading) }}</h2>
-      {% endif %}
-      {% if settings.subheading %}
-      <p style="font-size: 1rem; color: var(--theme-text_muted); line-height: 1.6; margin: 0;">{{ t(settings.subheading) }}</p>
-      {% endif %}
-      {% if settings.show_divider %}
-      <hr style="width: 60px; border: 0; border-top: 3px solid var(--theme-primary); margin: 1.5rem {{ 'auto' if align == 'center' else '0' }} 0;">
-      {% endif %}
+{#- Section heading: a label and a title set at reel scale. Size 4 is the largest, 6 the quietest;
+    the divider is a full-width rule beneath it. -#}
+{%- set sizes = {'4': 'ob-display ob-display--xl', '5': 'ob-display ob-display--lg', '6': 'ob-title'} -%}
+{%- set align = settings.alignment or 'start' -%}
+<section class="ob-section ob-section--heading">
+  <div class="ob-wrap">
+    <div class="ob-heading ob-heading--{{ align }}" style="max-width: {{ settings.max_width or '1100px' }};" data-ob-reveal>
+      {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="{{ sizes.get(settings.heading_size | string, sizes['5']) }}">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="ob-lead mt-3">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
+    {% if settings.show_divider %}<hr class="ob-rule mt-5 mb-0">{% endif %}
   </div>
 </section>

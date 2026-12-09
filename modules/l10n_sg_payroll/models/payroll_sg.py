@@ -51,6 +51,22 @@ class SalaryComponentSingapore(Model):
     )
 
 
+class PayrollYearOpeningSingapore(Model):
+    """The calendar year so far, for a company starting mid-year: the wages earlier payroll
+    subjected to CPF, which the yearly Additional Wage ceiling is measured against. Same
+    names as the payslip's, so the year's total is one sum (`Payslip._year_to_date`)."""
+
+    __inherit__ = "PayrollYearOpening"
+
+    cpf_ordinary_wages = Monetary(currency_field="currency", description="CPF Ordinary Wages",
+                                  hint="Ordinary Wages subject to CPF this year up to the As Of date.")
+    cpf_additional_wages = Monetary(currency_field="currency", description="CPF Additional Wages",
+                                    hint="Additional Wages subject to CPF this year up to the As Of date.")
+    cpf_additional_paid = Monetary(currency_field="currency", description="Additional Wages Paid",
+                                   hint="All Additional Wages paid this year up to the As Of date, "
+                                   "including any above the ceiling.")
+
+
 class PayslipSingapore(Model):
     """CPF, SDL and the self-help group contribution as functions the Singapore structure's
     formulas call, and the wages each payslip subjected to CPF, kept so that later months
@@ -75,8 +91,9 @@ class PayslipSingapore(Model):
 
     async def _cpf_basis(cls, contract, d_from, slip):
         """What CPF for a month needs besides its wages: which of the structure's codes are
-        CPF wages (and in which class), and what the employee's earlier payslips this
-        calendar year subjected to CPF."""
+        CPF wages (and in which class), and what the calendar year so far subjected to
+        CPF (`Payslip._year_to_date`: earlier payslips, and a year-to-date opening for pay
+        before them)."""
         await contract.fetch_related("employee", "employee__nationality")
         structure_id = (slip.salary_structure_id if slip is not None and slip.salary_structure_id else None) \
             or contract.salary_structure_id
@@ -88,13 +105,10 @@ class PayslipSingapore(Model):
                     classes[component.code] = (component.cpf_wage_class, sign)
         year = {"ow": 0.0, "aw": 0.0, "aw_paid": 0.0}
         if contract.employee_id:
-            earlier = await get_model("Payslip").filter(
-                employee=contract.employee_id, state__in=["Computed", "Locked"],
-                date_from__gte=d_from.replace(month=1, day=1), date_to__lt=d_from,
-            ).all()
-            year = {"ow": sum(p.cpf_ordinary_wages for p in earlier),
-                    "aw": sum(p.cpf_additional_wages for p in earlier),
-                    "aw_paid": sum(p.cpf_additional_paid for p in earlier)}
+            year = await get_model("Payslip")._year_to_date(
+                contract.employee_id, d_from.replace(month=1, day=1), d_from,
+                {"ow": "cpf_ordinary_wages", "aw": "cpf_additional_wages", "aw_paid": "cpf_additional_paid"},
+            )
         return classes, year
 
     def _cpf_from_amounts(cls, contract, d_from, d_to, amounts, classes, year):

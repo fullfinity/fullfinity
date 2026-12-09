@@ -1,51 +1,47 @@
-{#- Obsidian Theme: Pricing — adjacent columns divided by a hairline, nothing raised.
-
-    The plans sit in one block separated by a single-pixel grid gap that shows the border
-    colour through — so the divider is the gap itself and no cell carries a border of its own,
-    which means nothing doubles up where two meet. The recommended plan is marked by the
-    surface tint and a small label, not by a shadow, a scale change or an accent fill: this
-    pack's whole register is that emphasis should be the quietest thing that still works.
-
-    `show_toggle`/`yearly_price` are declared in the shared schema and the base template
-    ignores both; the yearly figure is printed under the monthly one when the toggle is asked
-    for, rather than shipping a JS price switcher.
-    Vocabulary is the base module's plus this pack's `eyebrow`: heading, subheading,
-    show_toggle, plans -> name/description/price/yearly_price/period/features[].text/
-    button_text/button_link/featured. -#}
-<section class="section-pricing" style="background: var(--theme-background); padding: 5rem 0;">
-    <div class="container">
-        {% if settings.eyebrow or settings.heading or settings.subheading %}
-        <div class="obs-head" data-animate>
-            {% if settings.eyebrow %}<div class="obs-label">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
+{#- Pricing: engagements in ruled columns, the price set in the display face. The recommended one
+    is inverted onto the stage. The monthly/yearly switch is two radio buttons and a :has() rule,
+    so it works without a script. -#}
+{%- set plans = settings.get('plans') or [] -%}
+{%- set has_yearly = plans | selectattr('yearly_price') | list -%}
+<section class="ob-section ob-pricing">
+  <div class="ob-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      <div class="ob-head-side">
+        {% if settings.subheading %}<p class="ob-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.show_toggle and has_yearly %}
+        <div class="ob-switch mt-3" role="radiogroup" aria-label="{{ t('Billing period') }}">
+          <input type="radio" id="ob-m-{{ section_id }}" name="ob-bill-{{ section_id }}" checked>
+          <label for="ob-m-{{ section_id }}">{{ t('Monthly') }}</label>
+          <input type="radio" id="ob-y-{{ section_id }}" name="ob-bill-{{ section_id }}" class="ob-yearly">
+          <label for="ob-y-{{ section_id }}">{{ t('Yearly') }}</label>
         </div>
         {% endif %}
-        <div class="obs-plans" data-animate>
-            {% for plan in settings.plans or [] %}
-            <div class="obs-plan{% if plan.featured %} obs-plan-featured{% endif %}">
-                <div class="obs-plan-head">
-                    <h3 class="obs-plan-name">{{ t(plan.name) }}</h3>
-                    {% if plan.featured %}<span class="obs-plan-flag">{{ t('Recommended') }}</span>{% endif %}
-                </div>
-                <div class="obs-plan-price">
-                    <span class="obs-plan-amount">{{ t(plan.price) }}</span>
-                    {% if plan.period %}<span class="obs-plan-period">/{{ t(plan.period) }}</span>{% endif %}
-                </div>
-                {% if settings.show_toggle and plan.yearly_price %}
-                <div class="obs-plan-alt">{{ t(plan.yearly_price) }} {{ t('billed yearly') }}</div>
-                {% endif %}
-                {% if plan.description %}<p class="obs-plan-desc">{{ t(plan.description) }}</p>{% endif %}
-                {% if plan.features %}
-                <ul class="obs-plan-list">
-                    {% for f in plan.features %}<li>{{ t(f.text) }}</li>{% endfor %}
-                </ul>
-                {% endif %}
-                <a href="{{ plan.button_link or '#' }}" class="btn {% if plan.featured %}btn-primary{% else %}btn-secondary{% endif %} obs-plan-cta">
-                    {{ t(plan.button_text or 'Get Started') }}
-                </a>
-            </div>
-            {% endfor %}
-        </div>
+      </div>
     </div>
+    {% endif %}
+    <div class="ob-plans" style="--ob-n: {{ [plans | length, 1] | max }};">
+      {% for plan in plans %}
+      <article class="ob-plan{% if plan.featured %} ob-plan--featured ob-stage{% endif %}" data-ob-reveal>
+        <div class="ob-plan-head">
+          <span class="ob-num">{{ '%02d' | format(loop.index) }}</span>
+          {% if plan.featured %}<span class="ob-tag ob-tag--signal">{{ t('Most chosen') }}</span>{% endif %}
+        </div>
+        <h3 class="ob-h3 m-0">{{ t(plan.name) }}</h3>
+        {% if plan.description %}<p class="ob-muted m-0">{{ t(plan.description) }}</p>{% endif %}
+        <p class="ob-price">
+          {% if settings.show_toggle and plan.yearly_price %}
+          <span class="ob-price-monthly"><span class="ob-price-figure">{{ t(plan.price) }}</span>{% if plan.period %}<span class="ob-muted"> / {{ t(plan.period) }}</span>{% endif %}</span>
+          <span class="ob-price-yearly"><span class="ob-price-figure">{{ t(plan.yearly_price) }}</span><span class="ob-muted"> / {{ t('year') }}</span></span>
+          {% else %}
+          <span class="ob-price-figure">{{ t(plan.price) }}</span>{% if plan.period %}<span class="ob-muted"> / {{ t(plan.period) }}</span>{% endif %}
+          {% endif %}
+        </p>
+        <ul class="ob-dash ob-dash--rows">{% for feature in plan.features or [] %}<li>{{ t(feature.text) }}</li>{% endfor %}</ul>
+        <a href="{{ plan.button_link or '#' }}" class="btn {% if plan.featured %}btn-primary{% else %}btn-outline-dark{% endif %} w-100 mt-auto">{{ t(plan.button_text or 'Get started') }}<i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
 </section>

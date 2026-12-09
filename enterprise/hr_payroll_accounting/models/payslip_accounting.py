@@ -204,11 +204,20 @@ class PayslipAccounting(Model):
         # cancelled after part of it was taken back, handed back (an allowance). Neither is
         # owed to anyone else, so neither is a payable: both settle the advance itself.
         recovered, returned = await cls._leave_advance_settlement(slip)
+        # Deductions that settle money the employee owes the company (an employee advance):
+        # credited to the account the line names, never to Deductions Payable — nobody else
+        # is owed them.
+        settled_roles = await cls._role_settlements(slip)
 
         # Each credit converted once; the debit side is their sum, so the entry balances by
         # construction and each payable is exactly what will be paid against it.
         net_c, ded_c, emp_c = conv(net), conv(deductions), conv(employer)
         recovered_c, returned_c = conv(recovered), conv(returned)
+        settled_c = {role: conv(amount) for role, amount in settled_roles.items()}
+        settled_accounts = {
+            role: (await get_model("Account").resolve_role(role, company_id=slip.company_id, required=True)).id
+            for role in settled_c
+        }
         gross_c = round_float(net_c + ded_c, rounding=rounding)
 
         # Paying out a benefit that has been accruing (a gratuity, untaken leave): the
@@ -272,10 +281,15 @@ class PayslipAccounting(Model):
                 if emp_c:
                     lines.append(line(entry.id, accounts["expense"], "Salary expense", emp_c, 0.0, employer))
             lines.append(line(entry.id, accounts["net_payable"], "Net pay payable", 0.0, net_c, -net))
-            payable_ded_c = round_float(ded_c - recovered_c, rounding=rounding)
+            payable_ded_c = round_float(ded_c - recovered_c - sum(settled_c.values()), rounding=rounding)
             if payable_ded_c:
                 lines.append(line(entry.id, accounts["deduction_payable"], "Deductions payable",
-                                  0.0, payable_ded_c, -round_money(deductions - recovered, slip_currency)))
+                                  0.0, payable_ded_c,
+                                  -round_money(deductions - recovered - sum(settled_roles.values()), slip_currency)))
+            for role, amount_c in settled_c.items():
+                if amount_c:
+                    lines.append(line(entry.id, settled_accounts[role], "Recovered from pay",
+                                      0.0, amount_c, -settled_roles[role]))
             if recovered_c:
                 lines.append(line(entry.id, advance_account, "Leave salary advance recovered",
                                   0.0, recovered_c, -recovered))
@@ -299,6 +313,19 @@ class PayslipAccounting(Model):
         recovered = round_money(sum(l.amount for l in lines if l.component_type == "Deduction"), slip.currency)
         returned = round_money(sum(l.amount for l in lines if l.component_type == "Allowance"), slip.currency)
         return recovered, returned
+
+    async def _role_settlements(cls, slip):
+        """{account role: amount} — this payslip's deductions that settle a balance the employee
+        owes the company, by the role each line names (`PayslipLine.settles_account_role`)."""
+        lines = await get_model("PayslipLine").filter(
+            Q(payslip__id=slip.id) & Q(component_type="Deduction") & Q(settles_account_role__isnull=False)
+        ).all()
+        await slip.fetch_related("currency")
+        totals = {}
+        for l in lines:
+            if l.settles_account_role:
+                totals[l.settles_account_role] = totals.get(l.settles_account_role, 0.0) + l.amount
+        return {role: round_money(amount, slip.currency) for role, amount in totals.items()}
 
     async def _salary_advance_account(cls, company_id):
         """The account leave salary advances are carried on — the company's mapping for the

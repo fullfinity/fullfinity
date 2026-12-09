@@ -1,0 +1,36 @@
+{#- Before and after: each project's pair in a large rounded frame. Without script the two pictures sit
+    side by side, labelled. With script (the PrimeBeforeAfter enhancer in main.js) the "after" picture
+    lies over the "before" and a handle drags across them; it is a native range input, so it works from
+    the keyboard, and it runs from the inline start, so it reads the right way round on a right-to-left
+    page. The theme's drawings take the palette's duotone; an owner's photographs are shown as they are. -#}
+{%- set before_label = t(settings.before_label) if settings.before_label else t('Before') -%}
+{%- set after_label = t(settings.after_label) if settings.after_label else t('After') -%}
+{%- macro pic(src, alt) -%}
+{%- set img = (src or '') | string -%}
+{%- if img.startswith('/website_prime_theme/static/images/') %}<span class="pm-art"><img src="{{ img }}" alt="{{ alt }}" loading="lazy"></span>
+{%- elif img %}<img src="{{ src | image(1024) }}" srcset="{{ src | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 70vw" alt="{{ alt }}" loading="lazy">
+{%- else %}<span class="pm-placeholder"><span class="pm-bot pm-bot--2"></span></span>{% endif -%}
+{%- endmacro -%}
+<section class="pm-sec pm-sec--band">
+  <div class="pm-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="pm-ba-list">
+      {% for p in settings.get('projects') or [] %}
+      {%- set alt = t(p.alt or p.title or '') -%}
+      <figure class="pm-ba-item" data-pm-reveal>
+        <div class="pm-ba" data-pm-ba data-label="{{ t('Drag to compare before and after') }}">
+          <div class="pm-ba-side pm-ba-before">{{ pic(p.before, alt) }}<span class="pm-ba-label">{{ before_label }}</span></div>
+          <div class="pm-ba-side pm-ba-after">{{ pic(p.after, alt) }}<span class="pm-ba-label">{{ after_label }}</span></div>
+        </div>
+        {% if p.title or p.details %}<figcaption><span class="pm-h3 m-0">{{ t(p.title or '') }}</span>{% if p.details %}<span class="pm-muted">{{ t(p.details) }}</span>{% endif %}</figcaption>{% endif %}
+      </figure>
+      {% endfor %}
+    </div>
+  </div>
+</section>

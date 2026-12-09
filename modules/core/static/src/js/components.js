@@ -493,15 +493,9 @@ registry.component('LoginForm', function({ currentDb }) {
             onMouseOver=${(e) => !isLoading && (e.target.style.background = 'var(--theme-primary-hover, var(--theme-primary, #333))')}
             onMouseOut=${(e) => e.target.style.background = 'var(--theme-primary, #1a1a1a)'}
           >
-            ${!isLoading
-              ? t('Sign in')
-              : html`
-                  <span style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-                    ${t('Signing in…')}
-                  </span>
-                `
-            }
+            ${/* aria-busy draws the spinner (the shared busy-button rule in the web base
+                 template); a spinner of its own here would be a second one. */
+              isLoading ? t('Signing in…') : t('Sign in')}
           </button>
         </form>
 

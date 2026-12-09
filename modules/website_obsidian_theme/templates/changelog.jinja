@@ -1,0 +1,47 @@
+{#- Changelog: the studio log. One ruled row per release, the version set in outline at display
+    size with its date beneath; then the title, summary and changes. A change written "New: …",
+    "Improved: …", "Fixed: …" or "Changed: …" gets a tag; the marker is read from the source line
+    and the words from the translated whole, line for line. -#}
+{%- set markers = {'new': 'signal', 'improved': 'line', 'fixed': 'line', 'changed': 'line'} -%}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading or settings.link_text %}
+    <div class="ob-head" data-ob-reveal>
+      <div>
+        {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      </div>
+      <div class="ob-head-side">
+        {% if settings.subheading %}<p class="ob-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.link_text %}<a href="{{ settings.link or '#' }}" class="ob-link mt-3">{{ t(settings.link_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+    <ol class="ob-years ob-log">
+      {% for r in settings.get('releases') or [] %}
+      {%- set source = (r.changes_text or '').split('\n') | map('trim') | select | list -%}
+      {%- set shown = t(r.changes_text or '').split('\n') | map('trim') | select | list -%}
+      {%- if shown | length != source | length %}{% set shown = source %}{% endif -%}
+      <li class="ob-year" data-ob-reveal>
+        <div>
+          {% if r.version %}<span class="ob-year-date ob-outline">{{ r.version }}</span>{% endif %}
+          {% if r.date %}<p class="ob-kicker ob-kicker--plain mt-2 mb-0">{{ t(r.date) }}</p>{% endif %}
+        </div>
+        <div>
+          {% if r.title %}<h3 class="ob-h3">{{ t(r.title) }}</h3>{% endif %}
+          {% if r.summary %}<p class="ob-muted">{{ t(r.summary) }}</p>{% endif %}
+          {% if source %}
+          <ul class="ob-log-list">
+            {% for line in source %}
+            {%- set key = line.split(':')[0] | trim | lower if ':' in line else '' -%}
+            {%- set text = shown[loop.index0] -%}
+            <li>{% if key in markers and ':' in text %}<span class="ob-tag{% if markers[key] == 'signal' %} ob-tag--signal{% endif %}">{{ text.split(':')[0] | trim }}</span><span>{{ text.split(':', 1)[1] | trim }}</span>{% else %}<span>{{ text }}</span>{% endif %}</li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>

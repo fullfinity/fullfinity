@@ -14,6 +14,8 @@ the handler's fallback, not here.
 Run: ./fullfinity-server -c config.yaml test --module website -k themed_not_found
 """
 
+from html import unescape
+
 from fullfinity.engine.base import get_model
 from fullfinity.engine.testing import TestCase
 
@@ -80,9 +82,17 @@ class TestThemedNotFound(TestCase):
         html = await self._controller().render_not_found(_Req(website=site.identifier))
 
         self.assertTrue(html, "the site produced no 404 page, so every visitor gets the bare one")
+        # The words are the page's own: its message section took the sample text of the theme
+        # the site had when the page was made (Business says "This clause is missing"), and a
+        # blank heading falls back to the template's plain one.
+        page = await site.get_template_page("404")
+        section = await get_model("WebPageLayout").filter(
+            page__id__eq=page.id, template_identifier__eq="not_found_message"
+        ).first()
+        heading = (section.settings_data or {}).get("heading") or "This page could not be found"
         self.assertIn(
-            "could not be found",
-            html,
+            heading,
+            unescape(html),
             "the rendered page does not carry the not-found message",
         )
 

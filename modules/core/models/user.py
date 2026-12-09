@@ -9,6 +9,11 @@ from ..timezones import TIMEZONE_CHOICES, iana_zone, zone_name
 from ._permissions import refresh_permissions
 from typing import Dict, Any, Set
 
+# How long an emailed credential link works. The emails state these, so the wording and the
+# token's real lifetime come from one place.
+INVITE_LINK_DAYS = 7
+RESET_LINK_HOURS = 24
+
 
 # The plain User columns the access registry snapshots per user (see the query in
 # `Env.build_access_registry`). `/api/load_profile` serves them from that cache and never
@@ -729,38 +734,52 @@ class User(Model):
     async def _send_credential_email(self, token: str, kind: str):
         """Email the user a link to set (invite) or reset their password.
 
-        ``kind`` is "invite" or "reset" and selects the copy + link path.
+        ``kind`` is "invite" or "reset" and selects the copy + link path. The email names the
+        company and how long the link works — an invitation that names neither reads like
+        phishing, and the validity stated is the token's real lifetime (the same constants
+        `send_invite`/`reset_password` issue it with).
         """
         if not self.email:
             raise UserError("Cannot send an email to a user without an email address.")
 
         base_url = await get_base_url()
         link = f"{base_url}/reset-password?token={token}"
+        await self.fetch_related("default_company")
+        company = html_escape(self.default_company.name or "")
 
         if kind == "invite":
-            subject = t("You've been invited")
-            intro = t("An account has been created for you. Click the link below to set your password and sign in.")
+            subject = t("Your account at {company}", company=self.default_company.name or "")
+            paragraphs = [
+                t("{company} has created an account for you. Use the link below to set your "
+                  "password and sign in.", company=company),
+                t_plural("The link is valid for {count} day.", "The link is valid for {count} days.",
+                         count=INVITE_LINK_DAYS),
+            ]
             action_label = t("Set your password")
         else:
-            subject = t("Reset your password")
-            intro = t(
-                "We received a request to reset your password. "
-                "Click the link below to choose a new one. "
-                "If you didn't request this, you can ignore this email."
-            )
+            subject = t("Reset your password for {company}", company=self.default_company.name or "")
+            paragraphs = [
+                t("We received a request to reset the password for your account at {company}. "
+                  "Use the link below to choose a new one.", company=company),
+                t_plural("The link is valid for {count} hour.", "The link is valid for {count} hours.",
+                         count=RESET_LINK_HOURS),
+                t("If you did not request this, you can ignore this email and your password will "
+                  "not change."),
+            ]
             action_label = t("Reset your password")
 
+        greeting = t("Hello {name},", name=html_escape(self.name)) if self.name else t("Hello,")
         body = (
-            f"<p>{t('Hello')} {html_escape(self.name or '')},</p>"
-            f"<p>{intro}</p>"
-            f'<p><a href="{link}">{action_label}</a></p>'
-            f"<p>{t('Or paste this link into your browser:')}<br/>{link}</p>"
+            f"<p>{greeting}</p>"
+            + "".join(f"<p>{paragraph}</p>" for paragraph in paragraphs[:1])
+            + f'<p><a href="{link}">{action_label}</a></p>'
+            + f"<p>{t('Or paste this link into your browser:')}<br/>{link}</p>"
+            + "".join(f"<p>{paragraph}</p>" for paragraph in paragraphs[1:])
         )
 
         # Branding company is named here rather than left to the delivering environment:
         # the queue is flushed by a cron whose environment is the scheduler's, not the
         # inviter's, so the footer would otherwise be whichever company that resolves to.
-        await self.fetch_related("default_company")
         OutgoingMailServer = get_model("OutgoingMailServer")
         await OutgoingMailServer.send_email(
             # Authorless on purpose: this is system mail ABOUT the recipient, so naming an
@@ -780,7 +799,7 @@ class User(Model):
 
     async def send_invite(self):
         """Invite the user: issue a 7-day token and email a set-password link."""
-        token = await self._generate_reset_token(hours=24 * 7)
+        token = await self._generate_reset_token(hours=24 * INVITE_LINK_DAYS)
         await self._send_credential_email(token, kind="invite")
         return {
             "type": "notify",
@@ -811,7 +830,7 @@ class User(Model):
 
     async def reset_password(self):
         """Trigger a password reset: issue a 24h token and email a reset link."""
-        token = await self._generate_reset_token(hours=24)
+        token = await self._generate_reset_token(hours=RESET_LINK_HOURS)
         await self._send_credential_email(token, kind="reset")
         return {
             "type": "notify",

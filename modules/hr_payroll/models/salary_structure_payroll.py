@@ -77,6 +77,17 @@ class SalaryStructurePayroll(Model):
         "structure.",
     )
 
+    # The law's ceiling on recovering an employer's loan from one payslip, as a share of the
+    # wage — Saudi Labor Law art. 92 says 10%. Shipped by the payroll localization; blank
+    # where the law sets no loan-specific limit. Read by Employee Advances, where a company
+    # setting may set a ceiling of its own instead.
+    loan_recovery_cap = Float(
+        nullable=True,
+        description="Loan Recovery Limit (% of Wage)",
+        hint="The most of an employee's wage the law lets one payslip take to recover a loan "
+        "from the employer. Set by the payroll localization; blank when the law sets none.",
+    )
+
     # ---- what "basic wage" means --------------------------------------------------------
     # The laws reckon a gratuity and leave pay on the "basic wage". A company may define it
     # more widely than its Basic line — basic and housing, or basic, housing and transport —

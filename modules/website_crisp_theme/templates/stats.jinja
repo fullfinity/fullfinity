@@ -1,31 +1,16 @@
-{#- Crisp Theme: Stats — an open row of figures, no dividers.
-
-    The deliberate inverse of a ruled strip: nothing separates these but space. Figures are the
-    quietest thing this pack does, so they get scale and air and no chrome at all — the row
-    reflows on its own rather than being cut into fixed columns.
-
-    Vocabulary is the base module's plus this pack's `subheading`: heading, subheading,
-    stats -> value/label. -#}
-<section class="section-stats py-5" style="background: var(--theme-band);">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5" data-animate>
-            {% if settings.heading %}
-            <h2 class="fw-bold mb-2" style="letter-spacing: -0.02em; color: var(--theme-heading_color);">{{ t(settings.heading) }}</h2>
-            {% endif %}
-            {% if settings.subheading %}
-            <p class="mx-auto mb-0" style="max-width: 34rem; color: var(--theme-text_muted);">{{ t(settings.subheading) }}</p>
-            {% endif %}
-        </div>
-        {% endif %}
-
-        <div class="crisp-metrics text-center" data-animate>
-            {% for stat in settings.stats or [] %}
-            <div>
-                <div class="crisp-metric-value">{{ stat.value }}</div>
-                {% if stat.label %}<div class="crisp-metric-label">{{ t(stat.label) }}</div>{% endif %}
-            </div>
-            {% endfor %}
-        </div>
+{#- Stats: one wide card split by hairlines, each figure set large in the heading face with the
+    accent gradient, its label in mono beneath. -#}
+{%- set stats = settings.get('stats') or [] -%}
+<section class="cr-section cr-section--tight">
+  <div class="cr-wrap">
+    {% if settings.heading %}<p class="cr-stats-head" data-cr-reveal><span class="cr-label">{{ t(settings.heading) }}</span></p>{% endif %}
+    <div class="cr-card cr-stats" style="--cr-cols: {{ [stats | length, 4] | min or 4 }};" data-cr-reveal>
+      {% for stat in stats %}
+      <div class="cr-stat">
+        <span class="cr-num cr-grad-text">{{ t(stat.value) }}</span>
+        <span class="cr-stat-label">{{ t(stat.label) }}</span>
+      </div>
+      {% endfor %}
     </div>
+  </div>
 </section>

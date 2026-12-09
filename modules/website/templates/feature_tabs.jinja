@@ -1,0 +1,33 @@
+{#- Feature Tabs: Bootstrap's tabs (its script is on every page); each panel a feature, its points and a picture. -#}
+{%- set tabs = settings.get('tabs') or [] -%}
+<section class="py-5">
+  <div class="container">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="text-center mb-5 mx-auto" style="max-width: 46rem;">
+      {% if settings.eyebrow %}<p class="text-uppercase small fw-semibold text-primary mb-2">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="display-6 fw-bold mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead text-muted mb-0">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <ul class="nav nav-pills justify-content-center flex-wrap gap-2 mb-4" role="tablist">
+      {% for tab in tabs %}
+      <li class="nav-item" role="presentation"><button class="nav-link{% if loop.first %} active{% endif %}" id="{{ section_id }}-tab-{{ loop.index }}" data-bs-toggle="pill" data-bs-target="#{{ section_id }}-panel-{{ loop.index }}" type="button" role="tab" aria-controls="{{ section_id }}-panel-{{ loop.index }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{% if tab.icon %}<i class="bi bi-{{ tab.icon }} me-1" aria-hidden="true"></i>{% endif %}{{ t(tab.label or tab.title) }}</button></li>
+      {% endfor %}
+    </ul>
+    <div class="tab-content">
+      {% for tab in tabs %}
+      <div class="tab-pane fade{% if loop.first %} show active{% endif %}" id="{{ section_id }}-panel-{{ loop.index }}" role="tabpanel" aria-labelledby="{{ section_id }}-tab-{{ loop.index }}" tabindex="0">
+        <div class="row g-4 align-items-center">
+          <div class="col-lg-{{ 6 if tab.image else 12 }}">
+            {% if tab.title %}<h3 class="fw-bold">{{ t(tab.title) }}</h3>{% endif %}
+            {% if tab.description %}<p class="text-muted">{{ t(tab.description) }}</p>{% endif %}
+            {% if tab.points_text %}<ul class="list-unstyled">{% for line in t(tab.points_text).split('\n') if line.strip() %}<li class="mb-1"><i class="bi bi-check2 text-primary me-2" aria-hidden="true"></i>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+            {% if tab.link_text %}<a href="{{ tab.link or '#' }}" class="fw-semibold">{{ t(tab.link_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+          </div>
+          {% if tab.image %}<div class="col-lg-6"><img src="{{ tab.image|image(1024) }}" srcset="{{ tab.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(tab.title or '') }}" class="img-fluid rounded-3 border" loading="lazy"></div>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>

@@ -36,7 +36,7 @@ class TestStaleDbResponse(TestCase):
 
     async def test_configured_target_wins_for_a_navigation(self):
         self._with_config(STALE_DB_REDIRECT_URL="/demo/expired", DEFAULT_DB="demo_control")
-        resp = _stale_db_response(_request("text/html", "db=demo_dead"))
+        resp = await _stale_db_response(_request("text/html", "db=demo_dead"))
         self.assertEqual(303, resp.status_code)
         self.assertEqual("/demo/expired", resp.headers["location"])
 
@@ -44,7 +44,7 @@ class TestStaleDbResponse(TestCase):
         # The background polls must not go somewhere else than the navigation — that split is
         # what sent a visitor to a 404 selector while the page itself redirected sensibly.
         self._with_config(STALE_DB_REDIRECT_URL="/demo/expired", DEFAULT_DB="demo_control")
-        resp = _stale_db_response(_request("application/json", "db=demo_dead"))
+        resp = await _stale_db_response(_request("application/json", "db=demo_dead"))
         self.assertEqual(409, resp.status_code)
         body = json.loads(resp.body)
         self.assertEqual("DATABASE_NOT_FOUND", body["code"])
@@ -53,12 +53,36 @@ class TestStaleDbResponse(TestCase):
     async def test_unset_keeps_the_default_behaviour(self):
         # A stale COOKIE with a fallback database configured resolves at `/`.
         self._with_config(STALE_DB_REDIRECT_URL=None, DEFAULT_DB="main")
-        resp = _stale_db_response(_request("text/html", "db=gone"))
+        resp = await _stale_db_response(_request("text/html", "db=gone"))
         self.assertEqual("/", resp.headers["location"])
 
+    def _serving(self, *names):
+        """The databases the server lists, for the deployment's own answer."""
+        async def listed(hostname=None):
+            return list(names)
+        patcher = mock.patch("fullfinity.engine.api.database.get_filtered_databases", listed)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     async def test_unset_and_no_default_offers_the_selector(self):
+        # Several databases and no default: the server cannot decide, so the visitor chooses.
         self._with_config(STALE_DB_REDIRECT_URL=None, DEFAULT_DB=None)
-        resp = _stale_db_response(_request("text/html", "db=gone"))
+        self._serving("shop_a", "shop_b")
+        resp = await _stale_db_response(_request("text/html", "db=gone"))
+        self.assertEqual("/web/database-selector", resp.headers["location"])
+
+    async def test_a_server_with_one_database_resolves_at_the_root(self):
+        # No DEFAULT_DB, one database left. It used to send the visitor to a selector listing
+        # that single database, while every public page resolves it without asking.
+        self._with_config(STALE_DB_REDIRECT_URL=None, DEFAULT_DB=None)
+        self._serving("shop")
+        resp = await _stale_db_response(_request("text/html", "db=gone"))
+        self.assertEqual("/", resp.headers["location"])
+
+    async def test_a_default_that_is_itself_gone_offers_the_selector(self):
+        # `/` would resolve the dead default and bounce straight back here.
+        self._with_config(STALE_DB_REDIRECT_URL=None, DEFAULT_DB="gone")
+        resp = await _stale_db_response(_request("text/html", "db=gone"), "gone")
         self.assertEqual("/web/database-selector", resp.headers["location"])
 
     async def test_the_dead_cookie_is_always_cleared(self):
@@ -66,7 +90,7 @@ class TestStaleDbResponse(TestCase):
         # to a missing database — an endless loop, logged as a FATAL by Postgres each time.
         for accept in ("text/html", "application/json"):
             self._with_config(STALE_DB_REDIRECT_URL="/demo/expired")
-            resp = _stale_db_response(_request(accept, "db=gone"))
+            resp = await _stale_db_response(_request(accept, "db=gone"))
             self.assertIn("db=", resp.headers["set-cookie"])
             self.assertIn("Max-Age=0", resp.headers["set-cookie"])
 
@@ -93,20 +117,20 @@ class TestStaleDbScope(TestCase):
 
     async def test_the_cookies_own_database_ends_the_session(self):
         self._with_config(STALE_DB_REDIRECT_URL="/demo/expired")
-        resp = _stale_db_response(_request("text/html", "db=demo_dead"), "demo_dead")
+        resp = await _stale_db_response(_request("text/html", "db=demo_dead"), "demo_dead")
         self.assertEqual({"db", "access_token", "refresh_token"}, self._cleared(resp))
 
     async def test_another_tabs_dead_database_leaves_the_session_alone(self):
         # The live session in the cookie belongs to a different database. This request is still
         # told its own database is gone — it just does not take everyone else down with it.
         self._with_config(STALE_DB_REDIRECT_URL="/demo/expired")
-        resp = _stale_db_response(_request("application/json", "db=demo_live"), "demo_dead")
+        resp = await _stale_db_response(_request("application/json", "db=demo_live"), "demo_dead")
         self.assertEqual(409, resp.status_code)
         self.assertEqual(set(), self._cleared(resp))
 
     async def test_an_unnamed_database_still_clears(self):
         # Callers that cannot say which database went away keep the old behaviour.
-        resp = _stale_db_response(_request("text/html", "db=demo_dead"))
+        resp = await _stale_db_response(_request("text/html", "db=demo_dead"))
         self.assertEqual({"db", "access_token", "refresh_token"}, self._cleared(resp))
 
 

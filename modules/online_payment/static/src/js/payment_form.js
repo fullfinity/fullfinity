@@ -718,11 +718,7 @@ import {
         onClick=${handleClick}
         disabled=${loading} aria-busy=${loading}
       >
-        ${loading ? html`
-          <i class="bi bi-hourglass-split"></i> ${t('Processing...')}
-        ` : html`
-          <i class="bi bi-credit-card"></i> ${label}
-        `}
+        <i class="bi bi-credit-card"></i> ${loading ? t('Processing...') : label}
       </button>
 
       ${modalProps && html`

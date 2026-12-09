@@ -1,55 +1,33 @@
-{#- Obsidian Theme: Contact — the shared ContactForm island.
-
-    This section used to hand-roll a <form> posting straight to /website/contact/submit. Three
-    things were wrong with it: this pack had dropped `fields` from its schema, so the field loop
-    iterated nothing and the form rendered with no inputs at all; the inputs it would have
-    rendered were named from keys the base vocabulary does not define; and going around the
-    island meant the public endpoint was reached with no ALTCHA challenge.
-
-    The island owns the fields, the challenge and the submit, exactly as the base module does.
-    This template owns the frame around it.
-    Vocabulary is the base module's (inherited): heading, description, show_info,
-    contact_email, phone, address, button_text, fields. -#}
+{#- Contact: a big greeting and the studio's details in ruled rows on one side, the form on a raised
+    panel on the other. The form is the website's ContactForm island, so submission, spam checking
+    and CRM capture are the platform's. -#}
 {%- set show_info = settings.show_info if settings.show_info is defined else true -%}
-
-{%- macro form_panel(settings, section_id) -%}
-<div class="obsidian-form-panel">
-    <div data-component="ContactForm"
-         data-props='{{ {"sectionId": section_id, "fields": settings.fields or [], "buttonText": settings.button_text or "Send Message"} | tojson }}'></div>
-</div>
+{%- macro form(settings, section_id) -%}
+<div class="ob-form" data-component="ContactForm"
+     data-props='{{ {"sectionId": section_id, "fields": settings.fields or [], "buttonText": settings.button_text or "Send Message"} | tojson }}'></div>
 {%- endmacro -%}
-
-<section class="section-contact py-5 py-lg-6" id="contact-section-{{ section_id }}" style="background: var(--theme-band);">
-  <div class="container py-4">
+<section class="ob-section" id="contact-section-{{ section_id }}">
+  <div class="ob-wrap">
     {% if show_info %}
-    <div class="row g-4 g-lg-5 align-items-start">
-      <div class="col-lg-5" data-animate>
-        {% if settings.heading %}<h2 class="fw-bold mb-3" style="color: var(--theme-heading_color); letter-spacing: -0.02em;">{{ t(settings.heading) }}</h2>{% endif %}
-        {% if settings.description %}<p class="mb-4" style="color: var(--theme-text_muted); line-height: 1.7;">{{ t(settings.description) }}</p>{% endif %}
-        <div class="contact-channels">
-          {% if settings.contact_email %}
-          <div class="contact-channel"><span class="contact-channel-label">{{ t('Email') }}</span>
-            <a href="mailto:{{ settings.contact_email }}">{{ settings.contact_email }}</a></div>
-          {% endif %}
-          {% if settings.phone %}
-          <div class="contact-channel"><span class="contact-channel-label">{{ t('Phone') }}</span>
-            <a href="tel:{{ settings.phone }}">{{ settings.phone }}</a></div>
-          {% endif %}
-          {% if settings.address %}
-          <div class="contact-channel"><span class="contact-channel-label">{{ t('Address') }}</span>
-            <span>{{ settings.address | nl2br }}</span></div>
-          {% endif %}
-        </div>
+    <div class="ob-contact">
+      <div data-ob-reveal>
+        {% if settings.heading %}<h2 class="ob-display ob-display--lg">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.description %}<p class="ob-lead mt-3">{{ t(settings.description) }}</p>{% endif %}
+        <dl class="ob-details mt-4">
+          {% if settings.contact_email %}<div><dt>{{ t('Email') }}</dt><dd><a href="mailto:{{ settings.contact_email }}">{{ settings.contact_email }}</a></dd></div>{% endif %}
+          {% if settings.phone %}<div><dt>{{ t('Phone') }}</dt><dd><a href="tel:{{ settings.phone | replace(' ', '') }}">{{ settings.phone }}</a></dd></div>{% endif %}
+          {% if settings.address %}<div><dt>{{ t('Studio') }}</dt><dd>{{ settings.address | nl2br }}</dd></div>{% endif %}
+        </dl>
       </div>
-      <div class="col-lg-7" data-animate data-animate-delay="100">{{ form_panel(settings, section_id) }}</div>
+      <div class="ob-panel" data-ob-reveal>{{ form(settings, section_id) }}</div>
     </div>
     {% else %}
-    <div class="row justify-content-center">
-      <div class="col-lg-7 col-xl-6" data-animate>
-        {% if settings.heading %}<h2 class="fw-bold mb-3 text-center" style="color: var(--theme-heading_color); letter-spacing: -0.02em;">{{ t(settings.heading) }}</h2>{% endif %}
-        {% if settings.description %}<p class="mb-4 text-center" style="color: var(--theme-text_muted); line-height: 1.7;">{{ t(settings.description) }}</p>{% endif %}
-        {{ form_panel(settings, section_id) }}
+    <div class="ob-contact ob-contact--solo">
+      <div class="ob-head ob-head--stack" data-ob-reveal>
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.description %}<p class="ob-lead mt-3">{{ t(settings.description) }}</p>{% endif %}
       </div>
+      <div class="ob-panel" data-ob-reveal>{{ form(settings, section_id) }}</div>
     </div>
     {% endif %}
   </div>

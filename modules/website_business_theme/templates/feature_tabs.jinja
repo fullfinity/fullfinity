@@ -1,0 +1,51 @@
+{#- Feature tabs as a table of contents: the labels down the left, numbered in roman numerals, the
+    chosen entry on the right with its points and an engraved plate. The tabs are radio buttons, so
+    they work and take the arrow keys with no script; main.css shows the panel whose radio is checked
+    (up to eight tabs). On a phone the labels become a row above the panel. -#}
+{%- set tabs = settings.get('tabs') or [] -%}
+{%- set numerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'] -%}
+{%- macro head(settings, split=true) -%}
+{% if settings.heading or settings.subheading %}
+<header class="bz-head{% if split %} bz-head--split{% endif %}" data-bz-reveal>
+  {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+  {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+</header>
+{% endif %}
+{%- endmacro -%}
+{%- macro plate(src, alt, fallback, sizes="(max-width: 991px) 100vw, 45vw") -%}
+{%- set s = (src or "") | string -%}
+{%- if s and not (s.startswith("/website_business_theme/static/images/") and s.endswith(".svg")) -%}
+<img src="{{ src | image(1024) }}" srcset="{{ src | image_srcset(512, 1024, 2048) }}" sizes="{{ sizes }}" alt="{{ alt }}" loading="lazy">
+{%- else -%}
+<div class="bz-art"><img src="{{ s or fallback }}" alt="{{ alt }}" loading="lazy"></div>
+{%- endif -%}
+{%- endmacro -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow) if settings.eyebrow else t('Services') }}</span></div>
+    <div>
+      {{ head(settings) }}
+      <div class="bz-tabs" data-bz-reveal>
+        {% for tab in tabs[:8] %}<input type="radio" class="bz-tab-input" name="bz-tabs-{{ section_id }}" id="bz-tab-{{ section_id }}-{{ loop.index }}"{% if loop.first %} checked{% endif %}>{% endfor %}
+        <div class="bz-tab-list">
+          {% for tab in tabs[:8] %}
+          <label class="bz-tab-label" for="bz-tab-{{ section_id }}-{{ loop.index }}"><span class="bz-tab-no">{{ numerals[loop.index0] }}.</span>{% if tab.icon %}<i class="bi bi-{{ tab.icon }}" aria-hidden="true"></i>{% endif %}<span>{{ t(tab.label or tab.title or '') }}</span></label>
+          {% endfor %}
+        </div>
+        <div class="bz-tab-panels">
+          {% for tab in tabs[:8] %}
+          <div class="bz-tab-panel">
+            <div class="bz-tab-copy">
+              {% if tab.title %}<h3 class="bz-h3">{{ t(tab.title) }}</h3>{% endif %}
+              {% if tab.description %}<p class="bz-muted m-0">{{ t(tab.description) }}</p>{% endif %}
+              {% if tab.points_text %}<ul class="bz-ticks">{% for line in t(tab.points_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+              {% if tab.link_text %}<a href="{{ tab.link or '#' }}" class="bz-link" style="justify-self: start;">{{ t(tab.link_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+            </div>
+            <figure class="bz-plate m-0"><div class="bz-plate-frame">{{ plate(tab.image, t(tab.title or ''), '/website_business_theme/static/images/bz-library.svg') }}</div></figure>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

@@ -1,52 +1,33 @@
-{#- Crisp Theme: Features — spotlight copy beside a hairline list.
-
-    Base sets three equal cards in a centred grid. Here the section heading holds a narrow
-    column that stays put while the features scroll past it in two hairline-separated columns —
-    no card, no border around anything, because a feature is read rather than clicked and a box
-    around prose is the thing this pack is trying not to be.
-
-    Vocabulary is the base module's plus this pack's `eyebrow`: heading, subheading, show_cta,
-    cta_text, cta_link, features -> title/description/icon. -#}
-<section class="section-features py-5" style="background: var(--theme-background);">
-    <div class="container py-4">
-        <div class="crisp-spotlight">
-            <div class="crisp-aside" data-animate>
-                {% if settings.eyebrow %}
-                <div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>
-                {% endif %}
-                {% if settings.heading %}
-                <h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>
-                {% endif %}
-                {% if settings.subheading %}
-                <p class="crisp-aside-text">{{ t(settings.subheading) }}</p>
-                {% endif %}
-                {% if settings.show_cta and settings.cta_text %}
-                <a href="{{ settings.cta_link or '#' }}" class="crisp-aside-link">
-                    {{ t(settings.cta_text) }}
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/></svg>
-                </a>
-                {% endif %}
-            </div>
-
-            <div class="crisp-hairlines crisp-hairline-two-wrap">
-                {% for feature in settings.features or [] %}
-                <div class="crisp-hairline" data-animate data-animate-delay="{{ (loop.index0 % 3) * 60 }}">
-                    <div class="crisp-hairline-mark">
-                        {% if feature.icon %}
-                        <i class="bi bi-{{ feature.icon }}" aria-hidden="true"></i>
-                        {% else %}
-                        <span class="crisp-hairline-index">{{ '%02d' % loop.index }}</span>
-                        {% endif %}
-                    </div>
-                    <div>
-                        <h3 class="crisp-hairline-title">{{ t(feature.title) }}</h3>
-                        {% if feature.description %}
-                        <p class="crisp-hairline-text">{{ t(feature.description) }}</p>
-                        {% endif %}
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-        </div>
+{#- Features: gradient-edged cards in a three-column grid, each led by an icon on a tinted tile. When the
+    count would leave a gap, the first card grows (two columns, or two by two) and carries a small
+    drawn chart, so the grid always closes square. -#}
+{%- set features = settings.get('features') or [] -%}
+{%- set n = features | length -%}
+{%- set lead = 'cr-bento--tall' if (n >= 6 and n % 3 == 0) else ('cr-bento--lead' if (n >= 5 and n % 3 == 2) else '') -%}
+<section class="cr-section">
+  <div class="cr-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
+    {% endif %}
+    <div class="cr-bento {{ lead }}">
+      {% for feature in features %}
+      <article class="cr-card cr-card--lift cr-feature" data-cr-reveal>
+        {% if feature.icon %}<span class="cr-icon"><i class="bi bi-{{ feature.icon }}" aria-hidden="true"></i></span>{% endif %}
+        <h3 class="cr-h3">{{ t(feature.title) }}</h3>
+        {% if feature.description %}<p class="cr-muted m-0">{{ t(feature.description) }}</p>{% endif %}
+        {% if loop.first and lead %}
+        <div class="cr-feature-art" aria-hidden="true">
+          <div class="cr-mini-bars"><i style="--h: 30%;"></i><i style="--h: 46%;"></i><i style="--h: 40%;"></i><i style="--h: 62%;"></i><i style="--h: 54%;"></i><i style="--h: 74%;"></i><i style="--h: 68%;"></i><i style="--h: 84%;"></i><i style="--h: 78%;"></i><i class="is-on" style="--h: 96%;"></i></div>
+        </div>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% if settings.show_cta and settings.cta_text %}
+    <div class="text-center mt-5" data-cr-reveal><a href="{{ settings.cta_link or '#' }}" class="cr-link">{{ t(settings.cta_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
+    {% endif %}
+  </div>
 </section>

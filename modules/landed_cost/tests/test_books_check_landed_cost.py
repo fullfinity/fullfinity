@@ -43,7 +43,7 @@ class TestBooksCheckLandedCost(LandedCostValuationBase):
         receipt = await self._receive(10, 10.0)
         LandedCost = get_model("LandedCost")
         LandedCostLine = get_model("LandedCostLine")
-        landed_cost = await LandedCost.create(company=self.company, currency=self.currency)
+        landed_cost = await LandedCost.create(company=self.company, applies_to="Receipts", currency=self.currency)
         await landed_cost.update(transfers=[["link", receipt.id]])
         await LandedCostLine.create(
             landed_cost=landed_cost.id, description="Freight", amount=50.0,

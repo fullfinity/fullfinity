@@ -227,3 +227,24 @@ class TestSupportsTestModeOptIn(TestCase):
         )
         integ = await Integration.filter(id=integ.id).first()
         self.assertFalse(integ.supports_test_mode)
+
+
+class TestCardSetupSeam(TestCase):
+    async def test_a_gateway_that_opens_card_setup_also_finalizes_it(self):
+        """Opening a card-setup page is half of saving a card: the return is resolved by
+        `finalize_setup_session`. A provider that defines the first without the second falls
+        back to the base answer, "no card", and every saved-card flow fails with nothing
+        raised. Stripe shipped that way when an edit replaced its finalize method (#373)."""
+        Integration = get_model("Integration")
+        opens, finalizes = {}, set()
+        for klass in Integration.__mro__:
+            module_path = klass.__module__ or ""
+            if "create_setup_session" in klass.__dict__:
+                opens[module_path] = klass.__name__
+            if "finalize_setup_session" in klass.__dict__:
+                finalizes.add(module_path)
+        missing = sorted(f"{name} ({path})" for path, name in opens.items()
+                         if path not in finalizes and ".online_payment." not in f".{path}.")
+        self.assertEqual(missing, [], "These gateways open a card-setup page but never resolve "
+                         "its return, so no card saved through them is stored: "
+                         + ", ".join(missing))

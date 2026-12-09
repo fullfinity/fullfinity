@@ -1,64 +1,18 @@
-{# Logo Cloud - Business Theme #}
-{%- set tv = theme_variables or {} -%}
-{%- set heading_color = tv.heading_color or '#1f2937' -%}
-{%- set text_muted = tv.text_muted or '#6b7280' -%}
-{%- set border_color = tv.border or '#e5e7eb' -%}
-<section class="section-logos py-5" style="background:#fff;">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5">
-            {% if settings.heading %}
-            <p class="text-uppercase fw-semibold small mb-2" style="color: {{ text_muted }}; letter-spacing: 0.1em;">{{ t(settings.heading) }}</p>
-            {% endif %}
-            {% if settings.subheading %}
-            <p class="mb-0" style="color: var(--theme-text_muted); font-size: 0.9rem;">{{ t(settings.subheading) }}</p>
-            {% endif %}
-        </div>
-        {% endif %}
-
-        <div class="row g-4 g-lg-5 align-items-center justify-content-center">
-            {% for logo in settings.logos or [] %}
-            <div class="col-4 col-md-3 col-lg-2 text-center">
-                <div class="p-3" style="opacity: 0.6; filter: grayscale(100%); transition: all var(--theme-transition-slow);">
-                    {% if logo.image %}
-                    <img src="{{ logo.image|image(512) }}" alt="{{ t(logo.name or '') }}" class="img-fluid" style="max-height: 48px;">
-                    {% else %}
-                    {# Placeholder logo with icon and name #}
-                    <div class="d-flex align-items-center justify-content-center gap-2">
-                        {% if logo.icon %}
-                        <i class="bi bi-{{ logo.icon }}" style="font-size: 1.75rem; color: var(--theme-text);"></i>
-                        {% else %}
-                        <i class="bi bi-building" style="font-size: 1.75rem; color: var(--theme-text);"></i>
-                        {% endif %}
-                        {% if logo.name %}
-                        <span class="fw-bold" style="color: var(--theme-text); font-size: 1.1rem;">{{ t(logo.name) }}</span>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-
-        {# Optional stats below logos #}
-        {% if settings.show_stats %}
-        <div class="row g-4 mt-5 pt-4 text-center" style="border-top: 1px solid {{ border_color }};">
-            {% for stat in settings.stats or [] %}
-            <div class="col-6 col-md-3">
-                <div class="fw-bold mb-1" style="color: {{ heading_color }}; font-size: 2rem;">{{ t(stat.value) }}</div>
-                <div style="color: {{ text_muted }}; font-size: 0.875rem;">{{ t(stat.label) }}</div>
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
+{#- Clients and affiliations: a ruled register of marks. A logo shows in grey until hovered; a name
+    with no logo is set as a typographic wordmark, so the register never shows an empty cell. -#}
+{%- set logos = settings.get('logos') or [] -%}
+<section class="bz-sec bz-sec--tight">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t('Retained by') }}</span></div>
+    <div>
+      {% if settings.heading %}<header class="bz-head" data-bz-reveal><h2 class="bz-title bz-title--sm">{{ t(settings.heading) }}</h2></header>{% endif %}
+      <div class="bz-logos" style="--bz-n: {{ [[logos | length, 1] | max, 6] | min }};" data-bz-reveal>
+        {% for logo in logos %}
+        {% if logo.url %}<a class="bz-logo" href="{{ logo.url }}" target="_blank" rel="noopener">{% else %}<div class="bz-logo">{% endif %}
+          {% if logo.image %}<img src="{{ logo.image | image(256) }}" alt="{{ logo.name or '' }}" loading="lazy">{% else %}<span>{{ logo.name }}</span>{% endif %}
+        {% if logo.url %}</a>{% else %}</div>{% endif %}
+        {% endfor %}
+      </div>
     </div>
+  </div>
 </section>
-
-<style>
-.section-logos .col-4:hover > div,
-.section-logos .col-md-3:hover > div,
-.section-logos .col-lg-2:hover > div {
-    opacity: 1 !important;
-    filter: grayscale(0%) !important;
-}
-</style>

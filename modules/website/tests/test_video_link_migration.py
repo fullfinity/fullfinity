@@ -37,12 +37,13 @@ class TestVideoLinkMigration(TestCase):
             name=f"Video Migration {n}", code=f"video-migration-{n}", company=company
         )
         page = await WebPage.create(name=f"V{n}", slug=f"video-migration-{n}", website=website)
-        return (
-            await Section.create(
-                page=page.id, template_identifier=identifier, name="Video",
-                order=1, settings_data=settings,
-            )
-        )[0]
+        # A row stored before sections took their sample text: created with no template, then
+        # pointed at it without writing its settings, so it holds exactly `settings`.
+        created = await Section.create(
+            page=page.id, name="Video", order=1, settings_data=settings,
+        )
+        await Section.update(created, template_identifier=identifier)
+        return created[0]
 
     async def _run_and_reload(self, section):
         from fullfinity.engine.context import env_ctx

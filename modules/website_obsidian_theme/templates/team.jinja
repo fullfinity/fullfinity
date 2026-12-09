@@ -1,36 +1,34 @@
-{#- Obsidian Theme: Team — portraits desaturated until the grid is hovered.
-
-    No card and no shadow: the portrait is the only visual element and it sits directly on the
-    page. They are held in greyscale at rest and the whole grid returns to colour together on
-    hover, so the section stays monochrome with the rest of the page until someone looks at it.
-
-    `linkedin` and `twitter` are in the shared schema and the base template drops both.
-    Vocabulary is the base module's plus this pack's `eyebrow`: heading, subheading,
-    members -> name/role/bio/image/linkedin/twitter. -#}
-<section class="section-team" style="background: var(--theme-background); padding: 5rem 0;">
-    <div class="container">
-        {% if settings.eyebrow or settings.heading or settings.subheading %}
-        <div class="obs-head" data-animate>
-            {% if settings.eyebrow %}<div class="obs-label">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-        <div class="obs-roster" data-animate>
-            {% for m in settings.members or [] %}
-            <div>
-                {% if m.image %}<img src="{{ m.image|image(512) }}" srcset="{{ m.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 100vw, 33vw" alt="{{ t(m.name) }}" class="obs-roster-photo">{% endif %}
-                <h3 class="obs-roster-name">{{ t(m.name) }}</h3>
-                {% if m.role %}<div class="obs-roster-role">{{ t(m.role) }}</div>{% endif %}
-                {% if m.bio %}<p class="obs-roster-bio">{{ t(m.bio) }}</p>{% endif %}
-                {% if m.linkedin or m.twitter %}
-                <div class="obs-roster-links">
-                    {% if m.linkedin %}<a href="{{ m.linkedin }}" aria-label="{{ t('LinkedIn') }}"><i class="bi bi-linkedin"></i></a>{% endif %}
-                    {% if m.twitter %}<a href="{{ m.twitter }}" aria-label="{{ t('X') }}"><i class="bi bi-twitter-x"></i></a>{% endif %}
-                </div>
-                {% endif %}
-            </div>
-            {% endfor %}
-        </div>
+{#- Team: portrait plates four across. Hovering or focusing a plate slides the bio up over it; the
+    name and role sit beneath like a caption. Without a photo, the person's initials are set large
+    on a plate of the stage colour. -#}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
     </div>
+    {% endif %}
+    <div class="ob-team">
+      {% for member in settings.get('members') or [] %}
+      {%- set initials = (member.name or '').split() | map('first') | join('') -%}
+      <article class="ob-person" tabindex="0" data-ob-reveal>
+        <div class="ob-person-plate">
+          {% if member.image %}<img src="{{ member.image | image(512) }}" srcset="{{ member.image | image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 50vw, 25vw" alt="{{ t(member.name or '') }}" loading="lazy">
+          {% else %}<span class="ob-monogram" aria-hidden="true">{{ initials[:2] }}</span>{% endif %}
+          {% if member.bio %}<p class="ob-person-bio">{{ t(member.bio) }}</p>{% endif %}
+        </div>
+        <div class="ob-person-cap">
+          <span><b>{{ t(member.name or '') }}</b>{% if member.role %}<span class="ob-muted">{{ t(member.role) }}</span>{% endif %}</span>
+          {% if member.linkedin or member.twitter %}
+          <span class="ob-person-links">
+            {% if member.linkedin %}<a href="{{ member.linkedin }}" target="_blank" rel="noopener" aria-label="LinkedIn"><i class="bi bi-linkedin" aria-hidden="true"></i></a>{% endif %}
+            {% if member.twitter %}<a href="{{ member.twitter }}" target="_blank" rel="noopener" aria-label="X"><i class="bi bi-twitter-x" aria-hidden="true"></i></a>{% endif %}
+          </span>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
 </section>

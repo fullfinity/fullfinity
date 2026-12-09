@@ -78,13 +78,20 @@ class TestPartyPickers(TestCase):
         something to count on a run that installed them: the full suite, which is the
         canonical one. A `--module core` run legitimately sees none.
         """
-        pickers = _party_pickers()
-        # The threshold counts BOTH sides' pickers: a run that installed Sales but not
-        # Purchase (any module set `affected` picks around ecommerce) legitimately sees fewer.
-        owners = {model for model, _f, _s in pickers}
-        if not {"SaleOrder", "PurchaseOrder"} <= owners:
-            self.skipTest("the customer- and vendor-picker apps are not both installed in this run — full suite enforces it")
-        self.assertGreater(len(pickers), 20)
+        found = {(model, field) for model, field, _scope in _party_pickers()}
+        # Named pickers, not a count: how many there are depends on which apps the run
+        # installed (a narrow `affected` set with Sales and Purchase but few other apps
+        # holds a dozen), while these two exist whenever their apps do.
+        expected = set()
+        for model, field in (("SaleOrder", "contact"), ("PurchaseOrder", "vendor")):
+            try:
+                get_model(model)
+            except Exception:
+                continue  # that app is not installed in this run
+            expected.add((model, field))
+        if not expected:
+            self.skipTest("neither the customer- nor the vendor-picker app is installed in this run — full suite enforces it")
+        self.assertEqual(expected - found, set(), "the scan no longer finds the pickers it guards")
 
     async def test_a_flagged_address_is_not_selectable_as_a_customer(self):
         """The scope is checked by running it, not by reading the string."""

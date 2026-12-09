@@ -1,39 +1,25 @@
-{#- Obsidian: features as a numbered index.
-
-    Shared a card grid with crisp before this. A dark pack can carry what a light one cannot:
-    oversized numerals as the structure, hairlines between rows, the copy indented against
-    them. No cards — a card on near-black is a lighter rectangle, and a page of them undoes
-    the darkness the pack exists for.
-
-    Vocabulary unchanged: features[].title/description/icon, eyebrow, heading, subheading,
-    show_cta, cta_text, cta_link. -#}
-<section class="section-features">
-    <div class="container">
-        {% if settings.eyebrow or settings.heading or settings.subheading %}
-        <div class="obs-head">
-            {% if settings.eyebrow %}<div class="obs-label">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        <div class="obs-index">
-            {% for feature in settings.features or [] %}
-            <div class="obs-index-row" data-animate>
-                <span class="obs-index-number">{{ '%02d' | format(loop.index) }}</span>
-                <div class="obs-index-body">
-                    {% if feature.title %}<h3 class="obs-feature-title">{{ t(feature.title) }}</h3>{% endif %}
-                    {% if feature.description %}<p>{{ t(feature.description) }}</p>{% endif %}
-                </div>
-                {% if feature.icon %}<i class="bi bi-{{ feature.icon }} obs-index-icon"></i>{% endif %}
-            </div>
-            {% endfor %}
-        </div>
-
-        {% if settings.show_cta and settings.cta_text %}
-        <div class="text-center mt-5">
-            <a href="{{ settings.cta_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.cta_text) }}</a>
-        </div>
-        {% endif %}
+{#- Features: a ruled grid of numbered cells, three across. The number leads, the icon follows it
+    small, and the rules between cells run the full width like a contact sheet. -#}
+{%- set features = settings.get('features') or [] -%}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      <div class="ob-head-side">
+        {% if settings.subheading %}<p class="ob-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.show_cta and settings.cta_text %}<a href="{{ settings.cta_link or '#' }}" class="ob-link mt-3">{{ t(settings.cta_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+      </div>
     </div>
+    {% endif %}
+    <div class="ob-cells">
+      {% for feature in features %}
+      <article class="ob-cell" data-ob-reveal>
+        <div class="ob-cell-top"><span class="ob-num">{{ '%02d' | format(loop.index) }}</span>{% if feature.icon %}<i class="bi bi-{{ feature.icon }}" aria-hidden="true"></i>{% endif %}</div>
+        <h3 class="ob-h3">{{ t(feature.title) }}</h3>
+        {% if feature.description %}<p class="ob-muted m-0">{{ t(feature.description) }}</p>{% endif %}
+      </article>
+      {% endfor %}
+    </div>
+  </div>
 </section>

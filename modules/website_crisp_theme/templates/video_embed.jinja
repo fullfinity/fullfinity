@@ -1,53 +1,18 @@
-{#- Crisp Theme: Video Embed - Stripe-Inspired Minimal Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set accent = tv.accent or '#00d4ff' -%}
-{%- set heading_color = settings.heading_color or tv.heading_color or primary -%}
-{%- set text_color = settings.subheading_color or tv.text_color or '#425466' -%}
-{%- set border_color = tv.border or '#e6e6e6' -%}
-
-{%- set max_width = settings.max_width or '960px' -%}
-{%- set autoplay = settings.autoplay or false -%}
-{%- set loop = settings.loop or false -%}
-{%- set controls = settings.controls if settings.controls is defined else true -%}
-
-<section class="section-video-embed py-5" style="background:linear-gradient(180deg, var(--theme-band) 0%, var(--theme-background) 100%);">
-    <div class="container py-4">
-        {# Section header #}
-        {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5" data-animate>
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; color: {{ heading_color }};">
-                {{ t(settings.heading) }}
-            </h2>
-            {% endif %}
-            {% if settings.subheading %}
-            <p class="lead mx-auto mb-0" style="max-width: 580px; color: {{ text_color }}; line-height: 1.7;">
-                {{ t(settings.subheading) }}
-            </p>
-            {% endif %}
-        </div>
-        {% endif %}
-
-        {# Video container #}
-        <div class="mx-auto" style="max-width: {{ max_width }};" data-animate>
-            <div class="position-relative overflow-hidden" style="border-radius: var(--theme-radius-2xl); border: 1px solid {{ border_color }}; box-shadow: var(--theme-shadow-md);">
-                <div class="ratio ratio-16x9">
-                    {% if settings.get('video_url') %}
-                    {{ video_player(settings) }}
-                    {% else %}
-                    <div class="d-flex align-items-center justify-content-center h-100" style="background:var(--theme-band);">
-                        <p class="text-muted mb-0">{{ t('No video configured') }}</p>
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
-
-            {# Caption #}
-            {% if settings.caption %}
-            <p class="text-center mt-3 small" style="color: {{ text_color }};">{{ t(settings.caption) }}</p>
-            {% endif %}
-        </div>
+{#- Video: the player inside a window with its title bar, the glow behind, and the caption in mono. -#}
+<section class="cr-section">
+  <div class="cr-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
+    {% endif %}
+    <div class="cr-video mx-auto" style="max-width: {{ (settings.max_width or '1040px') | css_px }};" data-cr-reveal>
+      <div class="cr-window cr-beam">
+        <div class="cr-app-bar"><span class="cr-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+        <div class="ratio ratio-16x9 cr-player">{{ video_player(settings) }}</div>
+      </div>
+      {% if settings.caption %}<p class="cr-caption">{{ t(settings.caption) }}</p>{% endif %}
+    </div>
+  </div>
 </section>

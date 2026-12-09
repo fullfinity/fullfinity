@@ -1,40 +1,34 @@
-{#- Obsidian Theme: Gallery -#}
-<section style="padding: 5rem 0; background: var(--theme-background);">
-  <div class="container">
+{#- Gallery: frames on a grid that follows Columns (desktop), Columns on Tablet and Columns on
+    Mobile, at the chosen aspect ratio and gap. Captions are set as catalogue figures under each
+    frame; the lightbox is the website module's, keyed on the modal markup and data attributes. -#}
+{%- set gaps = {'1': '0.25rem', '2': '0.75rem', '3': '1.25rem', '4': '2rem'} -%}
+{%- set images = settings.get('images') or [] -%}
+<section class="ob-section">
+  <div class="ob-wrap">
     {% if settings.heading or settings.subheading %}
-    <div class="text-center mb-5" data-animate>
-      {% if settings.heading %}<h2 style="font-size: 2.25rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">{{ t(settings.heading) }}</h2>{% endif %}
-      {% if settings.subheading %}<p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">{{ t(settings.subheading) }}</p>{% endif %}
+    <div class="ob-head" data-ob-reveal>
+      {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
     </div>
     {% endif %}
-    <div class="row g-{{ settings.gap or '3' }}" data-animate data-delay="100">
-      {% for image in settings.images or [] %}
-      <div class="col-{{ (settings.columns_mobile | int) or 6 }} col-md-{{ 12 // ((settings.columns_tablet | int) or 3) }} col-lg-{{ 12 // ((settings.columns | int) or 3) }}">
-        <a href="{{ image.image }}" class="d-block position-relative overflow-hidden{% if settings.enable_lightbox %} gallery-lightbox{% endif %}"
-           {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section_id }}" data-image="{{ image.image }}" data-caption="{{ t(image.caption) }}"{% endif %}
-           style="aspect-ratio: {{ settings.aspect_ratio or '1/1' }}; border-radius: var(--theme-radius, 8px); border: 1px solid var(--theme-border);">
-          <img src="{{ image.image|image(512) }}" srcset="{{ image.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 50vw, 33vw" alt="{{ t(image.alt or image.caption or 'Gallery image') }}" class="w-100 h-100 object-fit-cover">
-          {% if image.caption and settings.show_captions %}
-          <div class="position-absolute bottom-0 start-0 end-0 p-3 text-white" style="background: linear-gradient(transparent, rgba(0,0,0,0.7));">
-            <p class="mb-0 small">{{ t(image.caption) }}</p>
-          </div>
-          {% endif %}
+    <div class="ob-gallery" style="--ob-cols: {{ (settings.columns | int) or 3 }}; --ob-cols-md: {{ (settings.columns_tablet | int) or 3 }}; --ob-cols-sm: {{ 12 // ((settings.columns_mobile | int) or 6) }}; --ob-gap: {{ gaps.get(settings.gap | string, '1.25rem') }}; --ob-ratio: {{ settings.aspect_ratio or '1/1' }};">
+      {% for image in images %}
+      <figure class="ob-gallery-item" data-ob-reveal>
+        <a href="{{ image.image | image(2048) }}" class="ob-gallery-frame gallery-item{% if settings.enable_lightbox %} gallery-lightbox{% endif %}"
+           {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section_id }}" data-image="{{ image.image | image(2048) }}" data-caption="{{ t(image.caption or '') }}"{% endif %}>
+          <img src="{{ image.image | image(512) }}" srcset="{{ image.image | image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 100vw, 33vw" alt="{{ t(image.alt or image.caption or 'Gallery image') }}" loading="lazy">
         </a>
-      </div>
+        {% if settings.show_captions and image.caption %}<figcaption class="ob-fig"><span>{{ '%02d' | format(loop.index) }}</span>{{ t(image.caption) }}</figcaption>{% endif %}
+      </figure>
       {% endfor %}
     </div>
   </div>
   {% if settings.enable_lightbox %}
-  <div class="modal fade" id="galleryModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-xl">
-      <div class="modal-content bg-transparent border-0">
-        <div class="modal-body p-0 text-center">
-          <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3" data-bs-dismiss="modal" aria-label="Close"></button>
-          <img src="" alt="" class="img-fluid gallery-modal-image">
-          <p class="text-white mt-3 gallery-modal-caption"></p>
-        </div>
-      </div>
-    </div>
+  <div class="modal fade ob-lightbox" id="galleryModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl"><div class="modal-content"><div class="modal-body p-0 text-center">
+      <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3" data-bs-dismiss="modal" aria-label="{{ t('Close') }}"></button>
+      <img src="" alt="" class="img-fluid gallery-modal-image"><p class="mt-3 gallery-modal-caption"></p>
+    </div></div></div>
   </div>
   {% endif %}
 </section>

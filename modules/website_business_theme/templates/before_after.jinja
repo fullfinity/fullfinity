@@ -1,0 +1,38 @@
+{#- Before and After: each project's two plates side by side under small-caps labels, captioned like
+    exhibits. With script, BusinessCompare (main.js) stacks the pair into one frame with a slider the
+    arrow keys move; without it, the side-by-side pair is the whole section. -#}
+{%- set before_label = t(settings.before_label) if settings.before_label else t('Before') -%}
+{%- set after_label = t(settings.after_label) if settings.after_label else t('After') -%}
+{%- macro side(src, alt, fallback) -%}
+{%- set s = (src or '') | string -%}
+{%- if s and not (s.startswith('/website_business_theme/static/images/') and s.endswith('.svg')) -%}
+<img src="{{ src | image(1024) }}" srcset="{{ src | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 767px) 100vw, 45vw" alt="{{ alt }}" loading="lazy">
+{%- else -%}
+<div class="bz-art"><img src="{{ s or fallback }}" alt="{{ alt }}" loading="lazy"></div>
+{%- endif -%}
+{%- endmacro -%}
+{%- macro head(settings, split=true) -%}
+{% if settings.heading or settings.subheading %}
+<header class="bz-head{% if split %} bz-head--split{% endif %}" data-bz-reveal>
+  {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+  {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+</header>
+{% endif %}
+{%- endmacro -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow) if settings.eyebrow else t('Exhibits') }}</span></div>
+    <div>
+      {{ head(settings) }}
+      {% for p in settings.get('projects') or [] %}
+      <figure class="bz-ba" data-bz-compare data-label="{{ t('Compare before and after') }}" data-bz-reveal>
+        <div class="bz-ba-pair">
+          <div class="bz-ba-side bz-ba-before"><span class="bz-ba-tag">{{ before_label }}</span><div class="bz-plate-frame">{{ side(p.before, before_label ~ ': ' ~ t(p.alt or p.title or ''), '/website_business_theme/static/images/bz-structure-before.svg') }}</div></div>
+          <div class="bz-ba-side bz-ba-after"><span class="bz-ba-tag">{{ after_label }}</span><div class="bz-plate-frame">{{ side(p.after, after_label ~ ': ' ~ t(p.alt or p.title or ''), '/website_business_theme/static/images/bz-structure-after.svg') }}</div></div>
+        </div>
+        {% if p.title or p.details %}<figcaption class="bz-plate-cap"><span>{{ t(p.title or '') }}</span><span>{{ t(p.details or '') }}</span></figcaption>{% endif %}
+      </figure>
+      {% endfor %}
+    </div>
+  </div>
+</section>

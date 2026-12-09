@@ -1,0 +1,25 @@
+{#- Service Area: the areas covered with their response times, key figures and an optional map. -#}
+{%- set phone = settings.phone or company_phone or '' -%}
+<section class="py-5">
+  <div class="container">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="text-center mb-5 mx-auto" style="max-width: 46rem;">
+      {% if settings.eyebrow %}<p class="text-uppercase small fw-semibold text-primary mb-2">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="display-6 fw-bold mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead text-muted mb-0">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="row g-4 align-items-start">
+      <div class="col-lg-{{ 6 if settings.map_image else 12 }}">
+        {% if settings.base %}<p class="fw-semibold"><i class="bi bi-geo-alt text-primary me-1" aria-hidden="true"></i>{{ t(settings.base) }}</p>{% endif %}
+        {% if settings.get('times') %}<div class="row g-3 mb-3">{% for f in settings.get('times') %}<div class="col"><div class="h4 fw-bold mb-0">{{ t(f.value) }}</div><div class="text-muted small">{{ t(f.label) }}</div></div>{% endfor %}</div>{% endif %}
+        <ul class="list-group mb-3">
+          {% for a in settings.get('areas') or [] %}<li class="list-group-item d-flex justify-content-between gap-3"><span><span class="fw-semibold">{{ t(a.name) }}</span>{% if a.codes %}<span class="text-muted small ms-2">{{ a.codes }}</span>{% endif %}</span>{% if a.response %}<span class="badge bg-primary-subtle text-primary-emphasis align-self-center">{{ t(a.response) }}</span>{% endif %}</li>{% endfor %}
+        </ul>
+        {% if settings.note %}<p class="text-muted small">{{ t(settings.note) }}</p>{% endif %}
+        {% if phone %}<a href="tel:{{ phone | replace(' ', '') }}" class="btn btn-primary"><i class="bi bi-telephone me-1" aria-hidden="true"></i>{{ phone }}</a>{% endif %}
+      </div>
+      {% if settings.map_image %}<div class="col-lg-6"><img src="{{ settings.map_image|image(1024) }}" srcset="{{ settings.map_image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t('Map of the areas we cover') }}" class="img-fluid rounded-3 border" loading="lazy"></div>{% endif %}
+    </div>
+  </div>
+</section>

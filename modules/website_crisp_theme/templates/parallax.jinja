@@ -1,85 +1,28 @@
-{#- Crisp Theme: Parallax - Stripe-Inspired Minimal Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set accent = tv.accent or '#00d4ff' -%}
-
-{%- set height = (settings.height or 400) | css_px -%}
-{%- set overlay_opacity = settings.overlay_opacity if settings.overlay_opacity is defined else 0.6 -%}
-{%- set overlay_opacity = overlay_opacity|float -%}
-{%- set text_color = settings.text_color or '#ffffff' -%}
-{%- set parallax_id = 'parallax-' ~ (range(10000, 99999) | random) -%}
-
-<section id="{{ parallax_id }}" class="section-parallax position-relative overflow-hidden" style="min-height: {{ height }};">
-    {# Background with parallax effect #}
-    {% if settings.background_image %}
-    <div class="parallax-bg position-absolute w-100" style="height: 120%; top: -10%; background: url('{{ settings.background_image|image(2048) }}') center/cover no-repeat; will-change: transform;"></div>
-    {% endif %}
-
-    {# Overlay - subtle gradient #}
-    {% if overlay_opacity != 0 %}
-    {# `overlay_color` is an explicit choice and wins outright; with none set the overlay stays
-       the brand-tinted gradient this pack uses, scaled by overlay_opacity. Offering the colour
-       in the editor and then ignoring it is worse than not offering it. #}
-    {% if settings.overlay_color %}
-    <div class="position-absolute w-100 h-100" style="background: {{ settings.overlay_color }}; opacity: {{ overlay_opacity }};"></div>
-    {% else %}
-    <div class="position-absolute w-100 h-100" style="background: linear-gradient(135deg, color-mix(in srgb, {{ primary }} {{ (overlay_opacity * 100) | int }}%, transparent) 0%, color-mix(in srgb, {{ primary }} {{ (overlay_opacity * 70) | int }}%, transparent) 100%);"></div>
-    {% endif %}
-    {% endif %}
-
-    {# Content #}
-    <div class="container position-relative py-5" style="z-index: 2;">
-        <div class="row justify-content-center">
-            <div class="col-lg-8 text-center py-4">
-                {% if settings.heading %}
-                <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; color: {{ text_color }};">{{ t(settings.heading) }}</h2>
-                {% endif %}
-
-                {% if settings.subheading %}
-                <p class="lead mb-4 mx-auto" style="max-width: 580px; color: {{ text_color }}; opacity: 0.85; line-height: 1.7;">{{ t(settings.subheading) }}</p>
-                {% endif %}
-
-                {% if settings.content %}
-                <div class="mb-4 mx-auto" style="max-width: 700px; color: {{ text_color }}; opacity: 0.9; line-height: 1.7;">{{ t(settings.content) | sanitize_html }}</div>
-                {% endif %}
-
-                {% if settings.show_buttons %}
-                <div class="d-flex gap-3 justify-content-center flex-wrap">
-                    {% if settings.primary_button_text %}
-                    <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-lg px-4 py-2" style="background: white; color: {{ primary }}; border: none; border-radius: var(--theme-radius-lg); font-weight: 600;">
-                        {{ t(settings.primary_button_text) }}
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" class="ms-2" style="vertical-align: -0.125em;">
-                            <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
-                        </svg>
-                    </a>
-                    {% endif %}
-                    {% if settings.secondary_button_text %}
-                    <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-lg btn-outline-light px-4 py-2" style="border-radius: var(--theme-radius-lg); border-color: rgba(255, 255, 255, 0.3); color: {{ text_color }};">
-                        {{ t(settings.secondary_button_text) }}
-                    </a>
-                    {% endif %}
-                </div>
-                {% endif %}
-            </div>
+{#- Parallax: a rounded ink band inset from the page, the picture drifting behind the copy, which sits
+    on the left with a mono label. Motion is the website module's WebsiteParallax island. -#}
+{%- set parallax_id = 'parallax-' ~ (section_id or 'default') -%}
+{%- set height = (settings.height or 460) | css_px -%}
+{%- set speed = (settings.get('speed') | float) or 0.5 -%}
+{%- set overlay_opacity = settings.get('overlay_opacity') -%}
+{%- if overlay_opacity is none or overlay_opacity == '' %}{% set overlay_opacity = 0.4 %}{% endif -%}
+{%- set overlay_opacity = overlay_opacity | float -%}
+<section class="cr-section cr-section--tight">
+  <div class="cr-wrap">
+    <div class="cr-parallax section-parallax" style="min-height: {{ height }};">
+      <div data-component="WebsiteParallax" data-props='{"id": "{{ parallax_id }}", "speed": {{ speed }}}'></div>
+      <div id="{{ parallax_id }}" class="parallax-bg cr-parallax-bg"{% if settings.background_image %} style="background-image: url('{{ settings.background_image | image(2048) }}');"{% endif %}></div>
+      {% if overlay_opacity > 0 %}<div class="cr-parallax-scrim" style="background: {{ settings.overlay_color or 'var(--theme-footer_bg)' }}; opacity: {{ overlay_opacity }};"></div>{% endif %}
+      <div class="cr-parallax-body" style="color: {{ settings.text_color or '#ffffff' }};" data-cr-reveal>
+        {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.content %}<p class="cr-parallax-note">{{ t(settings.content) }}</p>{% endif %}
+        {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+        <div class="cr-actions">
+          {% if settings.primary_button_text and settings.primary_button_link %}<a href="{{ settings.primary_button_link }}" class="btn btn-primary btn-lg cr-shine">{{ t(settings.primary_button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+          {% if settings.secondary_button_text and settings.secondary_button_link %}<a href="{{ settings.secondary_button_link }}" class="btn btn-outline-light btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
         </div>
+        {% endif %}
+      </div>
     </div>
+  </div>
 </section>
-
-<script>
-(function() {
-    const section = document.getElementById('{{ parallax_id }}');
-    const bg = section.querySelector('.parallax-bg');
-    if (bg) {
-        const speed = {{ (settings.speed | float) or 0.5 }};
-        function updateParallax() {
-            const rect = section.getBoundingClientRect();
-            const scrolled = window.innerHeight - rect.top;
-            const parallaxOffset = scrolled * speed * 0.1;
-            bg.style.transform = `translateY(${parallaxOffset}px)`;
-        }
-        window.addEventListener('scroll', updateParallax, { passive: true });
-        updateParallax();
-    }
-})();
-</script>

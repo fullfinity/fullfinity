@@ -1,0 +1,33 @@
+{#- Project spotlight: a featured matter. An engraved plate (or photograph) beside the client and year,
+    the matter in the serif, its results as a ledger line and the team credited like a deed's
+    witnesses: role on the left, names on the right. -#}
+{%- set outcomes = settings.get('outcomes') or [] -%}
+{%- set credits = settings.get('credits') or [] -%}
+{%- macro plate(src, alt, fallback, sizes="(max-width: 991px) 100vw, 45vw") -%}
+{%- set s = (src or "") | string -%}
+{%- if s and not (s.startswith("/website_business_theme/static/images/") and s.endswith(".svg")) -%}
+<img src="{{ src | image(1024) }}" srcset="{{ src | image_srcset(512, 1024, 2048) }}" sizes="{{ sizes }}" alt="{{ alt }}" loading="lazy">
+{%- else -%}
+<div class="bz-art"><img src="{{ s or fallback }}" alt="{{ alt }}" loading="lazy"></div>
+{%- endif -%}
+{%- endmacro -%}
+<section class="bz-sec bz-sec--band">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow) if settings.eyebrow else t('Featured matter') }}</span></div>
+    <div class="bz-spot">
+      <figure class="bz-plate m-0" data-bz-reveal>
+        <div class="bz-plate-frame">{{ plate(settings.image, t(settings.image_alt or settings.heading or ''), '/website_business_theme/static/images/bz-tower.svg') }}</div>
+        {% if settings.image_alt %}<figcaption class="bz-plate-cap"><span>{{ t('Plate') }}</span><span>{{ t(settings.image_alt) }}</span></figcaption>{% endif %}
+      </figure>
+      <div class="d-grid gap-3 align-content-start" data-bz-reveal>
+        <div class="bz-rule" aria-hidden="true"></div>
+        <p class="bz-kicker">{{ t(settings.client or '') }}{% if settings.year %} · <span class="bz-num">{{ settings.year }}</span>{% endif %}</p>
+        {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.summary %}<p class="bz-lead">{{ t(settings.summary) }}</p>{% endif %}
+        {% if outcomes %}<div class="bz-figures bz-figures--sm" style="--bz-n: {{ [outcomes | length, 3] | min }};">{% for o in outcomes %}<div class="bz-figure"><b>{{ t(o.value) }}</b><span class="bz-label">{{ t(o.label) }}</span></div>{% endfor %}</div>{% endif %}
+        {% if credits %}<dl class="bz-dl bz-credits">{% for c in credits %}<dt>{{ t(c.role) }}</dt><dd>{{ t(c.names) }}</dd>{% endfor %}</dl>{% endif %}
+        {% if settings.button_text %}<div><a href="{{ settings.button_link or '#' }}" class="bz-link">{{ t(settings.button_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+      </div>
+    </div>
+  </div>
+</section>

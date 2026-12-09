@@ -1,43 +1,37 @@
-{#- Crisp: features as a ledger beside a pinned shot.
-
-    Reused `crisp-hero-split` before this — the pack's own hero geometry, which also matched
-    business's and obsidian's version of the same section. Three packs, one shape.
-
-    The image pins while the list scrolls past it (the shell's `ff-sticky` primitive, so it
-    clears the site header without this file knowing how tall it is), and the features are a
-    ruled ledger rather than icon cards.
-
-    Vocabulary unchanged: features[].title/description/icon, eyebrow, image, image_alt,
-    image_position, heading, subheading. -#}
-{%- set image_left = settings.image_position == 'left' -%}
-<section class="section-features py-5">
-    <div class="container py-4">
-        <div class="row g-4 g-lg-5 align-items-start{% if image_left %} flex-row-reverse{% endif %}">
-            <div class="col-lg-6">
-                {% if settings.eyebrow %}<div class="section-eyebrow" data-animate>{{ t(settings.eyebrow) }}</div>{% endif %}
-                {% if settings.heading %}<h2 class="mb-3" data-animate>{{ t(settings.heading) }}</h2>{% endif %}
-                {% if settings.subheading %}<p class="lead mb-4" data-animate>{{ t(settings.subheading) }}</p>{% endif %}
-
-                <dl class="crisp-ledger mb-0">
-                    {% for feature in settings.features or [] %}
-                    <div class="crisp-ledger-row" data-animate data-animate-delay="{{ loop.index0 * 60 }}">
-                        <dt>
-                            {% if feature.icon %}<i class="bi bi-{{ feature.icon }}"></i>{% endif %}
-                            {{ t(feature.title or '') }}
-                        </dt>
-                        {% if feature.description %}<dd>{{ t(feature.description) }}</dd>{% endif %}
-                    </div>
-                    {% endfor %}
-                </dl>
-            </div>
-
-            <div class="col-lg-6">
-                {% if settings.image %}
-                <div class="crisp-panel crisp-pinned ff-sticky">
-                    <img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}">
-                </div>
-                {% endif %}
-            </div>
+{#- Features with image: a numbered list of features beside the product in a window. Without an
+    image the window draws a small approval flow. -#}
+<section class="cr-section">
+  <div class="cr-wrap">
+    <div class="cr-split cr-split--center{% if settings.image_position == 'left' %} cr-split--flip{% endif %}">
+      <div data-cr-reveal>
+        <div class="cr-head cr-head--start">
+          {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+          {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
         </div>
+        <ul class="cr-flist">
+          {% for feature in settings.get('features') or [] %}
+          <li>
+            <span class="cr-icon">{% if feature.icon %}<i class="bi bi-{{ feature.icon }}" aria-hidden="true"></i>{% else %}<span class="cr-mono">{{ '%02d' % loop.index }}</span>{% endif %}</span>
+            <div><h3 class="cr-h4">{{ t(feature.title) }}</h3>{% if feature.description %}<p class="cr-muted m-0">{{ t(feature.description) }}</p>{% endif %}</div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      <div data-cr-reveal>
+        <div class="cr-window">
+          <div class="cr-app-bar"><span class="cr-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+          {% if settings.image %}
+          <div class="cr-window-media"><img src="{{ settings.image | image(1024) }}" srcset="{{ settings.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" loading="lazy"></div>
+          {% else %}
+          <div class="cr-mini cr-mini--flow" aria-hidden="true">
+            <div class="cr-flow-row is-done"><i></i><span class="cr-sk" style="--w: 46%;"></span><em class="bi bi-check2"></em></div>
+            <div class="cr-flow-row is-done"><i></i><span class="cr-sk" style="--w: 58%;"></span><em class="bi bi-check2"></em></div>
+            <div class="cr-flow-row is-now"><i></i><span class="cr-sk" style="--w: 40%;"></span><em class="bi bi-hourglass-split"></em></div>
+            <div class="cr-flow-row"><i></i><span class="cr-sk" style="--w: 52%;"></span><em></em></div>
+          </div>
+          {% endif %}
+        </div>
+      </div>
     </div>
+  </div>
 </section>

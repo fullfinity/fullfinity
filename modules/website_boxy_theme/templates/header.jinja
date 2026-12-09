@@ -1,0 +1,133 @@
+{#- Header: every header style from one template, picked by the style the site CHOSE
+    (`chrome_identifier`), never by a stored setting. The side of a white van: the brand on a tilted
+    badge, a 2px rule, the chevron livery stripe beneath, and the phone number one tap away.
+
+    classic      brand left, links, then the call button and the quote button; a dark top strip (optional)
+    centered     the brand centred, the call button left, actions right, links on a second row
+    transparent  one row over the first section until the page scrolls
+    contact      the dark top strip with hours, then the classic bar
+    drawer       brand, call button, quote button; the links behind a Menu button at every width -#}
+{%- set layout = (chrome_identifier or 'header_classic') | replace('header_', '') -%}
+{%- set brand = brand_name or website_name or company_name or site_name or 'Home' -%}
+{%- set phone = settings.phone or company_phone or '' -%}
+{%- set util = layout in ('classic', 'centered', 'contact') and settings.show_utility and (settings.utility_text or phone) -%}
+{%- set nav_id = 'bxNav' ~ layout | capitalize -%}
+{%- set pin = 'fixed-top' if layout == 'transparent' else ('sticky-top' if settings.sticky else '') -%}
+
+{%- macro brand_link() -%}
+<a class="navbar-brand bx-brand" href="/">
+  {%- if website_logo or company_logo %}{{ chrome_logo_imgs(brand) }}
+  {%- else %}<span class="bx-brandmark" aria-hidden="true">{{ brand[:1] | upper }}</span><span>{{ brand }}</span>{% endif -%}
+</a>
+{%- endmacro -%}
+
+{%- macro call(extra='') -%}
+{%- if phone %}<a class="bx-call bx-call--sm {{ extra }}" href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span>{{ phone }}</span></a>{% endif -%}
+{%- endmacro -%}
+
+{%- macro callicon() -%}
+{%- if phone %}<a class="bx-call bx-call--icon d-md-none" href="tel:{{ phone | replace(' ', '') }}" aria-label="{{ t('Call {phone}', phone=phone) }}"><i class="bi bi-telephone-fill" aria-hidden="true"></i></a>{% endif -%}
+{%- endmacro -%}
+
+{%- macro cta(extra='') -%}
+{%- if settings.cta_label %}<a href="{{ settings.cta_link or '#' }}" class="btn btn-primary btn-sm {{ extra }}">{{ t(settings.cta_label) }}</a>{% endif -%}
+{%- endmacro -%}
+
+<div class="bx-header bx-header--{{ layout }} {{ pin }}">
+  {% if util %}
+  <div class="bx-util">
+    <div class="bx-wrap bx-util-inner">
+      <span>{{ t(settings.utility_text or '') }}</span>
+      <span class="bx-util-side">
+        {% if phone %}<a href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone-fill me-1" aria-hidden="true"></i>{{ phone }}</a>{% endif %}
+        {% if company_email %}<a class="d-none d-md-inline" href="mailto:{{ company_email }}">{{ company_email }}</a>{% endif %}
+      </span>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if layout == 'drawer' %}
+  <nav class="navbar site-header site-header--drawer bx-bar" aria-label="{{ t('Main') }}">
+    <div class="bx-wrap">
+      {{ brand_link() }}
+      <div class="bx-bar-end">
+        {{ call('d-none d-md-inline-flex') }}{{ callicon() }}
+        {{ cta('d-none d-sm-inline-block') }}
+        <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+        <button class="btn bx-btn-line btn-sm bx-menu-btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#bxDrawer" aria-controls="bxDrawer" aria-label="{{ t('Open menu') }}"><i class="bi bi-list" aria-hidden="true"></i><span class="d-none d-md-inline">{{ t('Menu') }}</span></button>
+      </div>
+    </div>
+  </nav>
+  {% elif layout == 'centered' %}
+  <nav class="navbar navbar-expand-lg site-header site-header--centered bx-bar" aria-label="{{ t('Main') }}">
+    <div class="bx-wrap">
+      <div class="bx-center-row">
+        <span class="d-none d-lg-block">{{ call() }}</span>
+        {{ brand_link() }}
+        <div class="bx-bar-end">
+          <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+          {{ cta('d-none d-lg-inline-block') }}{{ callicon() }}
+          {{ chrome_collapse_toggle(nav_id) }}
+        </div>
+      </div>
+      <div class="collapse navbar-collapse" id="{{ nav_id }}">
+        <ul class="navbar-nav align-items-lg-center">{{ chrome_nav_items() }}{{ chrome_menu_actions() }}</ul>
+        <div class="d-lg-none pb-3 d-flex flex-wrap gap-3 align-items-center">{{ cta() }}{{ call() }}</div>
+      </div>
+    </div>
+  </nav>
+  {% elif layout == 'transparent' %}
+  <nav class="navbar navbar-expand-lg site-header site-header--transparent bx-bar" id="bxBarTransparent" aria-label="{{ t('Main') }}">
+    <div class="bx-wrap">
+      {{ brand_link() }}
+      <div class="bx-bar-end order-lg-last">
+        <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+        {{ call('d-none d-xl-inline-flex') }}
+        {{ cta('d-none d-lg-inline-block') }}{{ callicon() }}
+        {{ chrome_collapse_toggle(nav_id) }}
+      </div>
+      <div class="collapse navbar-collapse" id="{{ nav_id }}">
+        <ul class="navbar-nav ms-lg-auto align-items-lg-center">{{ chrome_nav_items() }}</ul><ul class="navbar-nav ms-lg-2 me-lg-3 align-items-lg-center">{{ chrome_menu_actions() }}</ul>
+        <div class="d-lg-none pb-3 d-flex flex-wrap gap-3 align-items-center">{{ cta() }}{{ call() }}</div>
+      </div>
+    </div>
+  </nav>
+  <div data-component="BoxyHeaderScroll" data-props='{"id": "bxBarTransparent", "threshold": {{ settings.get('scroll_threshold') | int(24) }}}'></div>
+  {% else %}
+  <nav class="navbar navbar-expand-lg site-header site-header--{{ layout }} bx-bar" aria-label="{{ t('Main') }}">
+    <div class="bx-wrap">
+      {{ brand_link() }}
+      <div class="bx-bar-end order-lg-last">
+        <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+        {% if not util %}{{ call('d-none d-xl-inline-flex') }}{% endif %}
+        {{ cta('d-none d-lg-inline-block') }}{{ callicon() }}
+        {{ chrome_collapse_toggle(nav_id) }}
+      </div>
+      <div class="collapse navbar-collapse" id="{{ nav_id }}">
+        <ul class="navbar-nav ms-lg-auto align-items-lg-center">{{ chrome_nav_items() }}</ul><ul class="navbar-nav ms-lg-2 me-lg-3 align-items-lg-center">{{ chrome_menu_actions() }}</ul>
+        <div class="d-lg-none pb-3 d-flex flex-wrap gap-3 align-items-center">{{ cta() }}{{ call() }}</div>
+      </div>
+    </div>
+  </nav>
+  {% endif %}
+  {% if layout != 'transparent' %}<div class="bx-stripe bx-stripe--thin" aria-hidden="true"></div>{% endif %}
+</div>
+
+{% if layout == 'drawer' %}
+<div class="offcanvas offcanvas-end bx-drawer" tabindex="-1" id="bxDrawer" aria-labelledby="bxDrawerLabel">
+  <div class="offcanvas-header"><span class="bx-drawer-label" id="bxDrawerLabel">{{ t('Menu') }}</span><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="{{ t('Close') }}"></button></div>
+  <div class="offcanvas-body">
+    {% if phone %}<a class="bx-call bx-call--lg" href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span><small>{{ t('Call us') }}</small>{{ phone }}</span></a>{% endif %}
+    <ul class="bx-drawer-nav">
+      {% for item in nav_items or [] %}
+      <li>
+        <a href="{{ item.url or '#' }}"{% if item.open_in_new_tab %} target="_blank" rel="noopener"{% endif %}>{{ t(item.label) }}</a>
+        {% if item.children %}<ul class="bx-drawer-sub">{% for child in item.children %}<li><a href="{{ child.url or '#' }}">{{ t(child.label) }}</a></li>{% endfor %}</ul>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {{ cta('btn-lg w-100') }}
+    <ul class="navbar-nav">{{ chrome_menu_actions() }}</ul>
+  </div>
+</div>
+{% endif %}

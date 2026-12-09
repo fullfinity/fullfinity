@@ -51,6 +51,32 @@
   }
 }
 
+/* A picture's box while its image is on the way: the box keeps its own size, shape and colour,
+   a shimmer is laid over its background, and the framework marks it `is-loaded` once the image
+   inside has loaded or failed. Put it on the element that frames the <img>, never on the image.
+
+   OUTSIDE the ff-framework layer, unlike the skeletons above, on purpose: a picture box nearly
+   always paints its own ground with the `background` shorthand, which resets `background-image`,
+   and an unlayered rule beats a layered one whatever its specificity — so inside the layer the
+   shimmer was silently reset to `none` by the very box it was put on. */
+.ff-skeleton-media:not(.is-loaded) {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, currentColor 8%, transparent) 25%,
+    color-mix(in srgb, currentColor 15%, transparent) 50%,
+    color-mix(in srgb, currentColor 8%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: ff-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ff-skeleton-media:not(.is-loaded) {
+    animation: none;
+    background-image: linear-gradient(color-mix(in srgb, currentColor 10%, transparent), color-mix(in srgb, currentColor 10%, transparent));
+  }
+}
+
 /* The search box — one design for every page: the portal's header, its lists and search, a
    publisher's apps, the App Store. The border is the WRAPPER's, so a magnifier and a clear (×)
    sit inside it; the field itself is bare, and focus shows as the wrapper's border taking the

@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 from fullfinity.engine.base import UserError, get_app_config, t, t_plural
 from fullfinity.engine.config import get_config
 from fullfinity.engine.context import env_ctx
-from fullfinity.engine.workspace import MAIL_DAILY_CAP_PARAM, saas_mode
+from fullfinity.engine.workspace import MAIL_DAILY_CAP_PARAM, MAIL_INTERNAL_ONLY_PARAM, saas_mode
 # Before the control plane has pushed an allowance (a workspace provisioned before built-in sending
 # existed), the trial allowance applies — never "unlimited".
 DEFAULT_DAILY_CAP = 50
@@ -70,6 +70,34 @@ async def claim_today():
             "This workspace has sent its {count} emails for today. Sending resumes tomorrow, or "
             "connect your own mail server to send more.",
             count=cap))
+
+
+async def check_recipients(recipients):
+    """Refuse a send that reaches outside the workspace while built-in sending is limited to its
+    own internal users (a trial — the control plane pushes it). An internal user is the account a
+    seat is counted for (`billable_user_q`): a portal login is not one, so adding outside
+    addresses as portal users does not get around it."""
+    from email.utils import parseaddr
+
+    from fullfinity.engine.base import elevate, get_model
+    from fullfinity.engine.licensing.seats import billable_user_q
+    from fullfinity.engine.middleware import get_param
+
+    if (await get_param(MAIL_INTERNAL_ONLY_PARAM)) != "1":
+        return
+    wanted = {parseaddr(r)[1].strip().lower() for r in recipients or []} - {""}
+    # Whoever is sending may not read every account; the check is the workspace's, not theirs.
+    with elevate():
+        users = await get_model("User").filter(billable_user_q()).all()
+    internal = {(u.email or "").strip().lower() for u in users}
+    outside = wanted - internal
+    if outside:
+        raise UserError(t_plural(
+            "During the trial, email from this workspace goes only to its own users, and {count} "
+            "recipient is not one of them. Connect your own mail server to send to anyone.",
+            "During the trial, email from this workspace goes only to its own users, and {count} "
+            "recipients are not among them. Connect your own mail server to send to anyone.",
+            count=len(outside)))
 
 
 def _client():

@@ -1,0 +1,29 @@
+{#- Changelog: releases newest first; each change line is Kind|Text. -#}
+<section class="py-5">
+  <div class="container">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="text-center mb-5 mx-auto" style="max-width: 46rem;">
+      {% if settings.eyebrow %}<p class="text-uppercase small fw-semibold text-primary mb-2">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="display-6 fw-bold mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead text-muted mb-0">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="mx-auto" style="max-width: 46rem;">
+      {% for r in settings.get('releases') or [] %}
+      <article class="border-start border-2 border-primary ps-4 pb-4 position-relative">
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-1">{% if r.version %}<span class="badge bg-primary">{{ r.version }}</span>{% endif %}{% if r.date %}<span class="text-muted small">{{ t(r.date) }}</span>{% endif %}</div>
+        {% if r.title %}<h3 class="h5 fw-bold">{{ t(r.title) }}</h3>{% endif %}
+        {% if r.summary %}<p class="text-muted">{{ t(r.summary) }}</p>{% endif %}
+        {% if r.changes_text %}
+        <ul class="list-unstyled small mb-0">
+          {% for line in t(r.changes_text).split('\n') if line.strip() %}{% set parts = line.split('|', 1) %}
+          <li class="mb-1">{% if parts | length > 1 %}<span class="badge text-bg-light border me-2">{{ parts[0].strip() }}</span>{{ parts[1].strip() }}{% else %}{{ line.strip() }}{% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </article>
+      {% endfor %}
+      {% if settings.link_text %}<a href="{{ settings.link or '#' }}" class="fw-semibold">{{ t(settings.link_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+    </div>
+  </div>
+</section>

@@ -1,34 +1,22 @@
-{#- Prime: timeline — how long you have been doing this.
-
-    "Founded 2009", "Second van", "Gas Safe registered", "1,000th job". A local business's
-    history IS its credential, so the years run down a rule with the entry beside each mark
-    rather than alternating left and right, which turns a short list into a zigzag.
-
-    Vocabulary is the base module's (items[].date/title/description/icon, heading,
-    subheading). -#}
-<section>
-  <div class="container">
+{#- Timeline: a dashed stem down the middle (down the side on a phone), each moment a small sprig in a
+    round well, the date in italic Fraunces, alternating sides on a wide screen. -#}
+<section class="pm-sec pm-sec--band">
+  <div class="pm-wrap">
     {% if settings.heading or settings.subheading %}
-    <div class="prime-section-head">
-      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
-      {% if settings.subheading %}<p class="lead">{{ t(settings.subheading) }}</p>{% endif %}
-    </div>
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
     {% endif %}
-
-    <div class="prime-measure mx-auto prime-timeline">
-      {# settings.get('items'), not settings.items — `settings` is a dict and Jinja resolves
-         attribute before key, so `.items` is the dict's own method and iterating it fails
-         with "object is not iterable" rather than drawing the timeline. #}
+    <ol class="pm-timeline">
       {% for item in settings.get('items') or [] %}
-      <div class="prime-milestone">
-        <span class="prime-milestone-mark">{% if item.icon %}<i class="bi bi-{{ item.icon }}"></i>{% endif %}</span>
-        <div>
-          {% if item.date %}<div class="prime-eyebrow mb-1">{{ item.date }}</div>{% endif %}
-          {% if item.title %}<h3 class="prime-card-title">{{ t(item.title) }}</h3>{% endif %}
-          {% if item.description %}<p>{{ t(item.description) }}</p>{% endif %}
-        </div>
-      </div>
+      <li data-pm-reveal>
+        <span class="pm-timeline-dot" aria-hidden="true">{% if item.icon %}<i class="bi bi-{{ item.icon }}"></i>{% else %}<span class="pm-sprig"></span>{% endif %}</span>
+        {% if item.date %}<span class="pm-timeline-date">{{ t(item.date) }}</span>{% endif %}
+        <h3>{{ t(item.title) }}</h3>
+        {% if item.description %}<p>{{ t(item.description) }}</p>{% endif %}
+      </li>
       {% endfor %}
-    </div>
+    </ol>
   </div>
 </section>

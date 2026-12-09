@@ -1,24 +1,459 @@
-# Boxy section templates.
-#
-# NO `schema:` on any entry — deliberately. Each inherits the base module's schema for the
-# same identifier and keeps tracking it across upgrades, so this theme cannot drift from the
-# shared vocabulary the way the earlier themes did (40 of ~90 identifier pairs had diverged,
-# and a renamed key silently stranded page content on theme switch).
-#
-# What this theme varies is markup and CSS, which is what a theme is for.
-#
-# AND IT ONLY SHIPS A SECTION IT ACTUALLY VARIES. A theme entry whose markup matches the base
-# module's is not neutral: resolution prefers the theme's record over the base one (the page
-# builder dedupes by identifier, theme first, and so does the live render), so a copy silently
-# pins that section to the base markup as it stood the day the copy was taken — every later
-# improvement to the base reaches every site except the ones using this theme. This pack
-# therefore declares nothing for spacer/divider, video embed, video modal, parallax, section
-# heading and the plain content block: none of them has a layout this theme would set
-# differently, so they resolve to the base record and keep tracking it. They remain fully
-# available in the Add Section palette; the base's entry is the one that answers.
-#
-# Add an entry here when the section gets a real Boxy arrangement, not to complete the set.
+# Boxy section templates. Base identifiers keep the base schema (inherited when omitted); where a
+# section adds a field the base schema is carried in full with the addition after it.
+- data_type: WebsiteSectionTemplate
+  identifier: header_classic
+  name: Header — Classic
+  category: Header
+  icon: IconLayoutNavbar
+  sequence: 1
+  template: header.jinja
+  slot: Header
+  schema:
+  - type: switch
+    id: sticky
+    label: Stick to top on scroll
+    default: true
+  - type: switch
+    id: show_utility
+    label: Show the top strip
+    info: The dark strip above the header with your hours or a promise.
+    default: false
+  - type: text
+    id: utility_text
+    label: Top strip text
+    info: Hours, an emergency line or a promise, in one line.
+  - type: text
+    id: phone
+    label: Phone
+    info: Leave empty to use the company's own number.
+  - type: text
+    id: cta_label
+    label: Button label
+  - type: url
+    id: cta_link
+    label: Button link
+  default_settings:
+    utility_text: Open now · Emergency call-outs 24/7 across Columbus
+    cta_label: Get a free quote
+    cta_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: header_centered
+  name: Header — Centered
+  category: Header
+  icon: IconLayoutRows
+  sequence: 2
+  template: header.jinja
+  slot: Header
+  schema:
+  - type: switch
+    id: sticky
+    label: Stick to top on scroll
+    default: true
+  - type: switch
+    id: show_utility
+    label: Show the top strip
+    info: The dark strip above the header with your hours or a promise.
+    default: true
+  - type: text
+    id: utility_text
+    label: Top strip text
+    info: Hours, an emergency line or a promise, in one line.
+  - type: text
+    id: phone
+    label: Phone
+    info: Leave empty to use the company's own number.
+  - type: text
+    id: cta_label
+    label: Button label
+  - type: url
+    id: cta_link
+    label: Button link
+  default_settings:
+    utility_text: Open now · Emergency call-outs 24/7 across Columbus
+    cta_label: Get a free quote
+    cta_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: header_transparent
+  name: Header — Transparent
+  category: Header
+  icon: IconSquareOff
+  sequence: 3
+  template: header.jinja
+  slot: Header
+  schema:
+  - type: number
+    id: scroll_threshold
+    label: Solidify after (px)
+    default: 24
+  - type: text
+    id: phone
+    label: Phone
+    info: Leave empty to use the company's own number.
+  - type: text
+    id: cta_label
+    label: Button label
+  - type: url
+    id: cta_link
+    label: Button link
+  default_settings:
+    cta_label: Get a free quote
+    cta_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: header_contact
+  name: Header — Contact Bar
+  category: Header
+  icon: IconPhone
+  sequence: 4
+  template: header.jinja
+  slot: Header
+  schema:
+  - type: switch
+    id: sticky
+    label: Stick to top on scroll
+    default: true
+  - type: switch
+    id: show_utility
+    label: Show the top strip
+    info: The dark strip above the header with your hours or a promise.
+    default: true
+  - type: text
+    id: utility_text
+    label: Top strip text
+    info: Hours, an emergency line or a promise, in one line.
+  - type: text
+    id: phone
+    label: Phone
+    info: Leave empty to use the company's own number.
+  - type: text
+    id: cta_label
+    label: Button label
+  - type: url
+    id: cta_link
+    label: Button link
+  default_settings:
+    utility_text: Mon–Sat 7am–7pm · Emergency call-outs 24/7
+    cta_label: Get a free quote
+    cta_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: header_drawer
+  name: Header — Drawer
+  category: Header
+  icon: IconMenu2
+  sequence: 5
+  template: header.jinja
+  slot: Header
+  schema:
+  - type: switch
+    id: sticky
+    label: Stick to top on scroll
+    default: true
+  - type: text
+    id: phone
+    label: Phone
+    info: Leave empty to use the company's own number.
+  - type: text
+    id: cta_label
+    label: Button label
+  - type: url
+    id: cta_link
+    label: Button link
+  default_settings:
+    cta_label: Get a free quote
+    cta_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: footer
+  name: Footer — Columns
+  category: Footer
+  icon: IconLayoutBottombar
+  sequence: 100
+  template: footer.jinja
+  slot: Footer
+  schema:
+  - type: image
+    id: logo
+    label: Logo
+  - type: text
+    id: company_name
+    label: Company Name
+  - type: textarea
+    id: description
+    label: Description
+  - type: text
+    id: copyright
+    label: Copyright Text
+  - type: switch
+    id: show_social
+    label: Show Social Links
+    default: true
+  - type: url
+    id: social_facebook
+    label: Facebook URL
+  - type: url
+    id: social_twitter
+    label: X URL
+  - type: url
+    id: social_linkedin
+    label: LinkedIn URL
+  - type: url
+    id: social_instagram
+    label: Instagram URL
+  - type: switch
+    id: show_legal_links
+    label: Show Legal Links
+    default: true
+  - type: url
+    id: privacy_link
+    label: Privacy Policy Link
+  - type: url
+    id: terms_link
+    label: Terms of Service Link
+  - type: repeater
+    id: link_columns
+    label: Link Columns
+    itemLabel: Column
+    max: 4
+    fields:
+    - type: text
+      id: title
+      label: Column Title
+      placeholder: e.g., Product, Company
+    - type: textarea
+      id: links_text
+      label: 'Links (one per line: Label|URL)'
+      placeholder: 'Features|/features
 
+        Pricing|/pricing'
+  - &id001
+    type: text
+    id: phone
+    label: Phone to call
+    info: Shown as a big tap-to-call button. Leave empty to use the company's own number.
+  default_settings:
+    company_name: ''
+    description: Kettle & Sons is a family plumbing and heating firm, fixing leaks, boilers and bathrooms across Columbus since 1998. Licensed, insured and on time.
+    show_social: true
+    social_facebook: https://facebook.com/
+    social_instagram: https://instagram.com/
+    link_columns: &id002
+    - title: Services
+      links_text: 'Emergency repairs|#
+
+        Water heaters|#
+
+        Bathrooms|#
+
+        Drains & sewer|#'
+    - title: Company
+      links_text: 'About the family|#
+
+        Our guarantee|#
+
+        Reviews|#
+
+        Careers|#'
+    - title: Help
+      links_text: 'Get a quote|#
+
+        Service area|#
+
+        FAQs|#
+
+        Pay an invoice|#'
+    show_legal_links: true
+    copyright: © {year} Kettle & Sons Plumbing & Heating LLC · Ohio master plumber licence PL.40217
+- data_type: WebsiteSectionTemplate
+  identifier: footer_mega
+  name: Footer — Mega
+  category: Footer
+  icon: IconLayoutGrid
+  sequence: 102
+  template: footer.jinja
+  slot: Footer
+  schema:
+  - type: image
+    id: logo
+    label: Logo
+  - type: text
+    id: company_name
+    label: Company Name
+  - type: textarea
+    id: description
+    label: Description
+  - type: repeater
+    id: link_columns
+    label: Link Columns
+    itemLabel: Column
+    max: 4
+    fields:
+    - type: text
+      id: title
+      label: Column Title
+      placeholder: e.g., Product, Company
+    - type: textarea
+      id: links_text
+      label: 'Links (one per line: Label|URL)'
+      placeholder: 'Features|/features
+
+        Pricing|/pricing'
+  - type: switch
+    id: show_newsletter
+    label: Show Newsletter Sign-up
+    info: Shown when the Newsletter app is installed; sign-ups join its first public list.
+    default: true
+  - type: text
+    id: newsletter_title
+    label: Newsletter Title
+  - type: textarea
+    id: newsletter_text
+    label: Newsletter Text
+  - type: text
+    id: newsletter_cta
+    label: Newsletter Button Label
+  - type: text
+    id: copyright
+    label: Copyright Text
+  - type: switch
+    id: show_social
+    label: Show Social Links
+    default: true
+  - type: url
+    id: social_facebook
+    label: Facebook URL
+  - type: url
+    id: social_twitter
+    label: X URL
+  - type: url
+    id: social_linkedin
+    label: Linkedin URL
+  - type: url
+    id: social_instagram
+    label: Instagram URL
+  - type: url
+    id: social_youtube
+    label: Youtube URL
+  - type: url
+    id: social_tiktok
+    label: Tiktok URL
+  - type: url
+    id: social_github
+    label: Github URL
+  - *id001
+  default_settings:
+    company_name: ''
+    description: Kettle & Sons is a family plumbing and heating firm, fixing leaks, boilers and bathrooms across Columbus since 1998. Licensed, insured and on time.
+    show_social: true
+    social_facebook: https://facebook.com/
+    social_instagram: https://instagram.com/
+    link_columns: *id002
+    show_newsletter: true
+    newsletter_title: Seasonal check-up reminders
+    newsletter_text: One email before winter and one before summer, with a discount on a check-up. That's it.
+    newsletter_cta: Sign me up
+    copyright: © {year} Kettle & Sons Plumbing & Heating LLC · Ohio master plumber licence PL.40217
+- data_type: WebsiteSectionTemplate
+  identifier: footer_cta
+  name: Footer — Call to Action
+  category: Footer
+  icon: IconSpeakerphone
+  sequence: 103
+  template: footer.jinja
+  slot: Footer
+  schema:
+  - type: text
+    id: cta_heading
+    label: CTA Heading
+  - type: textarea
+    id: cta_text
+    label: CTA Text
+  - type: text
+    id: cta_button_label
+    label: CTA Button Label
+  - type: url
+    id: cta_button_url
+    label: CTA Button URL
+  - type: text
+    id: copyright
+    label: Copyright Text
+  - type: switch
+    id: show_social
+    label: Show Social Links
+    default: true
+  - type: url
+    id: social_facebook
+    label: Facebook URL
+  - type: url
+    id: social_twitter
+    label: X URL
+  - type: url
+    id: social_linkedin
+    label: Linkedin URL
+  - type: url
+    id: social_instagram
+    label: Instagram URL
+  - type: url
+    id: social_youtube
+    label: Youtube URL
+  - type: url
+    id: social_tiktok
+    label: Tiktok URL
+  - type: url
+    id: social_github
+    label: Github URL
+  - *id001
+  default_settings:
+    cta_heading: Leak, no heat, or a job on the list?
+    cta_text: Ring the office and a real person answers. Most repairs are booked for the same or next day, at a price agreed before we start.
+    cta_button_label: Get a free quote
+    cta_button_url: '#'
+    show_social: true
+    social_facebook: https://facebook.com/
+    social_instagram: https://instagram.com/
+    copyright: © {year} Kettle & Sons Plumbing & Heating LLC · Ohio master plumber licence PL.40217
+- data_type: WebsiteSectionTemplate
+  identifier: footer_minimal
+  name: Footer — Minimal
+  category: Footer
+  icon: IconMinus
+  sequence: 101
+  template: footer.jinja
+  slot: Footer
+  default_settings:
+    company_name: ''
+    show_social: true
+    social_facebook: https://facebook.com/
+    social_instagram: https://instagram.com/
+    copyright: © {year} Kettle & Sons Plumbing & Heating LLC
+- data_type: WebsiteSectionTemplate
+  identifier: mega_menu_columns
+  name: Mega Menu - Columns
+  category: Navigation
+  icon: IconLayoutColumns
+  sequence: 110
+  template: mega_menu_columns.jinja
+  slot: Navigation
+- data_type: WebsiteSectionTemplate
+  identifier: mega_menu_cards
+  name: Mega Menu - Cards
+  category: Navigation
+  icon: IconLayoutGrid
+  sequence: 111
+  template: mega_menu_cards.jinja
+  slot: Navigation
+- data_type: WebsiteSectionTemplate
+  identifier: not_found_message
+  name: Not Found Message
+  category: Content
+  icon: IconAlertTriangle
+  sequence: 90
+  template: not_found_message.jinja
+  slot: Page
+  locked: true
+  default_settings:
+    code: '404'
+    heading: We can't find that page
+    message: We've checked under the sink and behind the boiler. It has moved or no longer exists. The rest of the site is in working order.
+    button_label: Back to the homepage
+    show_back: true
 - data_type: WebsiteSectionTemplate
   identifier: hero_centered
   name: Hero Centered
@@ -26,7 +461,66 @@
   icon: IconLayoutRows
   sequence: 1
   template: hero_centered.jinja
-
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow Text (optional)
+    placeholder: e.g., Introducing our platform
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: image
+    id: background_image
+    label: Background Image (optional)
+  - type: url
+    id: video_url
+    label: Background Video (muted, looped)
+    placeholder: e.g., /filestore/view/… or https://…/hero.mp4
+    info: A YouTube, Vimeo or direct .mp4/.webm link. Plays muted and looped behind the copy, with no player controls, and the background image above as its poster. A YouTube or Vimeo video is cropped to fill the frame, so keep the subject near the centre.
+  - type: number
+    id: overlay_opacity
+    label: Overlay Darkness (0-1)
+    min: 0
+    max: 1
+    step: 0.1
+  - type: switch
+    id: show_buttons
+    label: Show Buttons
+    default: true
+  - type: text
+    id: primary_button_text
+    label: Primary Button Text
+  - type: url
+    id: primary_button_link
+    label: Primary Button Link
+  - type: text
+    id: secondary_button_text
+    label: Secondary Button Text
+  - type: url
+    id: secondary_button_link
+    label: Secondary Button Link
+  - &id003
+    type: text
+    id: badge
+    label: Badge
+    info: A short promise on a tilted badge, e.g. No call-out fee. Leave empty for none.
+  - *id001
+  default_settings:
+    eyebrow: Plumbing & heating · Columbus, Ohio
+    heading: Fixed today, at the price we quoted.
+    subheading: Leaks, furnaces, water heaters and bathrooms, sorted by a family firm that turns up on time, wears shoe covers and tells you the price before picking up a wrench.
+    background_image: ''
+    overlay_opacity: 0.55
+    show_buttons: true
+    primary_button_text: Get a free quote
+    primary_button_link: '#'
+    secondary_button_text: See our prices
+    secondary_button_link: '#'
+    badge: No call-out fee
+    phone: ''
 - data_type: WebsiteSectionTemplate
   identifier: hero_split
   name: Hero with Image
@@ -34,7 +528,78 @@
   icon: IconLayoutSidebar
   sequence: 2
   template: hero_split.jinja
+  schema:
+  - type: text
+    id: eyebrow
+    label: Eyebrow Text (optional)
+    placeholder: e.g., New Feature
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: image
+    id: image
+    label: Image
+  - type: url
+    id: video_url
+    label: Video (with controls)
+    placeholder: e.g., https://youtu.be/… or https://…/demo.mp4
+    info: A YouTube, Vimeo or direct .mp4/.webm link, shown in place of the image with normal player controls for a visitor to start. The image above becomes its poster. For video that plays by itself behind the copy, use a hero with a background video.
+  - type: text
+    id: image_alt
+    label: Image Alt Text
+  - type: select
+    id: image_position
+    label: Image Position
+    options:
+    - value: right
+      label: Right
+    - value: left
+      label: Left
+    default: right
+  - type: switch
+    id: show_buttons
+    label: Show Buttons
+    default: true
+  - type: text
+    id: primary_button_text
+    label: Primary Button Text
+  - type: url
+    id: primary_button_link
+    label: Primary Button Link
+  - type: text
+    id: secondary_button_text
+    label: Secondary Button Text
+  - type: url
+    id: secondary_button_link
+    label: Secondary Button Link
+  - *id003
+  - *id001
+  - type: textarea
+    id: points_text
+    label: Tick list
+    info: Short promises, one per line, shown with a tick.
+  default_settings:
+    eyebrow: Family-run since 1998
+    heading: Your local plumber, on the way.
+    subheading: Kettle & Sons fixes leaks, furnaces and water heaters across Columbus. Same-day slots most weekdays and a real person on the phone.
+    image: ''
+    image_alt: The Kettle & Sons van outside a house
+    image_position: right
+    show_buttons: true
+    primary_button_text: Book a visit
+    primary_button_link: '#'
+    secondary_button_text: Our prices
+    secondary_button_link: '#'
+    badge: Same-day slots
+    phone: ''
+    points_text: 'Price agreed before we start
 
+      Licensed, insured, background-checked
+
+      2-year guarantee on all labor'
 - data_type: WebsiteSectionTemplate
   identifier: features_grid
   name: Features Grid
@@ -42,7 +607,71 @@
   icon: IconLayoutGrid
   sequence: 10
   template: features_grid.jinja
-
+  schema:
+  - &id004
+    type: text
+    id: eyebrow
+    label: Sticker
+    info: The small label stuck on above the heading. Leave empty for none.
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: switch
+    id: show_cta
+    label: Show CTA Button
+    default: false
+  - type: text
+    id: cta_text
+    label: CTA Button Text
+  - type: url
+    id: cta_link
+    label: CTA Button Link
+  - type: repeater
+    id: features
+    label: Features
+    itemLabel: Feature
+    fields:
+    - type: text
+      id: title
+      label: Title
+      placeholder: Feature title
+    - type: textarea
+      id: description
+      label: Description
+      placeholder: Brief description of this feature
+    - type: icon
+      id: icon
+      label: Icon
+      placeholder: e.g., lightning, shield-check, graph-up
+  default_settings:
+    eyebrow: Why Kettle & Sons
+    heading: The way a plumber should work
+    subheading: Six things we promise on every job, from a dripping faucet to a full bathroom.
+    show_cta: true
+    cta_text: Read our guarantee
+    cta_link: '#'
+    features:
+    - title: On time, or you're told
+      description: A two-hour arrival window and a text when we're 20 minutes away.
+      icon: clock
+    - title: Price before the wrench
+      description: A fixed price agreed at the door. No hourly meter running.
+      icon: tag
+    - title: Shoe covers and drop cloths
+      description: We protect your floors and leave the room cleaner than we found it.
+      icon: house-check
+    - title: Parts on the van
+      description: Most repairs finished on the first visit with stock we carry.
+      icon: truck
+    - title: Licensed and insured
+      description: State-licensed master plumber and $2M liability cover on every job.
+      icon: shield-check
+    - title: Two-year guarantee
+      description: If our work fails, we come back and fix it. Free.
+      icon: patch-check
 - data_type: WebsiteSectionTemplate
   identifier: features_with_image
   name: Features with Image
@@ -50,154 +679,66 @@
   icon: IconLayoutSidebarRight
   sequence: 11
   template: features_with_image.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: stats
-  name: Stats
-  category: Social Proof
-  icon: IconChartBar
-  sequence: 20
-  template: stats.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: testimonials
-  name: Testimonials
-  category: Social Proof
-  icon: IconQuote
-  sequence: 21
-  template: testimonials.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: logo_cloud
-  name: Logo Cloud
-  category: Social Proof
-  icon: IconBuilding
-  sequence: 22
-  template: logo_cloud.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: pricing
-  name: Pricing
-  category: Pricing
-  icon: IconCurrencyDollar
-  sequence: 30
-  template: pricing.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: cta_centered
-  name: CTA Centered
-  category: CTA
-  icon: IconClick
-  sequence: 40
-  template: cta_centered.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: cta_split
-  name: CTA with Image
-  category: CTA
-  icon: IconLayoutSidebar
-  sequence: 41
-  template: cta_split.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: team
-  name: Team
-  category: Team
-  icon: IconUsers
-  sequence: 50
-  template: team.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: faq
-  name: FAQ
-  category: FAQ
-  icon: IconQuestionMark
-  sequence: 60
-  template: faq.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: contact_form
-  name: Contact Form
-  category: Contact
-  icon: IconMail
-  sequence: 70
-  template: contact_form.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: content_split
-  name: Content with Image
-  category: Content
-  icon: IconLayoutSidebarRight
-  sequence: 81
-  template: content_split.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: carousel
-  name: Carousel
-  category: Media
-  icon: IconCarousel
-  sequence: 90
-  template: carousel.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: footer
-  name: Footer — Columns
-  category: Footer
-  slot: Footer
-  icon: IconLayoutBottombar
-  sequence: 100
-  template: footer.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: mega_menu_columns
-  name: Mega Menu - Columns
-  category: Navigation
-  slot: Navigation
-  icon: IconLayoutColumns
-  sequence: 110
-  template: mega_menu_columns.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: mega_menu_cards
-  name: Mega Menu - Cards
-  category: Navigation
-  slot: Navigation
-  icon: IconLayoutGrid
-  sequence: 111
-  template: mega_menu_cards.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: gallery
-  name: Gallery
-  category: Media
-  icon: IconPhoto
-  sequence: 92
-  template: gallery.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: process
-  name: Process / How It Works
-  category: Features
-  icon: IconListNumbers
-  sequence: 12
-  template: process.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: timeline
-  name: Timeline
-  category: Content
-  icon: IconTimeline
-  sequence: 83
-  template: timeline.jinja
-
-- data_type: WebsiteSectionTemplate
-  identifier: comparison_table
-  name: Comparison Table
-  category: Pricing
-  icon: IconTable
-  sequence: 31
-  template: comparison_table.jinja
-
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: image
+    id: image
+    label: Image
+  - type: text
+    id: image_alt
+    label: Image Alt Text
+  - type: select
+    id: image_position
+    label: Image Position
+    options:
+    - value: right
+      label: Right
+    - value: left
+      label: Left
+    default: right
+  - type: repeater
+    id: features
+    label: Features
+    itemLabel: Feature
+    fields:
+    - type: text
+      id: title
+      label: Title
+      placeholder: Feature title
+    - type: textarea
+      id: description
+      label: Description
+      placeholder: Brief description
+    - type: icon
+      id: icon
+      label: Icon
+      placeholder: e.g., headset, plug, graph-up
+  default_settings:
+    eyebrow: How a visit works
+    heading: From your call to a dry floor
+    subheading: No surprises. Here is what happens after you ring.
+    image: /website_boxy_theme/static/images/bx-boiler-after.svg
+    image_alt: A new water heater fitted in a utility room
+    image_position: right
+    features:
+    - title: We answer and book you in
+      description: A real person picks up, asks what's wrong and gives you an arrival window.
+      icon: telephone
+    - title: We look and quote at the door
+      description: The technician finds the fault and tells you the fixed price first.
+      icon: clipboard-check
+    - title: We fix it and tidy up
+      description: Most jobs done in one visit. Old parts taken away.
+      icon: tools
+    - title: You pay when you're happy
+      description: Card, check or invoice, with the guarantee in writing.
+      icon: credit-card
 - data_type: WebsiteSectionTemplate
   identifier: services
   name: Services
@@ -205,7 +746,320 @@
   icon: IconBriefcase
   sequence: 13
   template: services.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: select
+    id: columns
+    label: Columns
+    options:
+    - value: '2'
+      label: 2 Columns
+    - value: '3'
+      label: 3 Columns
+    - value: '4'
+      label: 4 Columns
+    default: '3'
+  - type: switch
+    id: hover_effect
+    label: Enable Hover Effect
+    default: true
+  - type: repeater
+    id: services
+    label: Services
+    itemLabel: Service
+    fields:
+    - type: text
+      id: title
+      label: Title
+      placeholder: Service name
+    - type: textarea
+      id: description
+      label: Description
+      placeholder: Service description
+    - type: icon
+      id: icon
+      label: Icon
+      placeholder: e.g., graph-up, shield, headset
+    - type: image
+      id: image
+      label: Image (optional, replaces icon)
+    - type: text
+      id: price
+      label: Price (optional)
+      placeholder: e.g., From $99
+    - type: textarea
+      id: features_text
+      label: Features (one per line)
+    - type: text
+      id: button_text
+      label: Button Text
+    - type: url
+      id: button_link
+      label: Button Link
+    - type: switch
+      id: featured
+      label: Featured
+  default_settings:
+    eyebrow: What we fix
+    heading: Plumbing and heating, done properly
+    subheading: Every job priced up front. These are the ones we're called for most.
+    columns: '3'
+    hover_effect: true
+    services:
+    - title: Leak repair
+      description: Pipes, joints, faucets and toilets that won't stop running.
+      icon: droplet-half
+      image: ''
+      price: From $89
+      features_text: 'Same-day slots
 
+        Leak traced, not guessed
+
+        Fixed price'
+      button_text: Book a repair
+      button_link: '#'
+      featured: false
+    - title: Water heaters
+      description: Repairs and replacements, tank or tankless, fitted in a day.
+      icon: fire
+      image: ''
+      price: From $1,150
+      features_text: 'Old unit hauled away
+
+        Permit pulled for you
+
+        6-year parts warranty'
+      button_text: Get a price
+      button_link: '#'
+      featured: true
+    - title: Drain cleaning
+      description: Kitchen, bathroom and main sewer lines cleared and camera-checked.
+      icon: funnel
+      image: ''
+      price: From $129
+      features_text: 'Camera inspection
+
+        No-mess equipment
+
+        90-day clear guarantee'
+      button_text: Book a visit
+      button_link: '#'
+      featured: false
+- data_type: WebsiteSectionTemplate
+  identifier: process
+  name: Process / How It Works
+  category: Features
+  icon: IconListNumbers
+  sequence: 12
+  template: process.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: select
+    id: layout
+    label: Layout
+    options:
+    - value: horizontal
+      label: Horizontal
+    - value: vertical
+      label: Vertical
+    default: horizontal
+  - type: switch
+    id: show_numbers
+    label: Show Step Numbers
+    default: true
+  - type: switch
+    id: show_connectors
+    label: Show Connectors (horizontal only)
+    default: true
+  - type: repeater
+    id: steps
+    label: Steps
+    itemLabel: Step
+    max: 6
+    fields:
+    - type: text
+      id: title
+      label: Title
+      placeholder: Step title
+    - type: textarea
+      id: description
+      label: Description
+      placeholder: Brief description
+    - type: icon
+      id: icon
+      label: Icon (if not using numbers)
+      placeholder: e.g., search, gear, check
+  default_settings:
+    eyebrow: Four steps
+    heading: Booking us is easy
+    subheading: Most customers go from first call to fixed in under a day.
+    layout: horizontal
+    show_numbers: true
+    show_connectors: true
+    steps:
+    - title: Call or send a photo
+      description: Tell us what's wrong. A photo helps us bring the right part.
+      icon: camera
+    - title: Pick a time
+      description: Two-hour windows, evenings and Saturdays included.
+      icon: calendar-check
+    - title: Agree the price
+      description: A fixed quote at the door before any work begins.
+      icon: hand-thumbs-up
+    - title: Job done
+      description: Fixed, tested, tidied and guaranteed for two years.
+      icon: check2-circle
+- data_type: WebsiteSectionTemplate
+  identifier: stats
+  name: Stats
+  category: Social Proof
+  icon: IconChartBar
+  sequence: 20
+  template: stats.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: repeater
+    id: stats
+    label: Statistics
+    itemLabel: Stat
+    max: 6
+    fields:
+    - type: text
+      id: value
+      label: Value
+      placeholder: e.g., 10K+, 99.9%, 24/7
+    - type: text
+      id: label
+      label: Label
+      placeholder: e.g., Customers, Uptime
+  default_settings:
+    eyebrow: Since 1998
+    heading: A family firm, busy for a reason
+    stats:
+    - value: '27'
+      label: years in Columbus
+    - value: 18,400
+      label: jobs completed
+    - value: '4.9'
+      label: average review score
+    - value: 60 min
+      label: emergency response
+- data_type: WebsiteSectionTemplate
+  identifier: testimonials
+  name: Testimonials
+  category: Social Proof
+  icon: IconQuote
+  sequence: 21
+  template: testimonials.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: repeater
+    id: testimonials
+    label: Testimonials
+    itemLabel: Testimonial
+    fields:
+    - type: textarea
+      id: quote
+      label: Quote
+      placeholder: Customer testimonial text
+    - type: text
+      id: name
+      label: Name
+      placeholder: Customer name
+    - type: text
+      id: title
+      label: Title/Company
+      placeholder: e.g., CEO, TechCorp
+    - type: image
+      id: avatar
+      label: Avatar
+  default_settings:
+    eyebrow: 4.9 from 1,200 reviews
+    heading: What the neighbors say
+    subheading: Real reviews from customers in Clintonville, Bexley, Worthington and beyond.
+    testimonials:
+    - quote: Water was coming through the kitchen ceiling at 11pm. Dan was here in forty minutes, found the split pipe and had it fixed by midnight. Calm, clean and fairly priced.
+      name: Rachel Ortiz
+      title: Clintonville
+      avatar: ''
+    - quote: They quoted for the water heater on Tuesday and fitted it on Wednesday. Same price as the quote, old tank gone, and they swept the basement.
+      name: Marcus Bell
+      title: Bexley
+      avatar: ''
+    - quote: Third plumber we called and the only one who showed up when they said. We've used them for everything since.
+      name: Priya Raman
+      title: Worthington
+      avatar: ''
+- data_type: WebsiteSectionTemplate
+  identifier: logo_cloud
+  name: Logo Cloud
+  category: Social Proof
+  icon: IconBuilding
+  sequence: 22
+  template: logo_cloud.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: repeater
+    id: logos
+    label: Company Logos
+    itemLabel: Logo
+    fields:
+    - type: image
+      id: image
+      label: Logo Image
+    - type: text
+      id: name
+      label: Company Name
+      placeholder: For alt text
+    - type: url
+      id: url
+      label: Link URL (optional)
+  default_settings:
+    eyebrow: ''
+    heading: We fit and service the brands you already have
+    logos:
+    - image: ''
+      name: Brightwater
+      url: ''
+    - image: ''
+      name: Thermacore
+      url: ''
+    - image: ''
+      name: Hollis & Grant
+      url: ''
+    - image: ''
+      name: Ridgeline
+      url: ''
+    - image: ''
+      name: Calder
+      url: ''
+    - image: ''
+      name: Northvane
+      url: ''
 - data_type: WebsiteSectionTemplate
   identifier: trust_badges
   name: Trust Badges / Awards
@@ -213,3 +1067,1644 @@
   icon: IconAward
   sequence: 23
   template: trust_badges.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: select
+    id: layout
+    label: Layout
+    options:
+    - value: inline
+      label: Inline (logos only)
+    - value: grid
+      label: Grid (with titles)
+    default: inline
+  - type: select
+    id: columns
+    label: Columns (Grid only)
+    options:
+    - value: '3'
+      label: 3 Columns
+    - value: '4'
+      label: 4 Columns
+    - value: '6'
+      label: 6 Columns
+    default: '4'
+  - type: select
+    id: background_style
+    label: Background
+    options:
+    - value: none
+      label: None
+    - value: light
+      label: Light Gray
+    default: none
+  - type: switch
+    id: show_cards
+    label: Show as Cards (Grid only)
+    default: false
+  - type: switch
+    id: grayscale
+    label: Grayscale Images
+    default: false
+  - type: number
+    id: badge_height
+    label: Badge Height (px)
+    default: 60
+    min: 30
+    max: 120
+  - type: repeater
+    id: badges
+    label: Badges / Awards
+    itemLabel: Badge
+    fields:
+    - type: image
+      id: image
+      label: Badge Image
+    - type: icon
+      id: icon
+      label: Icon (if no image)
+      placeholder: e.g., award, shield-check, patch-check
+    - type: text
+      id: title
+      label: Title
+      placeholder: e.g., ISO Certified
+    - type: text
+      id: description
+      label: Description (Grid only)
+      placeholder: Brief description
+  default_settings:
+    eyebrow: ''
+    heading: Booked with confidence
+    subheading: ''
+    layout: inline
+    columns: '4'
+    background_style: none
+    show_cards: true
+    grayscale: false
+    badge_height: 48
+    badges:
+    - image: ''
+      icon: shield-check
+      title: Licensed
+      description: Ohio master plumber
+    - image: ''
+      icon: umbrella
+      title: Insured
+      description: $2M liability cover
+    - image: ''
+      icon: person-badge
+      title: Vetted crew
+      description: Background-checked
+    - image: ''
+      icon: patch-check
+      title: Guaranteed
+      description: 2 years on labor
+- data_type: WebsiteSectionTemplate
+  identifier: pricing
+  name: Pricing
+  category: Pricing
+  icon: IconCurrencyDollar
+  sequence: 30
+  template: pricing.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: switch
+    id: show_toggle
+    label: Show Monthly/Yearly Toggle
+    default: false
+  - type: repeater
+    id: plans
+    label: Pricing Plans
+    itemLabel: Plan
+    max: 4
+    fields:
+    - type: text
+      id: name
+      label: Plan Name
+      placeholder: e.g., Starter, Pro, Enterprise
+    - type: text
+      id: description
+      label: Description
+      placeholder: Short plan description
+    - type: text
+      id: price
+      label: Price
+      placeholder: e.g., $9 or Custom
+    - type: text
+      id: yearly_price
+      label: Yearly Price (optional)
+      placeholder: e.g., $7
+    - type: text
+      id: period
+      label: Period
+      placeholder: e.g., month, year
+    - type: repeater
+      id: features
+      label: Features
+      itemLabel: Feature
+      fields:
+      - type: text
+        id: text
+        label: Feature
+    - type: text
+      id: button_text
+      label: Button Text
+      placeholder: e.g., Get Started
+    - type: url
+      id: button_link
+      label: Button Link
+    - type: switch
+      id: featured
+      label: Featured/Highlighted
+  default_settings:
+    eyebrow: Home care plans
+    heading: Fewer emergencies, for a few dollars a month
+    subheading: A yearly check-up and priority booking. Cancel any time.
+    show_toggle: true
+    plans:
+    - name: Check-up
+      description: One visit a year, no plan.
+      price: $119
+      yearly_price: $119
+      period: per visit
+      features:
+      - text: Furnace or boiler safety check
+      - text: Water heater flush
+      - text: Written condition report
+      button_text: Book a check-up
+      button_link: '#'
+      featured: false
+    - name: Home Plan
+      description: The one most families pick.
+      price: $14
+      yearly_price: $149
+      period: /month
+      features:
+      - text: Yearly heating check-up
+      - text: Priority booking, same day
+      - text: No call-out fee, ever
+      - text: 15% off parts and labor
+      button_text: Join the plan
+      button_link: '#'
+      featured: true
+    - name: Landlord
+      description: For up to five rental units.
+      price: $39
+      yearly_price: $399
+      period: /month
+      features:
+      - text: Check-ups for every unit
+      - text: Tenant calls handled for you
+      - text: Gas safety paperwork
+      - text: 20% off parts and labor
+      button_text: Talk to us
+      button_link: '#'
+      featured: false
+- data_type: WebsiteSectionTemplate
+  identifier: comparison_table
+  name: Comparison Table
+  category: Pricing
+  icon: IconTable
+  sequence: 31
+  template: comparison_table.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: switch
+    id: show_cta_row
+    label: Show CTA Buttons Row
+    default: true
+  - type: repeater
+    id: plans
+    label: Plans (Columns)
+    itemLabel: Plan
+    max: 5
+    fields:
+    - type: text
+      id: name
+      label: Plan Name
+      placeholder: e.g., Basic, Pro
+    - type: text
+      id: price
+      label: Price
+      placeholder: e.g., $9/mo
+    - type: switch
+      id: featured
+      label: Featured/Highlighted
+    - type: text
+      id: button_text
+      label: Button Text
+    - type: url
+      id: button_link
+      label: Button Link
+  - type: repeater
+    id: features
+    label: Features (Rows)
+    itemLabel: Feature
+    fields:
+    - type: text
+      id: name
+      label: Feature Name
+      placeholder: e.g., Storage, Support
+    - type: text
+      id: tooltip
+      label: Tooltip (optional)
+      placeholder: Additional info
+    - type: textarea
+      id: values_text
+      label: Values (comma-separated)
+      placeholder: yes, no, 10GB, Unlimited
+  default_settings:
+    eyebrow: Compare
+    heading: Which plan suits your home?
+    subheading: Everything included, side by side.
+    show_cta_row: true
+    plans:
+    - name: Check-up
+      price: $119
+      featured: false
+      button_text: Book
+      button_link: '#'
+    - name: Home Plan
+      price: $14/mo
+      featured: true
+      button_text: Join
+      button_link: '#'
+    - name: Landlord
+      price: $39/mo
+      featured: false
+      button_text: Talk to us
+      button_link: '#'
+    features:
+    - name: Yearly heating check-up
+      tooltip: ''
+      values_text: 'yes
+
+        yes
+
+        yes'
+    - name: Priority booking
+      tooltip: Same-day slots held for members
+      values_text: 'no
+
+        yes
+
+        yes'
+    - name: No call-out fee
+      tooltip: ''
+      values_text: 'no
+
+        yes
+
+        yes'
+    - name: Discount on repairs
+      tooltip: ''
+      values_text: '—
+
+        15%
+
+        20%'
+    - name: Units covered
+      tooltip: ''
+      values_text: '1
+
+        1
+
+        Up to 5'
+- data_type: WebsiteSectionTemplate
+  identifier: cta_centered
+  name: CTA Centered
+  category: CTA
+  icon: IconClick
+  sequence: 40
+  template: cta_centered.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: switch
+    id: show_buttons
+    label: Show Buttons
+    default: true
+  - type: text
+    id: primary_button_text
+    label: Primary Button Text
+  - type: url
+    id: primary_button_link
+    label: Primary Button Link
+  - type: text
+    id: secondary_button_text
+    label: Secondary Button Text
+  - type: url
+    id: secondary_button_link
+    label: Secondary Button Link
+  - *id001
+  default_settings:
+    eyebrow: Free quotes
+    heading: Got a job that needs doing?
+    subheading: Send a photo or give us a ring. We'll tell you the price before we book you in.
+    show_buttons: true
+    primary_button_text: Get a free quote
+    primary_button_link: '#'
+    secondary_button_text: ''
+    secondary_button_link: '#'
+    phone: ''
+- data_type: WebsiteSectionTemplate
+  identifier: cta_split
+  name: CTA with Image
+  category: CTA
+  icon: IconLayoutSidebar
+  sequence: 41
+  template: cta_split.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: image
+    id: image
+    label: Image
+  - type: text
+    id: image_alt
+    label: Image Alt Text
+  - type: select
+    id: image_position
+    label: Image Position
+    options:
+    - value: left
+      label: Left
+    - value: right
+      label: Right
+    default: left
+  - type: switch
+    id: show_buttons
+    label: Show Buttons
+    default: true
+  - type: text
+    id: primary_button_text
+    label: Primary Button Text
+  - type: url
+    id: primary_button_link
+    label: Primary Button Link
+  - type: text
+    id: secondary_button_text
+    label: Secondary Button Text
+  - type: url
+    id: secondary_button_link
+    label: Secondary Button Link
+  - *id001
+  default_settings:
+    eyebrow: Fall check-up
+    heading: Get your furnace checked before the first frost
+    subheading: $79 until November 30. We clean it, test it and check it's safe, in under an hour.
+    image: ''
+    image_alt: ''
+    image_position: right
+    show_buttons: true
+    primary_button_text: Book a check-up
+    primary_button_link: '#'
+    secondary_button_text: What's included
+    secondary_button_link: '#'
+    phone: ''
+- data_type: WebsiteSectionTemplate
+  identifier: team
+  name: Team
+  category: Team
+  icon: IconUsers
+  sequence: 50
+  template: team.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: repeater
+    id: members
+    label: Team Members
+    itemLabel: Member
+    fields:
+    - type: text
+      id: name
+      label: Name
+      placeholder: Full name
+    - type: text
+      id: role
+      label: Role/Title
+      placeholder: e.g., CEO, CTO
+    - type: textarea
+      id: bio
+      label: Bio
+      placeholder: Short biography
+    - type: image
+      id: image
+      label: Photo
+    - type: url
+      id: linkedin
+      label: LinkedIn URL (optional)
+    - type: url
+      id: twitter
+      label: X URL (optional)
+  default_settings:
+    eyebrow: The family
+    heading: The people in the van
+    subheading: Every technician is licensed, background-checked and trained by us.
+    members:
+    - name: Dan Kettle
+      role: Master plumber, owner
+      bio: Took over from his dad in 2011. Still does the emergency calls himself.
+      image: ''
+      linkedin: ''
+      twitter: ''
+    - name: Sam Kettle
+      role: Heating engineer
+      bio: Furnaces, boilers and water heaters. Can hear a bad pump from the driveway.
+      image: ''
+      linkedin: ''
+      twitter: ''
+    - name: Luis Moreno
+      role: Bathroom fitter
+      bio: Twelve years of tiling, and very fussy about grout lines.
+      image: ''
+      linkedin: ''
+      twitter: ''
+    - name: Jo Fenwick
+      role: Office manager
+      bio: The voice on the phone. Knows where every van is.
+      image: ''
+      linkedin: ''
+      twitter: ''
+- data_type: WebsiteSectionTemplate
+  identifier: faq
+  name: FAQ
+  category: FAQ
+  icon: IconQuestionMark
+  sequence: 60
+  template: faq.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: repeater
+    id: questions
+    label: FAQ Items
+    itemLabel: Question
+    fields:
+    - type: text
+      id: question
+      label: Question
+      placeholder: The question
+    - type: textarea
+      id: answer
+      label: Answer
+      placeholder: The answer to this question
+  default_settings:
+    eyebrow: Good questions
+    heading: Before you call
+    subheading: Still not sure? Ring the office, we're happy to talk it through.
+    questions:
+    - question: Do you charge a call-out fee?
+      answer: No. You pay for the job at the fixed price we agree at your door. If you decide not to go ahead, there's nothing to pay.
+    - question: How fast can you get here?
+      answer: For emergencies like a burst pipe or no heat in winter, usually within the hour. For everything else, most customers get a slot the same or next day.
+    - question: Are you licensed and insured?
+      answer: Yes. Dan holds an Ohio master plumber licence (PL.40217) and we carry $2M liability insurance. Every technician is background-checked.
+    - question: What does the guarantee cover?
+      answer: All of our labor for two years. If something we fixed or fitted fails because of our work, we come back and put it right at no charge.
+    - question: Which areas do you cover?
+      answer: Columbus and most of Franklin County, including Bexley, Clintonville, Worthington, Upper Arlington, Grandview and Hilliard.
+- data_type: WebsiteSectionTemplate
+  identifier: contact_form
+  name: Contact Form
+  category: Contact
+  icon: IconMail
+  sequence: 70
+  template: contact_form.jinja
+  default_settings:
+    heading: Get a fixed-price quote
+    description: Tell us about the job and we'll call you back with a price, usually within two working hours. A photo of the problem helps us quote without a visit.
+    send_to_email: ''
+    show_info: true
+    contact_email: jobs@kettleandsons.example
+    phone: (614) 555-0142
+    address: 'Kettle & Sons Plumbing & Heating
+
+      2210 Indianola Avenue
+
+      Columbus, OH 43202'
+    button_text: Send my quote request
+    success_message: Thanks, we've got it. Jo will call you back shortly.
+    fields:
+    - label: Your name
+      type: text
+      required: true
+      width: half
+    - label: Phone
+      type: tel
+      required: true
+      width: half
+    - label: What needs doing?
+      type: select
+      required: true
+      width: half
+      options: 'Leak or drip
+
+        Blocked drain
+
+        No heat or hot water
+
+        Water heater
+
+        Toilet or faucet
+
+        Bathroom refit
+
+        Something else'
+    - label: How urgent is it?
+      type: select
+      required: true
+      width: half
+      options: 'Emergency, today
+
+        This week
+
+        Within a month
+
+        Just planning'
+    - label: ZIP code
+      type: text
+      required: true
+      width: half
+    - label: Email
+      type: email
+      required: false
+      width: half
+    - label: Tell us about the job
+      type: textarea
+      required: false
+      width: full
+- data_type: WebsiteSectionTemplate
+  identifier: content
+  name: Content Block
+  category: Content
+  icon: IconFileText
+  sequence: 80
+  template: content.jinja
+  default_settings:
+    heading: Our guarantee, in plain words
+    content: <p>Every job we do comes with a <strong>two-year guarantee on labor</strong>. If something we fixed or fitted fails because of our work, call us and we'll come back and put it right, free.</p><ul><li>Parts carry the manufacturer's warranty, which we register for you.</li><li>The price we agree at your door is the price you pay.</li><li>If we can't fix it, you don't pay for the visit.</li></ul><p>That's it. No small print.</p>
+- data_type: WebsiteSectionTemplate
+  identifier: content_split
+  name: Content with Image
+  category: Content
+  icon: IconLayoutSidebarRight
+  sequence: 81
+  template: content_split.jinja
+  default_settings:
+    heading: Three generations, one van at a time
+    content: <p>Frank Kettle started fixing pipes in Clintonville with one van and a borrowed ladder in 1998. His son Dan runs the business now, and Dan's son Sam fits furnaces.</p><p>We've grown to six vans and eleven people, but we still answer the phone ourselves and still turn up when we say we will.</p>
+    image: ''
+    image_alt: The Kettle & Sons van
+    image_position: left
+    button_text: Meet the family
+    button_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: section_heading
+  name: Section Heading
+  category: Content
+  icon: IconHeading
+  sequence: 82
+  template: section_heading.jinja
+  default_settings:
+    eyebrow: Our services
+    heading: Whatever's dripping, we can fix it
+    subheading: Plumbing, heating and bathrooms across Columbus, priced up front.
+    alignment: center
+    heading_size: '5'
+    max_width: 760px
+    show_divider: true
+- data_type: WebsiteSectionTemplate
+  identifier: spacer_divider
+  name: Spacer / Divider
+  category: Layout
+  icon: IconSeparator
+  sequence: 120
+  template: spacer_divider.jinja
+  default_settings:
+    style: line
+    height: 60
+    line_color: ''
+    full_width: false
+- data_type: WebsiteSectionTemplate
+  identifier: gallery
+  name: Gallery
+  category: Media
+  icon: IconPhoto
+  sequence: 92
+  template: gallery.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: select
+    id: columns
+    label: Columns (Desktop)
+    options:
+    - value: '2'
+      label: 2 Columns
+    - value: '3'
+      label: 3 Columns
+    - value: '4'
+      label: 4 Columns
+    - value: '6'
+      label: 6 Columns
+    default: '3'
+  - type: select
+    id: columns_tablet
+    label: Columns (Tablet)
+    options:
+    - value: '2'
+      label: 2 Columns
+    - value: '3'
+      label: 3 Columns
+    - value: '4'
+      label: 4 Columns
+    default: '3'
+  - type: select
+    id: columns_mobile
+    label: Columns (Mobile)
+    options:
+    - value: '6'
+      label: 2 Columns
+    - value: '12'
+      label: 1 Column
+    default: '6'
+  - type: select
+    id: aspect_ratio
+    label: Aspect Ratio
+    options:
+    - value: 1/1
+      label: Square (1:1)
+    - value: 4/3
+      label: Landscape (4:3)
+    - value: 16/9
+      label: Wide (16:9)
+    - value: 3/4
+      label: Portrait (3:4)
+    default: 1/1
+  - type: select
+    id: gap
+    label: Gap Size
+    options:
+    - value: '1'
+      label: Small
+    - value: '2'
+      label: Medium
+    - value: '3'
+      label: Large
+    - value: '4'
+      label: Extra Large
+    default: '3'
+  - type: switch
+    id: enable_lightbox
+    label: Enable Lightbox
+    default: true
+  - type: switch
+    id: show_captions
+    label: Show Captions on Hover
+    default: true
+  - type: repeater
+    id: images
+    label: Images
+    itemLabel: Image
+    fields:
+    - type: image
+      id: image
+      label: Image
+    - type: text
+      id: alt
+      label: Alt Text
+    - type: text
+      id: caption
+      label: Caption
+  default_settings:
+    eyebrow: Recent jobs
+    heading: Work we're proud of
+    subheading: A few jobs from the last month, photographed by the crew before they packed up.
+    columns: '3'
+    columns_tablet: '2'
+    columns_mobile: '12'
+    aspect_ratio: 4/3
+    gap: '3'
+    enable_lightbox: true
+    show_captions: true
+    images:
+    - image: /website_boxy_theme/static/images/bx-bathroom-after.svg
+      alt: A renovated bathroom with a walk-in shower
+      caption: Bathroom refit, Bexley
+    - image: /website_boxy_theme/static/images/bx-boiler-after.svg
+      alt: A new tankless water heater
+      caption: Tankless heater, Worthington
+    - image: /website_boxy_theme/static/images/bx-radiator.svg
+      alt: A radiator under a window
+      caption: Radiator swap, Grandview
+    - image: /website_boxy_theme/static/images/bx-sink.svg
+      alt: A kitchen sink with a new faucet
+      caption: Kitchen faucet, Clintonville
+    - image: /website_boxy_theme/static/images/bx-pipes.svg
+      alt: Neat copper pipework
+      caption: Re-pipe, Upper Arlington
+    - image: /website_boxy_theme/static/images/bx-tools.svg
+      alt: The tools laid out on a drop cloth
+      caption: Ready for the next one
+- data_type: WebsiteSectionTemplate
+  identifier: carousel
+  name: Carousel
+  category: Media
+  icon: IconCarousel
+  sequence: 90
+  template: carousel.jinja
+  default_settings:
+    height: 520
+    autoplay: true
+    interval: 6000
+    show_arrows: true
+    show_indicators: true
+    slides:
+    - image: /website_boxy_theme/static/images/bx-bathroom-after.svg
+      overlay_opacity: 0.4
+      heading: Bathrooms, start to finish
+      subheading: Plumbing, tiling and fitting by one crew, usually in under two weeks.
+      button_text: See bathroom prices
+      button_link: '#'
+    - image: /website_boxy_theme/static/images/bx-boiler-after.svg
+      overlay_opacity: 0.4
+      heading: New water heater in a day
+      subheading: Quote on Monday, hot showers by Tuesday night.
+      button_text: Get a price
+      button_link: '#'
+    - image: /website_boxy_theme/static/images/bx-pipes.svg
+      overlay_opacity: 0.4
+      heading: Re-piping without the mess
+      subheading: Old galvanized lines replaced with copper or PEX, walls patched after.
+      button_text: Book a survey
+      button_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: parallax
+  name: Parallax
+  category: Media
+  icon: IconLayers
+  sequence: 91
+  template: parallax.jinja
+  default_settings:
+    background_image: ''
+    heading: Emergencies don't keep office hours. Neither do we.
+    subheading: 'Burst pipe, no heat, sewage backing up: ring any time, day or night.'
+    content: ''
+    height: 460
+    speed: 0.5
+    overlay_opacity: 0.6
+    overlay_color: ''
+    text_color: ''
+    show_buttons: true
+    primary_button_text: Call the emergency line
+    primary_button_link: '#'
+    secondary_button_text: ''
+    secondary_button_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: video_embed
+  name: Video Embed
+  category: Media
+  icon: IconVideo
+  sequence: 93
+  template: video_embed.jinja
+  default_settings:
+    heading: A day in the van
+    subheading: Ninety seconds with Dan on a water heater swap in Bexley.
+    video_url: https://www.youtube.com/watch?v=dQw4w9WgXcQ
+    max_width: 980px
+    autoplay: false
+    muted: false
+    loop: false
+    controls: true
+    caption: Filmed on the job, October.
+- data_type: WebsiteSectionTemplate
+  identifier: video_modal
+  name: Video Modal
+  category: Media
+  icon: IconPlayerPlay
+  sequence: 94
+  template: video_modal.jinja
+  default_settings:
+    heading: How to shut off your water
+    subheading: Find the main valve before you need it. A one-minute video from Sam.
+    thumbnail: /website_boxy_theme/static/images/bx-pipes.svg
+    thumbnail_alt: Pipework with the main shut-off valve
+    video_url: https://www.youtube.com/watch?v=dQw4w9WgXcQ
+    max_width: 980px
+    overlay_opacity: 0.25
+    play_button_size: 88
+    play_button_color: ''
+    caption: Worth a minute now, it saves a ceiling later.
+- data_type: WebsiteSectionTemplate
+  identifier: timeline
+  name: Timeline
+  category: Content
+  icon: IconTimeline
+  sequence: 83
+  template: timeline.jinja
+  schema:
+  - *id004
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: subheading
+    label: Subheading
+  - type: repeater
+    id: items
+    label: Timeline Items
+    itemLabel: Event
+    fields:
+    - type: text
+      id: date
+      label: Date / Year
+      placeholder: e.g., 2020, January 2023
+    - type: text
+      id: title
+      label: Title
+      placeholder: Event title
+    - type: textarea
+      id: description
+      label: Description
+      placeholder: Event description
+    - type: icon
+      id: icon
+      label: Icon (optional)
+      placeholder: e.g., flag, star, building
+  default_settings:
+    eyebrow: Our story
+    heading: From one van to six
+    subheading: ''
+    items:
+    - date: '1998'
+      title: Frank buys a van
+      description: 'A secondhand Ford and a borrowed ladder. First job: a leaking toilet on Hudson Street.'
+      icon: truck
+    - date: '2006'
+      title: Heating joins plumbing
+      description: Furnaces and boilers added after one too many cold January calls.
+      icon: fire
+    - date: '2011'
+      title: Dan takes the keys
+      description: Frank retires to fishing. Dan becomes a master plumber the same year.
+      icon: key
+    - date: '2019'
+      title: Bathrooms, in house
+      description: Luis joins and we start fitting whole bathrooms ourselves.
+      icon: badge-wc
+    - date: '2025'
+      title: Six vans, one phone line
+      description: Eleven people, and Jo still answers every call.
+      icon: telephone
+- data_type: WebsiteSectionTemplate
+  identifier: price_list
+  name: Price List
+  category: Pricing
+  icon: IconReceipt
+  sequence: 120
+  template: price_list.jinja
+  default_settings:
+    eyebrow: Fixed prices
+    heading: Know the price before we knock
+    subheading: Starting prices for the jobs we do most. The exact figure is agreed at your door before any work begins.
+    items:
+    - name: Leak & faucet repair
+      group: Repairs
+      description: Dripping faucets, running toilets, leaking joints and pipes.
+      price: $89
+      price_note: fixed, per job
+      duration: Usually under an hour
+      tag: ''
+      features_text: 'Same-day slots
+
+        Common parts on the van
+
+        2-year labor guarantee'
+      link_text: Book a repair
+      link: '#'
+      featured: false
+    - name: Drain unblocking
+      group: Repairs
+      description: Sinks, showers, toilets and main sewer lines cleared.
+      price: $129
+      price_note: fixed, per drain
+      duration: About an hour
+      tag: Most booked
+      features_text: 'Camera check included
+
+        No-mess equipment
+
+        90-day clear guarantee'
+      link_text: Book a visit
+      link: '#'
+      featured: true
+    - name: Water heater swap
+      group: Heating
+      description: Like-for-like tank replacement, fitted in a day.
+      price: $1,150
+      price_note: supplied and fitted
+      duration: One day
+      tag: ''
+      features_text: 'Old tank hauled away
+
+        Permit pulled for you
+
+        6-year parts warranty'
+      link_text: Get a price
+      link: '#'
+      featured: false
+    - name: Furnace check-up
+      group: Heating
+      description: Clean, test and safety-check before the cold sets in.
+      price: $79
+      price_note: until Nov 30
+      duration: Under an hour
+      tag: ''
+      features_text: 'Carbon monoxide test
+
+        Filter replaced
+
+        Written report'
+      link_text: Book a check-up
+      link: '#'
+      featured: false
+    - name: Toilet replacement
+      group: Bathrooms
+      description: Old toilet out, new one in, sealed and tested.
+      price: $295
+      price_note: labor, plus toilet
+      duration: Half a day
+      tag: ''
+      features_text: 'Help choosing a model
+
+        Old one taken away
+
+        Floor seal renewed'
+      link_text: Get a price
+      link: '#'
+      featured: false
+    - name: Bathroom refit
+      group: Bathrooms
+      description: Design, plumbing, tiling and fitting by one crew.
+      price: $8,900
+      price_note: typical full refit
+      duration: Usually under two weeks
+      tag: ''
+      features_text: 'Free home survey
+
+        One project lead
+
+        Tiling by our own fitter'
+      link_text: Book a survey
+      link: '#'
+      featured: false
+    note: Prices include labor and standard parts, for homes in our service area. Evenings and weekends at the same price.
+    cta_text: Get a free quote
+    cta_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: profiles
+  name: Profiles
+  category: Team
+  icon: IconId
+  sequence: 121
+  template: profiles.jinja
+  default_settings:
+    eyebrow: The family
+    heading: The people in the van
+    subheading: Every technician is licensed, background-checked and trained by us. You'll know who is coming before they knock.
+    people:
+    - name: Dan Kettle
+      role: Master plumber, owner
+      image: ''
+      bio: Took over from his dad in 2011. Still does the emergency calls himself.
+      credentials_text: 'Ohio master plumber, PL.40217
+
+        Gas line certified'
+      languages: English
+      availability: Emergency calls, any day
+      email: dan@kettleandsons.example
+      link_text: Book Dan
+      link: '#'
+    - name: Sam Kettle
+      role: Heating engineer
+      image: ''
+      bio: Furnaces, boilers and water heaters. Can hear a bad pump from the driveway.
+      credentials_text: 'Licensed HVAC technician
+
+        Tankless heater certified'
+      languages: English
+      availability: Mon to Fri
+      email: sam@kettleandsons.example
+      link_text: Book Sam
+      link: '#'
+    - name: Luis Moreno
+      role: Bathroom fitter
+      image: ''
+      bio: Twelve years of tiling, and very fussy about grout lines.
+      credentials_text: 'Licensed journeyman plumber
+
+        Lead-safe certified'
+      languages: English, Spanish
+      availability: Mon to Sat
+      email: luis@kettleandsons.example
+      link_text: Book a survey
+      link: '#'
+    - name: Jo Fenwick
+      role: Office manager
+      image: ''
+      bio: The voice on the phone. Knows where every van is.
+      credentials_text: ''
+      languages: English, French
+      availability: Mon to Sat, 7am to 7pm
+      email: jobs@kettleandsons.example
+      link_text: ''
+      link: ''
+- data_type: WebsiteSectionTemplate
+  identifier: credentials
+  name: Credentials
+  category: Social Proof
+  icon: IconRosette
+  sequence: 122
+  template: credentials.jinja
+  default_settings:
+    eyebrow: Checked and covered
+    heading: Licensed, insured and guaranteed
+    subheading: The paperwork that means you can let us in without a second thought.
+    figures:
+    - value: '27'
+      label: years in Columbus
+    - value: 18,400
+      label: jobs completed
+    - value: '4.9'
+      label: from 1,200 reviews
+    - value: $2M
+      label: liability cover
+    badges:
+    - title: Master plumber
+      detail: Ohio licence PL.40217
+      group: Licence
+      icon: award
+      image: ''
+    - title: Liability insurance
+      detail: $2M per job
+      group: Insurance
+      icon: umbrella
+      image: ''
+    - title: Lead-safe certified
+      detail: Renovation, repair and painting
+      group: Licence
+      icon: shield-check
+      image: ''
+    - title: Contractors' association
+      detail: Member since 2004
+      group: Trade body
+      icon: people
+      image: ''
+    - title: Background-checked crew
+      detail: Every technician, every year
+      group: Our standard
+      icon: person-badge
+      image: ''
+    - title: Labor guarantee
+      detail: 2 years on all our work
+      group: Guarantee
+      icon: patch-check
+      image: ''
+    seal_text: Family firm · Licensed · Insured · Guaranteed ·
+    seal_year: '1998'
+- data_type: WebsiteSectionTemplate
+  identifier: booking_band
+  name: Booking Band
+  category: CTA
+  icon: IconCalendarEvent
+  sequence: 123
+  template: booking_band.jinja
+  default_settings:
+    eyebrow: 24 hours, 7 days
+    heading: Burst pipe? No heat?
+    subheading: A plumber is usually with you within the hour, day or night.
+    points_text: 'Turn off the water at the main shut-off valve
+
+      Move anything valuable away from the leak
+
+      Then ring us, we''ll talk you through the rest'
+    button_text: Book a visit online
+    button_link: '#'
+    phone: ''
+    slots_title: Next free visits
+    slots:
+    - day: Today
+      time: 2 to 4pm
+      label: Bexley, Clintonville
+    - day: Today
+      time: 5 to 7pm
+      label: Any area
+    - day: Tomorrow
+      time: 8 to 10am
+      label: Any area
+    note: Night and weekend call-outs cost the same fixed prices as weekdays.
+- data_type: WebsiteSectionTemplate
+  identifier: articles
+  name: Articles
+  category: Content
+  icon: IconNews
+  sequence: 124
+  template: articles.jinja
+  default_settings:
+    eyebrow: From the van
+    heading: Tips that save a call-out
+    subheading: Short, practical advice from the crew. Some jobs really are a five-minute fix.
+    articles:
+    - category: Winter
+      title: How to stop your pipes freezing this winter
+      excerpt: Five things to do before the first hard frost, and what to do if a pipe has already frozen.
+      date: Nov 12, 2026
+      reading_time: 4 min read
+      image: /website_boxy_theme/static/images/bx-pipes.svg
+      link: '#'
+    - category: Water heaters
+      title: 'Tank or tankless: which is right for your home?'
+      excerpt: What each costs to run in Columbus, how long they last and when a swap pays for itself.
+      date: Oct 28, 2026
+      reading_time: 6 min read
+      image: /website_boxy_theme/static/images/bx-boiler-after.svg
+      link: '#'
+    - category: Bathrooms
+      title: What a bathroom refit really costs
+      excerpt: A line-by-line breakdown of three recent refits, from a $6,000 refresh to a full rebuild.
+      date: Oct 3, 2026
+      reading_time: 7 min read
+      image: /website_boxy_theme/static/images/bx-bathroom-after.svg
+      link: '#'
+    view_all_text: All tips
+    view_all_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: feature_tabs
+  name: Feature Tabs
+  category: Features
+  icon: IconLayoutNavbar
+  sequence: 125
+  template: feature_tabs.jinja
+  default_settings:
+    eyebrow: What we do
+    heading: One firm for every pipe in the house
+    subheading: Pick the job and see how we handle it.
+    tabs:
+    - label: Emergencies
+      icon: lightning-charge
+      title: A plumber within the hour
+      description: Burst pipes, sewage backing up, no heat in January. Ring any time and a van is on its way.
+      points_text: '24/7, holidays included
+
+        Same fixed prices at night
+
+        Leak traced and stopped first'
+      image: /website_boxy_theme/static/images/bx-pipes.svg
+      link_text: Call the emergency line
+      link: '#'
+    - label: Water heaters
+      icon: fire
+      title: Hot water back the same day
+      description: Repairs on the first visit for most faults, or a new tank or tankless heater fitted in a day.
+      points_text: 'Tank and tankless
+
+        Old unit hauled away
+
+        6-year parts warranty'
+      image: /website_boxy_theme/static/images/bx-boiler-after.svg
+      link_text: Get a price
+      link: '#'
+    - label: Bathrooms
+      icon: droplet
+      title: Bathrooms, start to finish
+      description: Design, plumbing, tiling and fitting by one crew, usually in under two weeks.
+      points_text: 'Free home survey
+
+        One project lead
+
+        Fixed price in writing'
+      image: /website_boxy_theme/static/images/bx-bathroom-after.svg
+      link_text: Book a survey
+      link: '#'
+    - label: Check-ups
+      icon: clipboard-check
+      title: Catch it before it floods
+      description: A yearly look at your heating, water heater and pipes, with a written report.
+      points_text: 'Carbon monoxide test
+
+        Water heater flush
+
+        Priority booking all year'
+      image: /website_boxy_theme/static/images/bx-radiator.svg
+      link_text: Book a check-up
+      link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: logo_grid
+  name: Logo Grid
+  category: Social Proof
+  icon: IconLayoutGrid
+  sequence: 126
+  template: logo_grid.jinja
+  default_settings:
+    eyebrow: Parts we trust
+    heading: We fit and service the brands you already have
+    subheading: Approved installer for the makers below, so your warranty stays valid.
+    columns: '4'
+    items:
+    - name: Brightwater
+      category: Water heaters
+      description: Tank and tankless
+      logo: ''
+      link: ''
+    - name: Thermacore
+      category: Furnaces
+      description: Gas and electric
+      logo: ''
+      link: ''
+    - name: Hollis & Grant
+      category: Boilers
+      description: Combi and system
+      logo: ''
+      link: ''
+    - name: Ridgeline
+      category: Faucets
+      description: Kitchen and bath
+      logo: ''
+      link: ''
+    - name: Calder
+      category: Bathrooms
+      description: Tubs and showers
+      logo: ''
+      link: ''
+    - name: Northvane
+      category: Thermostats
+      description: Smart controls
+      logo: ''
+      link: ''
+    - name: Pipewell
+      category: Pipework
+      description: Copper and PEX
+      logo: ''
+      link: ''
+    - name: Summit Flow
+      category: Pumps
+      description: Sump and booster
+      logo: ''
+      link: ''
+    cta_text: Ask about your brand
+    cta_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: changelog
+  name: Changelog
+  category: Content
+  icon: IconHistory
+  sequence: 127
+  template: changelog.jinja
+  default_settings:
+    eyebrow: Yard notices
+    heading: What's new at Kettle & Sons
+    subheading: Changes to how we work, posted as they happen.
+    releases:
+    - version: Winter 2026
+      date: Dec 1, 2026
+      title: Evening slots every weekday
+      summary: A sixth van joins the fleet, so we now book visits until 9pm Monday to Friday.
+      changes_text: 'New 7 to 9pm visit window
+
+        Same fixed prices after 5pm
+
+        Text updates when we''re 20 minutes away'
+    - version: Fall 2026
+      date: Sep 15, 2026
+      title: Online booking for check-ups
+      summary: Book a furnace or water heater check-up online and pick your own two-hour window.
+      changes_text: 'Pick a slot without calling
+
+        Reminders by text
+
+        Reports emailed after the visit'
+    - version: Spring 2026
+      date: Apr 2, 2026
+      title: Westerville added to our area
+      summary: We now cover Westerville and the north side at our normal prices.
+      changes_text: 'ZIP codes 43081 and 43082
+
+        Typical arrival within 90 minutes'
+    link_text: Read older notices
+    link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: case_studies
+  name: Case Studies
+  category: Media
+  icon: IconBriefcase
+  sequence: 128
+  template: case_studies.jinja
+  default_settings:
+    eyebrow: Recent projects
+    heading: Bigger jobs, done properly
+    subheading: A few of the refits and re-pipes we finished this year.
+    cases:
+    - client: The Ortiz family, Bexley
+      title: A full bathroom refit in nine days
+      tags: Bathrooms, Tiling, Plumbing
+      year: '2026'
+      image: /website_boxy_theme/static/images/bx-bathroom-after.svg
+      image_alt: A renovated bathroom with a walk-in shower
+      link: '#'
+    - client: Bell house, Worthington
+      title: Old tank out, tankless heater in
+      tags: Water heaters, Pipework
+      year: '2026'
+      image: /website_boxy_theme/static/images/bx-boiler-after.svg
+      image_alt: A new tankless water heater
+      link: '#'
+    - client: Raman kitchen, Clintonville
+      title: A new sink, faucet and shut-off valves
+      tags: Kitchens, Plumbing
+      year: '2026'
+      image: /website_boxy_theme/static/images/bx-sink.svg
+      image_alt: A kitchen sink with a new faucet
+      link: '#'
+    - client: Grandview duplex
+      title: Radiators balanced across two homes
+      tags: Heating, Radiators
+      year: '2025'
+      image: /website_boxy_theme/static/images/bx-radiator.svg
+      image_alt: A radiator under a window
+      link: '#'
+    button_text: See more projects
+    button_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: project_spotlight
+  name: Project Spotlight
+  category: Media
+  icon: IconStar
+  sequence: 129
+  template: project_spotlight.jinja
+  default_settings:
+    eyebrow: Project of the month
+    client: The Bell house, Bexley
+    heading: A 1920s house re-piped without lifting a floor
+    summary: Galvanized pipes past their best, a family of five and a two-week deadline before the holidays. We ran new copper through the walls from the basement and patched every hole we made.
+    year: '2026'
+    image: /website_boxy_theme/static/images/bx-pipes.svg
+    image_alt: New copper pipework in a basement
+    outcomes:
+    - value: 4 days
+      label: start to finish
+    - value: $0
+      label: in surprise extras
+    - value: 62 m
+      label: of new copper
+    credits:
+    - role: Project lead
+      names: Dan Kettle
+    - role: Plumbing
+      names: Sam Kettle, Luis Moreno
+    - role: Plaster repairs
+      names: Ridgeway Plaster Co.
+    button_text: Ask about re-piping
+    button_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: timetable
+  name: Timetable
+  category: Content
+  icon: IconCalendarWeek
+  sequence: 130
+  template: timetable.jinja
+  default_settings:
+    eyebrow: Book a slot
+    heading: This week's open visit windows
+    subheading: Two-hour windows for non-urgent jobs. Emergencies don't need a slot.
+    days_text: 'Mon
+
+      Tue
+
+      Wed
+
+      Thu
+
+      Fri
+
+      Sat'
+    classes:
+    - day: Mon
+      time: 8 to 10am
+      name: Repairs
+      level: 2 left
+      instructor: Dan
+      note: ''
+    - day: Mon
+      time: 5 to 7pm
+      name: Check-ups
+      level: 1 left
+      instructor: Sam
+      note: ''
+    - day: Tue
+      time: 10am to 12pm
+      name: Repairs
+      level: 3 left
+      instructor: Luis
+      note: ''
+    - day: Wed
+      time: 8 to 10am
+      name: Water heaters
+      level: 1 left
+      instructor: Sam
+      note: ''
+    - day: Wed
+      time: 7 to 9pm
+      name: Repairs
+      level: 2 left
+      instructor: Dan
+      note: Evening
+    - day: Thu
+      time: 1 to 3pm
+      name: Bathroom surveys
+      level: 2 left
+      instructor: Luis
+      note: ''
+    - day: Fri
+      time: 8 to 10am
+      name: Check-ups
+      level: Full
+      instructor: Sam
+      note: ''
+    - day: Sat
+      time: 9 to 11am
+      name: Repairs
+      level: 2 left
+      instructor: Dan
+      note: Same price
+    note: Slots fill fast in winter. Ring for anything that can't wait.
+    cta_text: Book a slot
+    cta_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: outcomes
+  name: Outcome Stories
+  category: Social Proof
+  icon: IconTrendingUp
+  sequence: 131
+  template: outcomes.jinja
+  default_settings:
+    eyebrow: 4.9 from 1,200 reviews
+    heading: What changed after we left
+    subheading: Not just five stars. What the visit actually did for people.
+    stories:
+    - outcome: $340
+      outcome_label: saved on a new water heater
+      quote: Another firm quoted for a replacement. Sam found a failed thermostat and fixed it for under a hundred dollars.
+      name: Marcus Bell
+      detail: Bexley
+      avatar: ''
+    - outcome: 40 min
+      outcome_label: from call to dry floor
+      quote: Water was coming through the kitchen ceiling at 11pm. Dan was here in forty minutes and had it fixed by midnight.
+      name: Rachel Ortiz
+      detail: Clintonville
+      avatar: ''
+    - outcome: 9 days
+      outcome_label: for a whole new bathroom
+      quote: They said two weeks and finished in nine, with the price exactly as quoted. Luis's tiling is perfect.
+      name: Priya Raman
+      detail: Worthington
+      avatar: ''
+    cta_text: Read all reviews
+    cta_link: '#'
+- data_type: WebsiteSectionTemplate
+  identifier: service_area
+  name: Service Area
+  category: Content
+  icon: IconMapPin
+  sequence: 132
+  template: service_area.jinja
+  default_settings:
+    eyebrow: Where we work
+    heading: Six vans across Columbus
+    subheading: We cover the city and most of Franklin County. If your ZIP code is on the list, we can usually be there today.
+    base: Clintonville yard
+    map_image: ''
+    areas:
+    - name: Clintonville
+      codes: 43202, 43214
+      response: Within 45 min
+    - name: Bexley
+      codes: '43209'
+      response: Within 60 min
+    - name: Worthington
+      codes: '43085'
+      response: Within 60 min
+    - name: Upper Arlington
+      codes: '43221'
+      response: Within 60 min
+    - name: Grandview Heights
+      codes: '43212'
+      response: Within 45 min
+    - name: Hilliard
+      codes: '43026'
+      response: Within 90 min
+    - name: German Village
+      codes: '43206'
+      response: Within 60 min
+    - name: Westerville
+      codes: 43081, 43082
+      response: Within 90 min
+    times:
+    - value: 60 min
+      label: Emergencies, 24/7
+    - value: Same day
+      label: Most repairs
+    - value: 48 h
+      label: Written quotes
+    note: Just outside the list? Ring anyway. We often cover nearby towns for a small travel charge, quoted up front.
+    phone: ''
+- data_type: WebsiteSectionTemplate
+  identifier: before_after
+  name: Before and After
+  category: Media
+  icon: IconArrowsHorizontal
+  sequence: 133
+  template: before_after.jinja
+  default_settings:
+    eyebrow: Drag to compare
+    heading: Before and after
+    subheading: Slide across to see what changed. Same room, a few days apart.
+    before_label: Before
+    after_label: After
+    projects:
+    - title: Bathroom refit
+      details: Bexley · 9 days
+      before: /website_boxy_theme/static/images/bx-bathroom-before.svg
+      after: /website_boxy_theme/static/images/bx-bathroom-after.svg
+      alt: A bathroom before and after its refit
+    - title: Water heater and pipework
+      details: Worthington · 1 day
+      before: /website_boxy_theme/static/images/bx-boiler-before.svg
+      after: /website_boxy_theme/static/images/bx-boiler-after.svg
+      alt: A utility room before and after a new water heater
+- data_type: WebsiteSectionTemplate
+  identifier: ticker
+  name: Ticker
+  category: Layout
+  icon: IconArrowRightCircle
+  sequence: 134
+  template: ticker.jinja
+  default_settings:
+    words_text: 'Leaks fixed today
+
+      No call-out fee
+
+      Fixed prices
+
+      2-year guarantee
+
+      Licensed & insured
+
+      Emergencies 24/7'
+    size: large
+    reverse: false

@@ -1,0 +1,45 @@
+{#- Comparison: a soft card holding the table. Plans across the top on a tint (the recommended one
+    filled), one row per feature; yes/no reads as a tick in a well or a dash, anything else as text. -#}
+{%- set plans = settings.get('plans') or [] -%}
+{%- set features = settings.get('features') or [] -%}
+<section class="pm-sec pm-sec--band">
+  <div class="pm-wrap">
+    {% if settings.heading or settings.subheading %}
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="pm-table-wrap" data-pm-reveal>
+      <table class="pm-table">
+        <thead>
+          <tr>
+            <th scope="col"><span>{{ t('What is included') }}</span></th>
+            {% for plan in plans %}<th scope="col"{% if plan.featured %} class="pm-col--featured"{% endif %}><b>{{ t(plan.name) }}</b>{% if plan.price %}<span>{{ t(plan.price) }}</span>{% endif %}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for feature in features %}
+          {%- set values = (feature.values_text or '').split('\n') -%}{%- set shown = t(feature.values_text or '').split('\n') -%}{%- if shown | length != values | length %}{% set shown = values %}{% endif -%}
+          <tr>
+            <td{% if feature.tooltip %} title="{{ t(feature.tooltip) }}"{% endif %}>{{ t(feature.name) }}{% if feature.tooltip %} <i class="bi bi-info-circle pm-muted" aria-hidden="true"></i>{% endif %}</td>
+            {% for plan in plans %}
+            {%- set v = (values[loop.index0] if loop.index0 < values | length else '').strip() -%}
+            <td{% if plan.featured %} class="pm-col--featured"{% endif %}>
+              {%- if v | lower in ('yes', 'true', '✓', 'x', '1') %}<span class="pm-yes" aria-label="{{ t('Included') }}"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
+              {%- elif v | lower in ('no', 'false', '-', '—', '0', '') %}<span class="pm-no" aria-label="{{ t('Not included') }}">–</span>
+              {%- else %}{{ (shown[loop.index0] if loop.index0 < shown | length else v).strip() }}{% endif -%}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% if settings.show_cta_row %}
+        <tfoot>
+          <tr><td></td>{% for plan in plans %}<td>{% if plan.button_text %}<a href="{{ plan.button_link or '#' }}" class="btn btn-sm {% if plan.featured %}btn-primary{% else %}pm-btn-soft{% endif %}">{{ t(plan.button_text) }}</a>{% endif %}</td>{% endfor %}</tr>
+        </tfoot>
+        {% endif %}
+      </table>
+    </div>
+  </div>
+</section>

@@ -95,7 +95,10 @@ class TestUnpaidChurn(SubscriptionTestBase):
         notices = await get_model("Message").filter(
             model="Subscription", document=sub.id, delivery_channel="Email").all()
         self.assertEqual(len(notices), 1)
-        self.assertIn("closes on", notices[0].name)
+        await sub.fetch_related("recurring_plan")
+        # Named by the plan the customer bought, never by the internal code.
+        self.assertIn(f"Your {sub.recurring_plan.name} subscription will be closed on", notices[0].name)
+        self.assertNotIn(sub.code, notices[0].name + notices[0].content)
         self.assertEqual(await self._state(sub), "Churned")
 
     async def test_paying_everything_owed_brings_it_back(self):

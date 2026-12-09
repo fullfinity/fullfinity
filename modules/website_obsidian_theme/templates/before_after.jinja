@@ -1,0 +1,37 @@
+{#- Before and after: each project as a comparison frame. Without a script the two pictures sit
+    side by side, labelled; the ObsidianCompare island turns the pair into one frame with a
+    dividing line dragged by a range control (keyboard operable: the arrow keys move it). -#}
+{%- set before_label = t(settings.before_label or 'Before') -%}
+{%- set after_label = t(settings.after_label or 'After') -%}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      <div>
+        {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      </div>
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
+    </div>
+    {% endif %}
+    <div class="ob-compares">
+      {% for p in settings.get('projects') or [] %}
+      {%- set cid = 'ob-compare-' ~ section_id ~ '-' ~ loop.index -%}
+      <figure class="ob-compare-fig" data-ob-reveal>
+        <div class="ob-compare" id="{{ cid }}">
+          {% for side, label, cls in ((p.before, before_label, 'before'), (p.after, after_label, 'after')) %}
+          <div class="ob-compare-side ob-compare-{{ cls }}">
+            {% if side %}<img src="{{ side | image(1024) }}" srcset="{{ side | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 767px) 100vw, 60vw" alt="{{ t(p.alt or p.title or '') }}, {{ label }}" loading="lazy">{% else %}<span class="ob-compare-empty"></span>{% endif %}
+            <span class="ob-tag ob-compare-label">{{ label }}</span>
+          </div>
+          {% endfor %}
+          <span class="ob-compare-line" aria-hidden="true"><span></span></span>
+          <input class="ob-compare-range" type="range" min="0" max="100" value="50" aria-label="{{ t('Compare before and after') }}" hidden>
+          <div data-component="ObsidianCompare" data-props='{{ {"id": cid} | tojson }}'></div>
+        </div>
+        {% if p.title or p.details %}<figcaption class="ob-fig"><span>{{ t(p.title or '') }}</span>{{ t(p.details or '') }}</figcaption>{% endif %}
+      </figure>
+      {% endfor %}
+    </div>
+  </div>
+</section>

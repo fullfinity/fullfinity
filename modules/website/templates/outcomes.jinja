@@ -1,0 +1,27 @@
+{#- Outcome Stories: each testimonial led by the result the client got. -#}
+<section class="py-5">
+  <div class="container">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="text-center mb-5 mx-auto" style="max-width: 46rem;">
+      {% if settings.eyebrow %}<p class="text-uppercase small fw-semibold text-primary mb-2">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="display-6 fw-bold mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead text-muted mb-0">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="row g-4">
+      {% for s in settings.get('stories') or [] %}
+      <div class="col-md-6">
+        <figure class="card h-100 mb-0"><div class="card-body">
+          {% if s.outcome %}<div class="mb-3"><div class="h4 fw-bold text-primary mb-0">{{ t(s.outcome) }}</div>{% if s.outcome_label %}<div class="text-muted small">{{ t(s.outcome_label) }}</div>{% endif %}</div>{% endif %}
+          {% if s.quote %}<blockquote class="mb-3"><p class="mb-0">{{ t(s.quote) }}</p></blockquote>{% endif %}
+          <figcaption class="d-flex align-items-center gap-2">
+            {% if s.avatar %}<img src="{{ s.avatar|image(128) }}" alt="" class="rounded-circle" width="40" height="40" style="object-fit: cover;" loading="lazy">{% endif %}
+            <span><span class="fw-semibold d-block">{{ t(s.name or '') }}</span>{% if s.detail %}<span class="text-muted small">{{ t(s.detail) }}</span>{% endif %}</span>
+          </figcaption>
+        </div></figure>
+      </div>
+      {% endfor %}
+    </div>
+    {% if settings.cta_text %}<div class="text-center mt-4"><a href="{{ settings.cta_link or '#' }}" class="btn btn-outline-primary">{{ t(settings.cta_text) }}</a></div>{% endif %}
+  </div>
+</section>

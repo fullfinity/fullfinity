@@ -1,0 +1,133 @@
+{#- Header: every header style from one template, picked by the style the site CHOSE
+    (`chrome_identifier`), never by a stored setting. A product site's bar: the brand on the
+    left, the menu in the middle, sign-in and the trial button on the right, on a frosted ground.
+
+    classic      one row; the announcement strip above it when there is something to announce
+    centered     the brand left, the menu in a floating capsule in the middle, the button right
+    transparent  one row over the first section until the page scrolls
+    contact      the announcement strip carries the sales line and email, then the classic bar
+    drawer       brand and button; the menu behind a button at every width -#}
+{%- set layout = (chrome_identifier or 'header_classic') | replace('header_', '') -%}
+{%- set brand = brand_name or website_name or company_name or site_name or 'Home' -%}
+{%- set phone = settings.phone or company_phone or '' -%}
+{%- set announce = layout in ('classic', 'centered', 'contact') and settings.show_utility and (settings.utility_text or (layout == 'contact' and phone)) -%}
+{%- set nav_id = 'crNav' ~ layout | capitalize -%}
+{%- set pin = 'fixed-top' if layout == 'transparent' else ('sticky-top' if settings.sticky else '') -%}
+
+{%- macro brand_link() -%}
+<a class="navbar-brand" href="/">
+  {%- if website_logo or company_logo %}{{ chrome_logo_imgs(brand) }}
+  {%- else %}<span class="cr-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>{{ brand }}</span>{% endif -%}
+</a>
+{%- endmacro -%}
+
+{%- macro cta(extra='') -%}
+{%- if settings.cta_label %}<a href="{{ settings.cta_link or '#' }}" class="btn btn-primary btn-sm cr-shine {{ extra }}">{{ t(settings.cta_label) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif -%}
+{%- endmacro -%}
+
+<div class="cr-header cr-header--{{ layout }} {{ pin }}">
+  {% if announce %}
+  <div class="cr-announce">
+    <div class="cr-wrap cr-announce-inner">
+      {% if settings.utility_text %}
+      {%- if settings.utility_link %}<a class="cr-announce-msg" href="{{ settings.utility_link }}">{% else %}<span class="cr-announce-msg">{% endif -%}
+        {% if layout == 'contact' %}<span class="cr-live" aria-hidden="true"></span>{% else %}<span class="cr-chip cr-chip--new">{{ t('New') }}</span>{% endif %}
+        <span>{{ t(settings.utility_text) }}</span>
+        {%- if settings.utility_link %}<i class="bi bi-arrow-right" aria-hidden="true"></i>{% endif -%}
+      {%- if settings.utility_link %}</a>{% else %}</span>{% endif %}
+      {% endif %}
+      {% if layout == 'contact' %}
+      <span class="cr-announce-side">
+        {% if phone %}<a href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone" aria-hidden="true"></i>{{ phone }}</a>{% endif %}
+        {% if company_email %}<a href="mailto:{{ company_email }}"><i class="bi bi-envelope" aria-hidden="true"></i>{{ company_email }}</a>{% endif %}
+      </span>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if layout == 'drawer' %}
+  <nav class="navbar site-header site-header--drawer">
+    <div class="cr-wrap">
+      {{ brand_link() }}
+      <div class="cr-bar-end">
+        <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+        {{ cta('d-none d-sm-inline-flex') }}
+        <button class="cr-menu-btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#crDrawer" aria-controls="crDrawer">
+          <span>{{ t('Menu') }}</span><i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </nav>
+  {% elif layout == 'centered' %}
+  <nav class="navbar navbar-expand-lg site-header site-header--centered">
+    <div class="cr-wrap cr-center-row">
+      {{ brand_link() }}
+      <div class="collapse navbar-collapse" id="{{ nav_id }}">
+        <ul class="navbar-nav cr-capsule align-items-lg-center">{{ chrome_nav_items() }}</ul>
+        <ul class="navbar-nav d-lg-none">{{ chrome_menu_actions() }}</ul>
+      </div>
+      <div class="cr-bar-end">
+        <ul class="navbar-nav flex-row align-items-center d-none d-lg-flex">{{ chrome_menu_actions() }}</ul>
+        <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+        {{ cta('d-none d-lg-inline-flex') }}
+        {{ chrome_collapse_toggle(nav_id) }}
+      </div>
+    </div>
+  </nav>
+  {% elif layout == 'transparent' %}
+  <nav class="navbar navbar-expand-lg site-header site-header--transparent" id="crBarTransparent">
+    <div class="cr-wrap">
+      {{ brand_link() }}
+      <div class="cr-bar-end order-lg-last">
+        <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+        {{ cta('d-none d-lg-inline-flex') }}
+        {{ chrome_collapse_toggle(nav_id) }}
+      </div>
+      <div class="collapse navbar-collapse" id="{{ nav_id }}">
+        <ul class="navbar-nav mx-lg-auto align-items-lg-center">{{ chrome_nav_items() }}</ul>
+        <ul class="navbar-nav align-items-lg-center">{{ chrome_menu_actions() }}</ul>
+      </div>
+    </div>
+  </nav>
+  <div data-component="CrispHeaderScroll" data-props='{"id": "crBarTransparent", "threshold": {{ settings.get('scroll_threshold') | int(24) }}}'></div>
+  {% else %}
+  <nav class="navbar navbar-expand-lg site-header site-header--{{ layout }}">
+    <div class="cr-wrap">
+      {{ brand_link() }}
+      <div class="cr-bar-end order-lg-last">
+        <ul class="navbar-nav flex-row align-items-center">{{ chrome_bar_actions() }}</ul>
+        {{ cta('d-none d-lg-inline-flex') }}
+        {{ chrome_collapse_toggle(nav_id) }}
+      </div>
+      <div class="collapse navbar-collapse" id="{{ nav_id }}">
+        <ul class="navbar-nav mx-lg-auto align-items-lg-center">{{ chrome_nav_items() }}</ul>
+        <ul class="navbar-nav align-items-lg-center">{{ chrome_menu_actions() }}</ul>
+        {{ cta('d-lg-none w-100 justify-content-center mt-2') }}
+      </div>
+    </div>
+  </nav>
+  {% endif %}
+</div>
+
+{% if layout == 'drawer' %}
+<div class="offcanvas offcanvas-end cr-drawer" tabindex="-1" id="crDrawer" aria-labelledby="crDrawerLabel">
+  <div class="offcanvas-header">
+    <span class="cr-label" id="crDrawerLabel">{{ t('Menu') }}</span>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="{{ t('Close') }}"></button>
+  </div>
+  <div class="offcanvas-body">
+    <ul class="cr-drawer-nav">
+      {% for item in nav_items or [] %}
+      <li>
+        <a href="{{ item.url or '#' }}"{% if item.open_in_new_tab %} target="_blank" rel="noopener"{% endif %}>{{ t(item.label) }}<i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+        {% if item.children %}<ul class="cr-drawer-sub">{% for child in item.children %}<li><a href="{{ child.url or '#' }}">{{ t(child.label) }}</a></li>{% endfor %}</ul>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {{ cta('btn-lg w-100 justify-content-center') }}
+    <ul class="navbar-nav cr-drawer-actions">{{ chrome_menu_actions() }}</ul>
+    {% if phone %}<a href="tel:{{ phone | replace(' ', '') }}" class="cr-drawer-phone"><i class="bi bi-telephone" aria-hidden="true"></i>{{ phone }}</a>{% endif %}
+  </div>
+</div>
+{% endif %}

@@ -366,3 +366,22 @@ class TestDinarPayrollKeepsItsFils(PayrollLedgerBase):
         self.assertEqual(by_account[self.ded_payable.id], (0.0, 100.005))
         self.assertEqual(by_account[self.contrib_payable.id], (0.0, 16.853))
         self.assertEqual(round(sum(r.debit for r in rows) - sum(r.credit for r in rows), 9), 0.0)
+
+
+class TestDeductionsThatSettleABalance(PayrollLedgerBase):
+    """A deduction that takes back money the employee owes the company (an employee advance)
+    names the account role it settles: credited there, never to Deductions Payable, because
+    nobody else is owed it."""
+
+    async def test_a_role_tagged_deduction_credits_its_role(self):
+        P = get_model("Payslip"); Line = get_model("PayslipLine")
+        slip = await self._locked(gross=1000, net=900, deductions=100)
+        await Line.create(payslip=slip.id, code="pension", name="Pension", component_type="Deduction", amount=40.0)
+        await Line.create(payslip=slip.id, code="advance_recovery", name="Loan recovery",
+                          component_type="Deduction", amount=60.0, settles_account_role="salary_advance")
+        entry = await P._post_accrual(slip)
+        rows = await self._rows(entry.id)
+        self.assertIn((self.expense.id, 1000.0, 0.0), rows)
+        self.assertIn((self.net_payable.id, 0.0, 900.0), rows)
+        self.assertIn((self.ded_payable.id, 0.0, 40.0), rows)
+        self.assertIn((self.salary_advance.id, 0.0, 60.0), rows)

@@ -1,79 +1,41 @@
-{#- Obsidian Theme: Hero Centered - Light/Dark mode support -#}
-
-{#- `background_image` and `overlay_opacity` are in the shared vocabulary and were dropped from
-    this pack's schema, so both were offered by the editor and did nothing. With a photograph set
-    the section carries it under a black veil at the requested opacity (black rather than a
-    palette role: every role that is dark in light mode is light in dark mode, and this veil
-    exists to buy contrast for the text over an arbitrary image). With none set the subtle
-    gradient stays. -#}
-{%- set bg_video = settings.get('video_url')|video -%}
-{#- A video is media too: the pack's image classes, scrim and light type all key on
-    `has_bg`, so a hero with a video and no poster must not be styled as if bare. -#}
-{%- set has_bg = settings.background_image or bg_video -%}
-{%- set overlay = settings.overlay_opacity if settings.overlay_opacity is not none else 0.5 -%}
-{# `hero-with-bg` is this pack's OWN class for a hero carrying a photograph, and it is what
-   the taller padding keys on — `.section-hero.hero-with-bg` and, for the first section on a
-   page, `padding-top: calc(73px + 8rem)` rather than 6rem, because the content sits over an
-   image beneath a fixed header. `hero-centered--image` carries this variant's own colour and
-   veil rules; it does not replace that class, and omitting it left a photographic hero with
-   plain-hero spacing. #}
-<section class="position-relative overflow-hidden section-hero hero-centered{% if has_bg %} hero-with-bg hero-centered--image{% endif %}"
-         style="background: var(--theme-background); position: relative; overflow: hidden;{% if settings.background_image and not bg_video %} background-image: url('{{ settings.background_image|image(2048) }}'); background-size: cover; background-position: center;{% endif %}">
-    {{ background_video(settings, scrim=0) }}
-    {% if has_bg %}
-    <div style="position: absolute; inset: 0; background: #000; opacity: {{ overlay }}; z-index: 0;"></div>
-    {% else %}
-    <div style="position: absolute; inset: 0; background: var(--theme-gradient-subtle); z-index: 0;"></div>
-    {% endif %}
-
-    <div class="container position-relative" style="z-index: 2;">
-        <div class="row justify-content-center">
-            <div class="col-lg-9">
-                <div class="text-center" data-animate>
-                    {% if settings.eyebrow %}
-                    <p class="mb-4" style="font-size: 0.8125rem; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; color: var(--theme-text_muted);">
-                        {{ t(settings.eyebrow) }}
-                    </p>
-                    {% endif %}
-
-                    {% if settings.heading %}
-                    <h1 style="font-size: clamp(2.5rem, 6vw, 4.5rem); font-weight: 500; letter-spacing: -0.04em; line-height: 1.05; color: var(--theme-heading_color); margin-bottom: 1.5rem;">
-                        {{ t(settings.heading) }}
-                    </h1>
-                    {% endif %}
-
-                    {% if settings.subheading %}
-                    <p style="font-size: 1.125rem; color: var(--theme-text_muted); max-width: 540px; margin: 0 auto 2.5rem; line-height: 1.6;">
-                        {{ t(settings.subheading) }}
-                    </p>
-                    {% endif %}
-
-                    {% if settings.show_buttons %}
-                    <div class="d-flex gap-3 justify-content-center flex-wrap mb-5">
-                        {% if settings.primary_button_text %}
-                        <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">
-                            {{ t(settings.primary_button_text) }}
-                        </a>
-                        {% endif %}
-                        {% if settings.secondary_button_text %}
-                        <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-outline-primary btn-lg">
-                            {{ t(settings.secondary_button_text) }}
-                        </a>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-
-        {% if settings.hero_image %}
-        <div class="row justify-content-center">
-            <div class="col-lg-11">
-                <div style="position: relative;" data-animate data-delay="100">
-                    <img src="{{ settings.hero_image|image(1024) }}" srcset="{{ settings.hero_image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 1200px) 100vw, 1200px" alt="{{ t(settings.hero_image_alt or 'Hero image') }}" style="width: 100%; height: auto; display: block; border-radius: var(--theme-radius-xl); box-shadow: var(--theme-shadow-lg); border: 1px solid var(--theme-border);">
-                </div>
-            </div>
-        </div>
-        {% endif %}
+{#- Hero: the opening frame of the reel. A full-bleed dark stage, the heading set as large as the
+    page allows with its last word drawn in outline, the lead and the actions on a ruled bottom row.
+    A photograph or video fills the stage under a scrim; without one the stage keeps its grain and
+    orbit lines, so it never reads as an empty block. -#}
+{%- set scrim = settings.get('overlay_opacity') -%}
+{%- if scrim is none or scrim == '' %}{% set scrim = 0.35 %}{% endif -%}
+{%- set scrim = scrim | float -%}
+{%- set bg_video = settings.get('video_url') | video -%}
+{%- set heading = t(settings.heading or '') -%}
+{%- set words = heading.split(' ') -%}
+<section class="ob-hero ob-stage position-relative overflow-hidden">
+  {% if settings.background_image and not bg_video %}
+  <img class="ob-hero-bg" src="{{ settings.background_image | image(2048) }}" srcset="{{ settings.background_image | image_srcset(1024, 2048) }}" sizes="100vw" alt="" aria-hidden="true">
+  <span class="ob-scrim" style="opacity: {{ scrim }};"></span>
+  {% else %}
+  <span class="ob-orbits" aria-hidden="true"></span>
+  {% endif %}
+  {{ background_video(settings, scrim=scrim) }}
+  <div class="ob-wrap ob-hero-body">
+    <div class="ob-hero-top">
+      {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+      <p class="ob-kicker ob-hero-meta d-none d-md-flex" aria-hidden="true"><span class="ob-rec"></span>{{ t('Now showing') }}</p>
     </div>
+    {% if heading %}
+    <h1 class="ob-display ob-display--hero" data-ob-reveal>
+      {%- if words | length > 1 -%}
+      {{ words[:-1] | join(' ') }} <span class="ob-outline">{{ words[-1] }}</span>
+      {%- else -%}{{ heading }}{%- endif -%}
+    </h1>
+    {% endif %}
+    <div class="ob-hero-foot" data-ob-reveal>
+      {% if settings.subheading %}<p class="ob-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+      <div class="ob-actions">
+        {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}<i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>{% endif %}
+        {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="ob-link">{{ t(settings.secondary_button_text) }}<i class="bi bi-arrow-down-right" aria-hidden="true"></i></a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
 </section>

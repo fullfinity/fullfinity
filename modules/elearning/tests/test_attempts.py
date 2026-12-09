@@ -77,6 +77,31 @@ class TestAttemptRules(AttemptBase):
         self.assertIn("Enroll", await exam._sitting_refusal(await self._contact("Outsider")))
 
 
+class TestCourseExamTestRun(AttemptBase):
+    """Whoever builds the course tries its exam without enrolling, and the try counts nowhere:
+    not as an attempt, not as progress. It used to refuse them ("Enroll in … to take this")."""
+
+    async def test_the_author_test_runs_the_exam_without_enrolling(self):
+        course, exam = await self._exam_course(max_attempts=1)
+        author = await self._contact("Course Author")
+        self.assertIn("Enroll", await exam._sitting_refusal(author))
+        sitting = await exam.start_sitting(respondent=author, test=True)
+        response = await exam.record_response({self.q.id: self.right.id}, respondent=author,
+                                              response_token=sitting.response_token, test=True)
+        self.assertEqual((response.is_test, response.is_passed), (True, True))
+        self.assertIsNone(response.enrollment_id)
+
+    async def test_a_test_run_is_not_an_attempt(self):
+        course, exam = await self._exam_course(max_attempts=1)
+        learner = await self._contact("Enrolled Author")
+        enrollment = await self._enroll(course, learner)
+        sitting = await exam.start_sitting(respondent=learner, test=True)
+        await exam.record_response({self.q.id: self.wrong.id}, respondent=learner,
+                                   response_token=sitting.response_token, test=True)
+        self.assertEqual(await enrollment.attempts_at(exam, course), [])
+        self.assertIsNone(await exam._sitting_refusal(learner))
+
+
 class TestRenewal(AttemptBase):
     async def test_passing_again_near_expiry_renews_the_certificate(self):
         course, exam = await self._exam_course(max_attempts=3)

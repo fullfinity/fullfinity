@@ -1,0 +1,40 @@
+{#- Feature tabs: a row of outlined tab buttons (the active one painted in the van colour) over one big
+    outlined panel: the feature, its points as ticks and a link beside its picture. Bootstrap's tabs, so
+    arrow keys move between them and the panels work as tab panels. -#}
+{%- set tabs = settings.get('tabs') or [] -%}
+{%- macro bx_pic(src, alt, sizes='(max-width: 991px) 100vw, 50vw', w=1024) -%}
+{%- if (src | string).startswith('/website_boxy_theme/static/images/') %}<img src="{{ src }}" alt="{{ alt }}" loading="lazy">
+{%- else %}<img src="{{ src | image(w) }}" srcset="{{ src | image_srcset(512, 1024, 2048) }}" sizes="{{ sizes }}" alt="{{ alt }}" loading="lazy">{% endif -%}
+{%- endmacro -%}
+<section class="bx-sec bx-sec--band">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--center">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <ul class="nav bx-tabs" role="tablist">
+      {% for tab in tabs %}
+      <li class="nav-item" role="presentation"><button class="nav-link bx-tab{% if loop.first %} active{% endif %}" id="{{ section_id }}-tab-{{ loop.index }}" data-bs-toggle="pill" data-bs-target="#{{ section_id }}-panel-{{ loop.index }}" type="button" role="tab" aria-controls="{{ section_id }}-panel-{{ loop.index }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{% if tab.icon %}<i class="bi bi-{{ tab.icon }}" aria-hidden="true"></i>{% endif %}{{ t(tab.label or tab.title or '') }}</button></li>
+      {% endfor %}
+    </ul>
+    <div class="tab-content">
+      {% for tab in tabs %}
+      <div class="tab-pane fade{% if loop.first %} show active{% endif %}" id="{{ section_id }}-panel-{{ loop.index }}" role="tabpanel" aria-labelledby="{{ section_id }}-tab-{{ loop.index }}" tabindex="0">
+        <div class="bx-box bx-tabpanel{% if not tab.image %} bx-tabpanel--text{% endif %}">
+          <div class="bx-tabpanel-copy">
+            {% if tab.title %}<h3 class="bx-title" style="font-size: clamp(1.7rem, 1.3rem + 1.4vw, 2.4rem);">{{ t(tab.title) }}</h3>{% endif %}
+            {% if tab.description %}<p class="bx-lead">{{ t(tab.description) }}</p>{% endif %}
+            {% set points = t(tab.points_text or '').split('\n') | map('trim') | select | list %}
+            {% if points %}<ul class="bx-ticks">{% for p in points %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+            {% if tab.link_text %}<a href="{{ tab.link or '#' }}" class="btn btn-primary align-self-start">{{ t(tab.link_text) }}</a>{% endif %}
+          </div>
+          {% if tab.image %}<div class="bx-tabpanel-img">{{ bx_pic(tab.image, t(tab.title or '')) }}</div>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>

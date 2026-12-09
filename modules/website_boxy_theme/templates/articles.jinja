@@ -1,0 +1,37 @@
+{#- Articles: tips from the van as job-sheet cards. The picture in an outlined frame (or the toolbox
+    drawing), the category on a sticker across its corner, the title, a line of it, and the date and
+    reading time on a ruled foot. -#}
+{%- set articles = settings.get('articles') or [] -%}
+{%- macro bx_pic(src, alt, sizes='(max-width: 991px) 100vw, 50vw', w=1024) -%}
+{%- if (src | string).startswith('/website_boxy_theme/static/images/') %}<img src="{{ src }}" alt="{{ alt }}" loading="lazy">
+{%- else %}<img src="{{ src | image(w) }}" srcset="{{ src | image_srcset(512, 1024, 2048) }}" sizes="{{ sizes }}" alt="{{ alt }}" loading="lazy">{% endif -%}
+{%- endmacro -%}
+<section class="bx-sec">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--split">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="bx-grid bx-articles" style="--bx-cols: {{ [[articles | length, 1] | max, 3] | min }};">
+      {% for a in articles %}
+      <article class="bx-box bx-article">
+        <a href="{{ a.link or '#' }}" class="bx-article-img" tabindex="-1" aria-hidden="true">
+          {% if a.image %}{{ bx_pic(a.image, '', '(max-width: 767px) 100vw, 33vw', 512) }}{% else %}<span class="bx-article-blank"><i class="bi bi-tools"></i></span>{% endif %}
+        </a>
+        {% if a.category %}<span class="bx-tag bx-article-cat">{{ t(a.category) }}</span>{% endif %}
+        <div class="bx-article-body">
+          <h3 class="bx-h3"><a href="{{ a.link or '#' }}">{{ t(a.title or '') }}</a></h3>
+          {% if a.excerpt %}<p class="m-0">{{ t(a.excerpt) }}</p>{% endif %}
+          {% if a.date or a.reading_time %}
+          <p class="bx-article-meta">{% if a.date %}<span><i class="bi bi-calendar3" aria-hidden="true"></i>{{ t(a.date) }}</span>{% endif %}{% if a.reading_time %}<span><i class="bi bi-clock" aria-hidden="true"></i>{{ t(a.reading_time) }}</span>{% endif %}</p>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% if settings.view_all_text %}<div class="mt-5 text-center"><a href="{{ settings.view_all_link or '#' }}" class="btn bx-btn-line btn-lg">{{ t(settings.view_all_text) }}</a></div>{% endif %}
+  </div>
+</section>

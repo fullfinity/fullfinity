@@ -52,8 +52,9 @@ class TestSectionSchemaDefaultsApply(TestCase):
         )
 
     async def test_schema_defaults_sit_beneath_everything_else(self):
-        """And the ORDER: shipped defaults, a stored choice and a draft must each still win, or a
-        declared default starts overriding a decision someone actually made."""
+        """And the ORDER: a stored choice and a draft must each still win, or a declared default
+        starts overriding a decision someone actually made. A template's sample text is not a
+        layer at all: a section was created with it and stores it (see `merge_section_settings`)."""
         template = _Template(
             [
                 {"type": "switch", "id": "a", "default": True},
@@ -65,7 +66,9 @@ class TestSectionSchemaDefaultsApply(TestCase):
 
         settings = merge_section_settings(template, {"b": False}, {"c": False})
 
-        self.assertFalse(settings["a"], "a shipped default must beat the schema default")
+        self.assertTrue(
+            settings["a"], "sample text is never read at render, so the setting default applies"
+        )
         self.assertFalse(settings["b"], "a stored choice must beat both")
         self.assertFalse(settings["c"], "a draft being previewed must beat all three")
 

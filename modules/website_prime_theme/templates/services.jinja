@@ -1,56 +1,30 @@
-{#- Prime: services — what you actually do, one card per job.
-
-    A service business is chosen from this list, so each card carries the photograph or icon,
-    the plain name of the job, a sentence, an optional "from" price and a link. Price is the
-    thing a brochure theme hides and a trades site should not: a visitor comparing two
-    plumbers wants a number.
-
-    Vocabulary is the base module's (services[].title/description/icon/image/price/features/
-    button_text/button_link/featured, columns, hover_effect). -#}
-{#- A select stores its choice as text ("4"), so it is read as a number. -#}
-{%- set columns = (settings.columns | int) or 3 -%}
-<section>
-  <div class="container">
+{#- Services: soft cards with an icon well, a price set in Fraunces, ticked inclusions and a pill
+    button. The featured one is filled with the primary colour. Columns follows its setting. -#}
+{%- set services = settings.get('services') or [] -%}
+{%- set cols = (settings.columns | int) or 3 -%}
+<section class="pm-sec">
+  <div class="pm-wrap">
     {% if settings.heading or settings.subheading %}
-    <div class="prime-section-head">
-      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
-      {% if settings.subheading %}<p class="lead">{{ t(settings.subheading) }}</p>{% endif %}
-    </div>
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
     {% endif %}
-
-    <div class="row g-4">
-      {% for service in settings.services or [] %}
-      <div class="col-md-6 col-lg-{{ 12 // columns }}">
-        <div class="prime-card d-flex flex-column">
-          {% if service.image %}
-          <div class="prime-card-media">
-            <img src="{{ service.image|image(512) }}" srcset="{{ service.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 100vw, 33vw" alt="{{ t(service.title or '') }}">
-          </div>
-          {% elif service.icon %}
-          <div class="prime-icon"><i class="bi bi-{{ service.icon }}"></i></div>
-          {% endif %}
-
-          {% if service.title %}<h3 class="prime-card-title">{{ t(service.title) }}</h3>{% endif %}
-          {% if service.description %}<p>{{ t(service.description) }}</p>{% endif %}
-
-          {% if service.features %}
-          <ul class="list-unstyled mt-3 mb-0">
-            {% for feature in service.features %}
-            <li class="prime-chip mb-2"><i class="bi bi-check2"></i>{{ t(feature) }}</li>
-            {% endfor %}
-          </ul>
-          {% endif %}
-
-          <div class="d-flex align-items-center justify-content-between gap-3 mt-auto pt-3">
-            {% if service.price %}<span class="prime-contact-value">{{ service.price }}</span>{% endif %}
-            {% if service.button_text %}
-            <a class="prime-card-link ms-auto" href="{{ service.button_link or '#' }}">
-              {{ t(service.button_text) }} <i class="bi bi-arrow-right"></i>
-            </a>
-            {% endif %}
-          </div>
-        </div>
-      </div>
+    <div class="pm-grid pm-grid--{{ [cols, 4] | min }}">
+      {% for service in services %}
+      <article class="pm-card pm-service{% if settings.hover_effect %} pm-card--lift{% endif %}{% if service.featured %} pm-card--featured{% endif %}" data-pm-reveal>
+        {% if service.image %}<div class="pm-service-img"><img src="{{ service.image | image(512) }}" srcset="{{ service.image | image_srcset(512, 1024) }}" sizes="(max-width: 767px) 90vw, 30vw" alt="" loading="lazy"></div>
+        {% elif service.icon %}<span class="pm-well"><i class="bi bi-{{ service.icon }}" aria-hidden="true"></i></span>{% endif %}
+        <h3 class="pm-h3">{{ t(service.title) }}</h3>
+        {% if service.description %}<p class="pm-muted">{{ t(service.description) }}</p>{% endif %}
+        {% if service.price %}<div class="pm-price pm-price--sm"><b>{{ t(service.price) }}</b></div>{% endif %}
+        {% if service.features_text %}
+        <ul class="pm-ticks">{% for line in t(service.features_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if service.button_text %}
+        <div class="pm-card-foot"><a href="{{ service.button_link or '#' }}" class="btn {% if service.featured %}pm-btn-light{% else %}pm-btn-soft{% endif %} w-100">{{ t(service.button_text) }}</a></div>
+        {% endif %}
+      </article>
       {% endfor %}
     </div>
   </div>

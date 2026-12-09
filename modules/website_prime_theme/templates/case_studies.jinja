@@ -1,0 +1,32 @@
+{#- Case studies: programmes as arch-topped pictures (the theme's drawings in the palette's duotone, an
+    owner's photograph as it is, a botanical arch when there is none), the client in italic, the title
+    in Fraunces, the tags as soft pills and the year. -#}
+{%- set cases = settings.get('cases') or [] -%}
+<section class="pm-sec">
+  <div class="pm-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="pm-grid pm-grid--{{ [[cases | length, 1] | max, 3] | min }}">
+      {% for c in cases %}
+      {%- set img = (c.image or '') | string -%}
+      {%- set art = img.startswith('/website_prime_theme/static/images/') -%}
+      <a class="pm-case" href="{{ c.link or '#' }}" data-pm-reveal>
+        <span class="pm-arch pm-arch--wide{% if art %} pm-art{% elif not img %} pm-placeholder{% endif %}">
+          {% if art %}<img src="{{ img }}" alt="{{ t(c.image_alt or '') }}" loading="lazy">
+          {% elif img %}<img src="{{ c.image | image(1024) }}" srcset="{{ c.image | image_srcset(512, 1024) }}" sizes="(max-width: 767px) 90vw, 30vw" alt="{{ t(c.image_alt or c.title or '') }}" loading="lazy">
+          {% else %}<span class="pm-bot pm-bot--{{ (loop.index0 % 3) + 1 }}" aria-hidden="true"></span>{% endif %}
+        </span>
+        <span class="pm-case-meta">{% if c.client %}<span class="pm-role">{{ t(c.client) }}</span>{% endif %}{% if c.year %}<span class="pm-muted pm-small">{{ t(c.year) }}</span>{% endif %}</span>
+        <span class="pm-case-title">{{ t(c.title) }}</span>
+        {% if c.tags %}<span class="pm-case-tags">{% for tag in t(c.tags).split('·') if tag.strip() %}<span class="pm-badge">{{ tag.strip() }}</span>{% endfor %}</span>{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+    {% if settings.button_text %}<div class="pm-center mt-5"><a href="{{ settings.button_link or '#' }}" class="btn pm-btn-soft btn-lg">{{ t(settings.button_text) }}</a></div>{% endif %}
+  </div>
+</section>

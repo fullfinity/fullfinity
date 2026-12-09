@@ -1,32 +1,25 @@
-{#- Business Theme: Timeline — dated rows, read down one column.
-
-    Base alternates entries either side of a centre spine, which halves the measure and forces
-    every entry short. The dates take a fixed gutter instead so they line up and can be
-    scanned, which is the only thing anyone does with a timeline.
-
-    settings.get('items'), not settings.items — `settings` is a dict and Jinja resolves
-    attributes before subscripts, so `.items` is the dict's own method.
-    Vocabulary is the base module's: heading, subheading, items -> date/title/description/icon. -#}
-<section class="section-timeline py-5">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="biz-head" data-animate>
-            {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="biz-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-        <div class="biz-stack">
-            {% for item in settings.get('items') or [] %}
-            <div class="biz-row" data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
-                <div class="biz-row-date">{% if item.date %}{{ t(item.date) }}{% endif %}</div>
-                <div>
-                    <h3 class="biz-tile-title">
-                        {% if item.icon %}<i class="bi bi-{{ item.icon }} me-2" aria-hidden="true"></i>{% endif %}{{ t(item.title) }}
-                    </h3>
-                    {% if item.description %}<p class="biz-tile-text">{{ t(item.description) }}</p>{% endif %}
-                </div>
-            </div>
-            {% endfor %}
-        </div>
+{#- Timeline: the firm's history as a ruled register, the year set large in brass lining numerals. -#}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t('History') }}</span></div>
+    <div>
+      {% if settings.heading or settings.subheading %}
+      <header class="bz-head bz-head--split" data-bz-reveal>
+        {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      </header>
+      {% endif %}
+      <ol class="bz-history">
+        {% for item in settings.get('items') or [] %}
+        <li data-bz-reveal>
+          <span class="bz-date">{{ t(item.date or '') }}</span>
+          <div>
+            <h3 class="bz-h3">{% if item.icon %}<i class="bi bi-{{ item.icon }} me-2 bz-muted" style="font-size: 1rem;" aria-hidden="true"></i>{% endif %}{{ t(item.title) }}</h3>
+            {% if item.description %}<p>{{ t(item.description) }}</p>{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
     </div>
+  </div>
 </section>

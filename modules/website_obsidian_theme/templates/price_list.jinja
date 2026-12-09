@@ -1,0 +1,52 @@
+{#- Price list: fixed-price pieces of work as a numbered index, grouped under ruled kicker heads.
+    Each row: the number, the name with its description, inclusions and duration, then the price
+    set in the display face with its note beneath. A featured row carries a signal marker. -#}
+{%- set items = settings.get('items') or [] -%}
+{%- set groups = [] -%}{%- for i in items %}{% if (i.group or '') not in groups %}{% set _ = groups.append(i.group or '') %}{% endif %}{% endfor -%}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      <div>
+        {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      </div>
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
+    </div>
+    {% endif %}
+    {% set counter = namespace(n=0) %}
+    {% for group in groups %}
+    <div class="ob-prices" data-ob-reveal>
+      {% if group %}<p class="ob-prices-group">{{ t(group) }}</p>{% endif %}
+      <ol class="ob-index">
+        {% for item in items if (item.group or '') == group %}{% set counter.n = counter.n + 1 %}
+        <li class="ob-index-row ob-price-row{% if item.featured %} is-featured{% endif %}">
+          <span class="ob-num">{{ '%02d' | format(counter.n) }}</span>
+          <div class="ob-index-main">
+            <h3 class="ob-index-title">{{ t(item.name or '') }}{% if item.tag %}<span class="ob-tag ob-tag--signal">{{ t(item.tag) }}</span>{% endif %}</h3>
+            {% if item.description %}<p class="ob-muted m-0">{{ t(item.description) }}</p>{% endif %}
+            {% if item.features_text or item.duration or item.link_text %}
+            <div class="ob-price-detail">
+              {% if item.features_text %}<ul class="ob-dash ob-dash--inline">{% for line in t(item.features_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+              {% if item.duration %}<span class="ob-tag"><i class="bi bi-clock me-1" aria-hidden="true"></i>{{ t(item.duration) }}</span>{% endif %}
+              {% if item.link_text %}<a href="{{ item.link or '#' }}" class="ob-link">{{ t(item.link_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+            </div>
+            {% endif %}
+          </div>
+          <div class="ob-price-side">
+            {% if item.price %}<span class="ob-price-figure">{{ t(item.price) }}</span>{% endif %}
+            {% if item.price_note %}<span class="ob-muted">{{ t(item.price_note) }}</span>{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% endfor %}
+    {% if settings.note or settings.cta_text %}
+    <div class="ob-foot-row" data-ob-reveal>
+      {% if settings.note %}<p class="ob-muted m-0">{{ t(settings.note) }}</p>{% endif %}
+      {% if settings.cta_text %}<a href="{{ settings.cta_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.cta_text) }}<i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>

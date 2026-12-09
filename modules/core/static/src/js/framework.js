@@ -636,14 +636,72 @@ function unmount(el) {
 }
 
 // ============================================================================
+// On-demand island scripts
+// ============================================================================
+//
+// A module script that only registers islands is not a <script> on every page: the page lists
+// it in #ff-island-scripts (url, the islands it registers, the hosts whose slots it fills, the
+// islands it looks up by name), and it is imported the first time the page draws one of those
+// islands — at load, or later when markup is added. The server decides which scripts qualify
+// (engine/island_scripts.py); a script that runs code of its own stays a plain <script>.
+
+const islandScripts = (() => {
+  try {
+    return JSON.parse(document.getElementById('ff-island-scripts')?.textContent || '[]');
+  } catch (e) {
+    return [];
+  }
+})();
+const islandScriptLoads = {};
+
+function loadIslandScript(entry) {
+  if (!islandScriptLoads[entry.url]) {
+    let settle;
+    islandScriptLoads[entry.url] = new Promise((resolve) => { settle = resolve; });
+    // What it looks up by name (another module's island) must be registered before it renders;
+    // a script already on its way is not waited for, so two scripts naming each other load.
+    const deps = islandScripts.filter((other) =>
+      !islandScriptLoads[other.url]
+      && (other.islands || []).some((name) => (entry.uses || []).includes(name)));
+    Promise.all(deps.map(loadIslandScript))
+      .then(() => import(entry.url))
+      .catch((error) => console.error(`[fullfinity] Could not load ${entry.url}:`, error))
+      .finally(settle);
+  }
+  return islandScriptLoads[entry.url];
+}
+
+function loadIslandScriptsFor(names) {
+  if (!islandScripts.length || !names.size) return;
+  for (const entry of islandScripts) {
+    if (islandScriptLoads[entry.url]) continue;
+    if ((entry.islands || []).some((n) => names.has(n)) || (entry.hosts || []).some((n) => names.has(n))) {
+      loadIslandScript(entry);
+    }
+  }
+}
+
+function loadIslandScriptsIn(root) {
+  const names = new Set();
+  if (root.dataset && root.dataset.component) names.add(root.dataset.component);
+  if (root.querySelectorAll) root.querySelectorAll('[data-component]').forEach((el) => names.add(el.dataset.component));
+  loadIslandScriptsFor(names);
+}
+
+// ============================================================================
 // Auto-mount on DOM ready
 // ============================================================================
 
+function start() {
+  loadIslandScriptsIn(document);
+  mountAll();
+}
+
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', mountAll);
+  document.addEventListener('DOMContentLoaded', start);
 } else {
   // DOM already loaded
-  mountAll();
+  start();
 }
 
 // Watch for dynamically added components
@@ -651,6 +709,8 @@ const observer = new MutationObserver((mutations) => {
   for (const mutation of mutations) {
     for (const node of mutation.addedNodes) {
       if (node.nodeType === Node.ELEMENT_NODE) {
+        // An island whose script has not loaded yet: ask for it (it mounts when it registers).
+        loadIslandScriptsIn(node);
         // Check if the added node is a component
         if (node.dataset && node.dataset.component) {
           const name = node.dataset.component;
@@ -800,8 +860,10 @@ const api = {
    *
    * It sets JSON headers, serializes the body, unwraps the framework's error
    * envelope into a thrown `Error`, and returns the parsed JSON (or `null` for an
-   * empty/204 response). Any extra fetch option (`credentials`, `signal`, ...) is
-   * passed straight through — e.g. `{ credentials: 'omit' }` for public routes.
+   * empty/204 response). Any extra fetch option (`signal`, ...) is passed straight
+   * through. Never `credentials: 'omit'` on a same-origin route, public or not: the
+   * `db` cookie is how a server hosting several databases knows which one the visitor
+   * is on, and without it the route runs against no database at all.
    *
    * @param {string} path - Request URL/path
    * @param {Object} [options] - { method, body, headers, ...fetchOptions }
@@ -1033,8 +1095,11 @@ const CLOSE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="1
   + 'fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"/></svg>';
 
 function prefersReducedMotion() {
-  return typeof window !== 'undefined' && window.matchMedia
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // A close can run from a cleanup timer after its page (or a test's window) is torn down, when
+  // matchMedia answers nothing at all: no answer means no preference, never a crash mid-close.
+  const query = typeof window !== 'undefined' && window.matchMedia
+    && window.matchMedia('(prefers-reduced-motion: reduce)');
+  return Boolean(query && query.matches);
 }
 
 const TOAST_LIMIT = 5;            // open at once; the rest wait their turn
@@ -1712,6 +1777,26 @@ function SkeletonText({ lines = 3, lastWidth = '60%', class: extra = '' } = {}) 
       <div key=${i} class="ff-skeleton ff-skeleton-text"
            style=${count > 1 && i === count - 1 ? `width:${lastWidth}` : undefined}></div>`)}
   </div>`;
+}
+
+// A picture's box (`ff-skeleton-media`) shimmers until its image has loaded or failed; then it
+// is marked `is-loaded` and the box shows the picture on its own ground. `load` and `error` do
+// not bubble, so they are caught on the way down; an image already complete when the page
+// starts (from the cache) is settled by the first scan. An image an island draws later is a new
+// element, which fires its own `load`, cached or not.
+function settleMediaSkeleton(img) {
+  if (!(img instanceof HTMLImageElement)) return;
+  const box = img.closest('.ff-skeleton-media');
+  if (box) box.classList.add('is-loaded');
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('load', (e) => settleMediaSkeleton(e.target), true);
+  document.addEventListener('error', (e) => settleMediaSkeleton(e.target), true);
+  const settleComplete = () => document
+    .querySelectorAll('.ff-skeleton-media:not(.is-loaded) img')
+    .forEach((img) => { if (img.complete) settleMediaSkeleton(img); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', settleComplete);
+  else settleComplete();
 }
 
 // ============================================================================

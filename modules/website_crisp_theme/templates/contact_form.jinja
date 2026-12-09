@@ -1,82 +1,34 @@
-{#- Crisp Theme: Contact — details beside one soft panel.
-
-    This section used to hand-roll a <form> posting to /website/contact/submit with inputs
-    named from `field.id`. Three things were wrong with that: the base vocabulary has no `id`
-    on a contact field (it is label/type/required/width/options/crm_map), this pack had dropped
-    `fields` from its schema entirely so the loop iterated nothing and the form rendered as a
-    lone submit button, and going around the island meant no ALTCHA — an unprotected public
-    POST endpoint.
-
-    It now mounts the shared ContactForm island, which owns the fields, the challenge and the
-    submit, exactly as the base module does. The theme's business is the frame around it: the
-    details set quietly at left, the form on the one soft raised panel in the section.
-    Vocabulary is the base module's (inherited, no schema declared here): heading, description,
-    show_info, contact_email, phone, address, button_text, fields. -#}
-{%- set tv = theme_variables or {} -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set heading_color = tv.heading_color or '#0a2540' -%}
-{%- set text_color = tv.text_color or '#425466' -%}
+{#- Contact: the heading and the ways to reach the team on the left, the form on a glowing card on
+    the right. The form is the website's ContactForm island, so submission, spam checking and CRM
+    capture are the platform's. -#}
 {%- set show_info = settings.show_info if settings.show_info is defined else true -%}
-
-{%- macro form_panel(settings, section_id) -%}
-<div class="crisp-form-panel">
-    {# The island renders the builder-configured fields + ALTCHA and owns the submit. #}
-    <div data-component="ContactForm"
-         data-props='{{ {"sectionId": section_id, "fields": settings.fields or [], "buttonText": settings.button_text or "Send Message"} | tojson }}'></div>
-</div>
+{%- macro form(settings, section_id) -%}
+<div data-component="ContactForm"
+     data-props='{{ {"sectionId": section_id, "fields": settings.fields or [], "buttonText": settings.button_text or "Send message"} | tojson }}'></div>
 {%- endmacro -%}
-
-<section class="section-contact py-5" id="contact-section-{{ section_id }}"
-         style="background: linear-gradient(180deg, var(--theme-band) 0%, var(--theme-background) 100%);">
-  <div class="container py-4">
+<section class="cr-section cr-ground cr-contact" id="contact-section-{{ section_id }}">
+  <div class="cr-wrap">
     {% if show_info %}
-    <div class="row g-4 g-lg-5 align-items-start">
-      <div class="col-lg-5" data-animate>
-        {% if settings.heading %}
-        <h2 class="fw-bold mb-3" style="letter-spacing: -0.02em; color: {{ heading_color }};">{{ t(settings.heading) }}</h2>
-        {% endif %}
-        {% if settings.description %}
-        <p class="mb-4" style="color: {{ text_color }}; line-height: 1.7;">{{ t(settings.description) }}</p>
-        {% endif %}
-
-        <div class="crisp-channels">
-          {% if settings.contact_email %}
-          <div class="crisp-channel">
-            <span class="crisp-channel-label">{{ t('Email') }}</span>
-            <a href="mailto:{{ settings.contact_email }}" style="color: {{ secondary }};">{{ settings.contact_email }}</a>
-          </div>
-          {% endif %}
-          {% if settings.phone %}
-          <div class="crisp-channel">
-            <span class="crisp-channel-label">{{ t('Phone') }}</span>
-            <a href="tel:{{ settings.phone }}" style="color: {{ secondary }};">{{ settings.phone }}</a>
-          </div>
-          {% endif %}
-          {% if settings.address %}
-          <div class="crisp-channel">
-            <span class="crisp-channel-label">{{ t('Address') }}</span>
-            <span style="color: {{ text_color }};">{{ settings.address | nl2br }}</span>
-          </div>
-          {% endif %}
+    <div class="cr-split">
+      <div data-cr-reveal>
+        <div class="cr-head cr-head--start">
+          {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+          {% if settings.description %}<p class="cr-lead">{{ t(settings.description) }}</p>{% endif %}
+        </div>
+        <div class="cr-contact-lines">
+          {% if settings.contact_email %}<a class="cr-contact-line" href="mailto:{{ settings.contact_email }}"><span class="cr-icon"><i class="bi bi-envelope" aria-hidden="true"></i></span><span><small>{{ t('Email') }}</small>{{ settings.contact_email }}</span><i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>{% endif %}
+          {% if settings.phone %}<a class="cr-contact-line" href="tel:{{ settings.phone | replace(' ', '') }}"><span class="cr-icon"><i class="bi bi-telephone" aria-hidden="true"></i></span><span><small>{{ t('Phone') }}</small>{{ settings.phone }}</span><i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>{% endif %}
+          {% if settings.address %}<div class="cr-contact-line"><span class="cr-icon"><i class="bi bi-geo-alt" aria-hidden="true"></i></span><span><small>{{ t('Office') }}</small>{{ settings.address | nl2br }}</span></div>{% endif %}
         </div>
       </div>
-
-      <div class="col-lg-7" data-animate data-animate-delay="100">
-        {{ form_panel(settings, section_id) }}
-      </div>
+      <div class="cr-card cr-card--glow cr-form" data-cr-reveal>{{ form(settings, section_id) }}</div>
     </div>
     {% else %}
-    <div class="row justify-content-center">
-      <div class="col-lg-7 col-xl-6" data-animate>
-        {% if settings.heading %}
-        <h2 class="fw-bold mb-3 text-center" style="letter-spacing: -0.02em; color: {{ heading_color }};">{{ t(settings.heading) }}</h2>
-        {% endif %}
-        {% if settings.description %}
-        <p class="mb-4 text-center" style="color: {{ text_color }}; line-height: 1.7;">{{ t(settings.description) }}</p>
-        {% endif %}
-        {{ form_panel(settings, section_id) }}
-      </div>
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.description %}<p class="cr-lead">{{ t(settings.description) }}</p>{% endif %}
     </div>
+    <div class="cr-card cr-card--glow cr-form mx-auto" style="max-width: 720px;" data-cr-reveal>{{ form(settings, section_id) }}</div>
     {% endif %}
   </div>
 </section>

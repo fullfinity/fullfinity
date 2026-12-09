@@ -1,61 +1,37 @@
-{#- Business Theme: Contact — the shared ContactForm island.
-
-    This section used to hand-roll a <form> posting straight to /website/contact/submit. Three
-    things were wrong with it: this pack had dropped `fields` from its schema, so the field loop
-    iterated nothing and the form rendered with no inputs at all; the inputs it would have
-    rendered were named from keys the base vocabulary does not define; and going around the
-    island meant the public endpoint was reached with no ALTCHA challenge.
-
-    The island owns the fields, the challenge and the submit, exactly as the base module does.
-    This template owns the frame around it.
-    Vocabulary is the base module's (inherited): heading, description, show_info,
-    contact_email, phone, address, button_text, fields. -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#4f46e5' -%}
-{%- set secondary = tv.secondary or '#7c3aed' -%}
-{%- set heading_color = settings.heading_color or tv.heading_color or '#1f2937' -%}
-{%- set text_color = settings.subheading_color or tv.text_color or '#4b5563' -%}
-{%- set border_color = tv.border or '#e5e7eb' -%}
+{#- Contact: the office particulars as a ruled register beside the form on a card. The form is the
+    website's ContactForm island, so submission, spam checking and CRM capture are the platform's. -#}
 {%- set show_info = settings.show_info if settings.show_info is defined else true -%}
-
-{%- macro form_panel(settings, section_id) -%}
-<div class="business-form-panel">
-    <div data-component="ContactForm"
-         data-props='{{ {"sectionId": section_id, "fields": settings.fields or [], "buttonText": settings.button_text or "Send Message"} | tojson }}'></div>
+{%- macro form(settings, section_id) -%}
+<div class="bz-form" data-bz-reveal>
+  <div data-component="ContactForm"
+       data-props='{{ {"sectionId": section_id, "fields": settings.fields or [], "buttonText": settings.button_text or "Send Message"} | tojson }}'></div>
 </div>
 {%- endmacro -%}
-
-<section class="section-contact py-5 py-lg-6" id="contact-section-{{ section_id }}" style="background: var(--theme-band);">
-  <div class="container py-4">
+<section class="bz-sec" id="contact-section-{{ section_id }}">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t('Contact') }}</span></div>
     {% if show_info %}
-    <div class="row g-4 g-lg-5 align-items-start">
-      <div class="col-lg-5" data-animate>
-        {% if settings.heading %}<h2 class="fw-bold mb-3" style="color: var(--theme-heading_color); letter-spacing: -0.02em;">{{ t(settings.heading) }}</h2>{% endif %}
-        {% if settings.description %}<p class="mb-4" style="color: var(--theme-text_muted); line-height: 1.7;">{{ t(settings.description) }}</p>{% endif %}
-        <div class="contact-channels">
-          {% if settings.contact_email %}
-          <div class="contact-channel"><span class="contact-channel-label">{{ t('Email') }}</span>
-            <a href="mailto:{{ settings.contact_email }}">{{ settings.contact_email }}</a></div>
-          {% endif %}
-          {% if settings.phone %}
-          <div class="contact-channel"><span class="contact-channel-label">{{ t('Phone') }}</span>
-            <a href="tel:{{ settings.phone }}">{{ settings.phone }}</a></div>
-          {% endif %}
-          {% if settings.address %}
-          <div class="contact-channel"><span class="contact-channel-label">{{ t('Address') }}</span>
-            <span>{{ settings.address | nl2br }}</span></div>
-          {% endif %}
+    <div class="bz-contact">
+      <div data-bz-reveal>
+        <div class="bz-head mb-0">
+          {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+          {% if settings.description %}<p class="bz-lead">{{ t(settings.description) }}</p>{% endif %}
         </div>
+        <ul class="bz-offices">
+          {% if settings.address %}<li><span class="bz-label">{{ t('Office') }}</span><span>{{ settings.address | nl2br }}</span></li>{% endif %}
+          {% if settings.phone %}<li><span class="bz-label">{{ t('Telephone') }}</span><a class="bz-num" href="tel:{{ settings.phone | replace(' ', '') }}">{{ settings.phone }}</a></li>{% endif %}
+          {% if settings.contact_email %}<li><span class="bz-label">{{ t('Email') }}</span><a href="mailto:{{ settings.contact_email }}">{{ settings.contact_email }}</a></li>{% endif %}
+        </ul>
       </div>
-      <div class="col-lg-7" data-animate data-animate-delay="100">{{ form_panel(settings, section_id) }}</div>
+      {{ form(settings, section_id) }}
     </div>
     {% else %}
-    <div class="row justify-content-center">
-      <div class="col-lg-7 col-xl-6" data-animate>
-        {% if settings.heading %}<h2 class="fw-bold mb-3 text-center" style="color: var(--theme-heading_color); letter-spacing: -0.02em;">{{ t(settings.heading) }}</h2>{% endif %}
-        {% if settings.description %}<p class="mb-4 text-center" style="color: var(--theme-text_muted); line-height: 1.7;">{{ t(settings.description) }}</p>{% endif %}
-        {{ form_panel(settings, section_id) }}
+    <div>
+      <div class="bz-head" data-bz-reveal>
+        {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.description %}<p class="bz-lead">{{ t(settings.description) }}</p>{% endif %}
       </div>
+      <div style="max-width: 760px;">{{ form(settings, section_id) }}</div>
     </div>
     {% endif %}
   </div>

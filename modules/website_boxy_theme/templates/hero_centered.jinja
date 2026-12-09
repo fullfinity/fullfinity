@@ -1,52 +1,49 @@
-{#- Boxy: Centred hero — a ruled masthead band.
-
-    Still centred (the section is called Hero Centered and a site owner picking it should get
-    what the name says), but built as a masthead rather than floating text on padding: a 2px
-    rule closes the block top and bottom, the kicker sits on the upper rule, and the heading
-    runs at masthead scale in the heading face. The rules are what make it read as the top of
-    a printed page instead of a slide.
-
-    Vocabulary is the base module's: eyebrow, heading, subheading, background_image,
-    overlay_opacity, show_buttons, primary/secondary button text+link. -#}
-{%- set bg_video = settings.get('video_url')|video -%}
-{#- A video is media too: the pack's image classes, scrim and light type all key on
-    `has_bg`, so a hero with a video and no poster must not be styled as if bare. -#}
-{%- set has_bg = settings.background_image or bg_video -%}
-{%- set overlay = settings.overlay_opacity if settings.overlay_opacity is not none else 0.5 -%}
-
-<section class="position-relative overflow-hidden section-hero bx-masthead{% if has_bg %} bx-masthead-image{% endif %}"
-         {% if settings.background_image and not bg_video %}style="background-image: url('{{ settings.background_image|image(2048) }}');"{% endif %}>
-    {{ background_video(settings, scrim=0) }}
-    {% if has_bg %}
-    <div class="bx-masthead-veil" style="opacity: {{ overlay }};"></div>
-    {% endif %}
-
-    <div class="container bx-masthead-inner">
-        <div class="bx-masthead-block">
-            {# The block's own rules close the masthead, so the kicker drops the rule that
-               `.section-eyebrow` normally carries rather than stacking a second one. #}
-            {% if settings.eyebrow %}
-            <div class="section-eyebrow bx-masthead-kicker">{{ t(settings.eyebrow) }}</div>
-            {% endif %}
-
-            {% if settings.heading %}
-            <h1 class="bx-masthead-heading">{{ t(settings.heading) }}</h1>
-            {% endif %}
-
-            {% if settings.subheading %}
-            <p class="bx-masthead-sub">{{ t(settings.subheading) }}</p>
-            {% endif %}
-
-            {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-            <div class="bx-masthead-actions">
-                {% if settings.primary_button_text %}
-                <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
-                {% endif %}
-                {% if settings.secondary_button_text %}
-                <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
-                {% endif %}
-            </div>
-            {% endif %}
-        </div>
+{#- Hero, centred: the promise in heavy type, the quote button beside a big tap-to-call number, and the
+    van driving along a road under it with a sticker on the side. An owner's photograph or video takes
+    the whole section as a full-bleed background with the words over a scrim, and the van steps aside. -#}
+{%- set scrim = settings.get('overlay_opacity') -%}
+{%- if scrim is none or scrim == '' %}{% set scrim = 0.55 %}{% endif -%}
+{%- set scrim = scrim | float -%}
+{%- set bg_video = settings.get('video_url') | video -%}
+{%- set photo = settings.background_image or bg_video -%}
+{%- set phone = settings.phone or company_phone or '' -%}
+{%- set van_name = brand_name or website_name or site_name or '' -%}
+{%- set van_phone = phone -%}
+{%- macro copy() -%}
+<div class="bx-hero-copy bx-hero-copy--center">
+  {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+  {% if settings.heading %}<h1 class="bx-display">{{ t(settings.heading) }}</h1>{% endif %}
+  {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+  {% if (settings.show_buttons and settings.primary_button_text) or phone %}
+  <div class="bx-actions justify-content-center">
+    {% if settings.show_buttons and settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
+    {% if phone %}<a class="bx-call bx-call--lg" href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span><small>{{ t('Call now') }}</small>{{ phone }}</span></a>{% endif %}
+  </div>
+  {% endif %}
+  {% if settings.show_buttons and settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="bx-more">{{ t(settings.secondary_button_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+</div>
+{%- endmacro -%}
+{% if photo %}
+<section class="bx-hero bx-hero--photo">
+  <div class="bx-hero-photo"
+    {%- if settings.background_image and not bg_video %} style="background-image: linear-gradient(rgba(12, 12, 10, {{ scrim }}), rgba(12, 12, 10, {{ scrim }})), url('{{ settings.background_image | image(2048) }}');"{% endif %}>
+    {{ background_video(settings, scrim=scrim) }}
+    <div class="bx-wrap position-relative">
+      {% if settings.badge %}<span class="bx-sticker bx-sticker--hero">{{ t(settings.badge) }}</span>{% endif %}
+      {{ copy() }}
     </div>
+  </div>
+  <div class="bx-stripe" aria-hidden="true"></div>
 </section>
+{% else %}
+<section class="bx-hero bx-hero--center">
+  <div class="bx-wrap">
+    {{ copy() }}
+    <div class="bx-hero-stage">
+      {% if settings.badge %}<span class="bx-sticker bx-sticker--van">{{ t(settings.badge) }}</span>{% endif %}
+      <span class="bx-art bx-art--van"><svg viewBox="0 0 680 290" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path class="ot" d="M8 120h60M22 150h52M0 180h66" /><g transform="translate(70 10) scale(1.0)"><rect class="g n" x="30" y="236" width="550" height="14" rx="7"/><rect class="l" x="70" y="22" width="290" height="12" rx="4"/><path class="ot" d="M95 22v12"/><path class="ot" d="M135 22v12"/><path class="ot" d="M175 22v12"/><path class="ot" d="M215 22v12"/><path class="ot" d="M255 22v12"/><path class="ot" d="M295 22v12"/><path class="ot" d="M335 22v12"/><path class="o" d="M100 34v10M330 34v10"/><rect class="p" x="40" y="44" width="372" height="176" rx="16"/><path class="p" d="M404 84h86c10 0 18 5 23 13l40 62c6 8 9 16 9 26v23c0 7-5 12-12 12H404z"/><path class="l" d="M424 98h62c5 0 9 2 12 7l30 47H424z"/><path class="o" d="M412 92v128M468 164h22"/><rect class="k" x="420" y="170" width="18" height="7" rx="3"/><rect class="k" x="526" y="120" width="10" height="26" rx="4"/><rect class="l" x="548" y="176" width="14" height="16" rx="4"/><rect class="k" x="520" y="214" width="52" height="16" rx="6"/><path class="k" d="M40 178h524v28H40z"/><path class="p n" d="M48 182h14l12 10-12 10h-14l12-10zM82 182h14l12 10-12 10h-14l12-10zM116 182h14l12 10-12 10h-14l12-10zM150 182h14l12 10-12 10h-14l12-10zM184 182h14l12 10-12 10h-14l12-10zM218 182h14l12 10-12 10h-14l12-10zM252 182h14l12 10-12 10h-14l12-10zM286 182h14l12 10-12 10h-14l12-10zM320 182h14l12 10-12 10h-14l12-10zM354 182h14l12 10-12 10h-14l12-10zM388 182h14l12 10-12 10h-14l12-10zM422 182h14l12 10-12 10h-14l12-10zM456 182h14l12 10-12 10h-14l12-10zM490 182h14l12 10-12 10h-14l12-10zM524 182h14l12 10-12 10h-14l12-10z"/><path class="o" d="M40 178h524M40 206h524" fill="none"/><path class="ot" d="M62 52v118"/><text class="t" x="84" y="104" font-size="40"{% if van_name | length > 13 %} textLength="300" lengthAdjust="spacingAndGlyphs"{% endif %}>{{ van_name }}</text>{% if van_phone %}<rect class="l" x="84" y="122" width="{{ (van_phone | length) * 13 + 28 }}" height="34" rx="8"/><text class="tk" x="98" y="146" font-size="21">{{ van_phone }}</text>{% endif %}<circle class="k" cx="132" cy="224" r="36"/><circle class="l" cx="132" cy="224" r="15"/><circle class="k n" cx="132" cy="224" r="5"/><circle class="k" cx="468" cy="224" r="36"/><circle class="l" cx="468" cy="224" r="15"/><circle class="k n" cx="468" cy="224" r="5"/></g></svg></span>
+    </div>
+  </div>
+  <div class="bx-road" aria-hidden="true"></div>
+</section>
+{% endif %}

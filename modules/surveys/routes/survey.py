@@ -3,8 +3,10 @@
 public shell (``__inherit__ = "web"``), interactive via the ``SurveyTaker`` island.
 
 Three entry points, one engine:
-- ``/survey/s/{public_token}`` — the open link (anonymous, or logged-in mode).
-- ``/survey/{token}``          — a personal invitation (identifies the respondent).
+- ``/survey/s/{public_token}``    — the open link (anonymous, or logged-in mode).
+- ``/survey/{token}``             — a personal invitation (identifies the respondent).
+- ``/survey/test/{public_token}`` — a test run, for whoever builds surveys (counted nowhere;
+  see ``SurveyResponse.is_test``).
 - the matching ``/submit`` + ``/save`` + ``/upload`` POST routes.
 
 Every read/write runs under ``elevate()`` because the visitor is anonymous. The
@@ -123,6 +125,25 @@ class SurveyController(Controller):
             raise AccessError(t("This survey link is invalid."))
         return survey
 
+    async def _survey_may_test(self) -> bool:
+        """Whether the visitor builds surveys, and so may take one as a test run."""
+        return "survey_user_group" in await self._group_names()
+
+    async def _survey_tester(self):
+        """The signed-in survey builder's Contact — who a test run is filed under."""
+        env = env_ctx.get()
+        await env.user.fetch_related("contact")
+        return env.user.contact
+
+    async def _survey_test_or_refuse(self, public_token):
+        """The survey for a test-run POST route, or AccessError — same rule as its page."""
+        if not await self._survey_may_test():
+            raise AccessError(t("Only people who build surveys can test one."))
+        survey = await self._survey_by_public(public_token)
+        if not survey:
+            raise AccessError(t("This survey link is invalid."))
+        return survey
+
     # --------------------------------------------------------------- open link
     @route("/survey/s/{public_token}", methods=["GET"], auth="public", response_class=HTMLResponse)
     async def survey_take_open(self, request: Request, public_token: str):
@@ -141,8 +162,12 @@ class SurveyController(Controller):
                 sitting = await self._survey_sitting(
                     request, survey, respondent=await self._survey_logged_in_contact(survey))
             except UserError as exc:
+                # Whoever builds surveys is offered the way past the refusal that counts nothing.
+                test_url = (f"/survey/test/{public_token}"
+                            if await self._survey_may_test() else None)
                 return await self._survey_render(
-                    request, "survey_invalid.jinja", page, rc, ctx, message=str(exc))
+                    request, "survey_invalid.jinja", page, rc, ctx, message=str(exc),
+                    test_url=test_url)
             config = await survey.to_public_config(
                 submit_url=f"/survey/s/{public_token}/submit",
                 autosave_url=f"/survey/s/{public_token}/save",
@@ -173,6 +198,66 @@ class SurveyController(Controller):
                 response_token=body.get("resume_token"), ip_address=client_ip(request),
             )
         return JSONResponse({"resume_token": resp.response_token if resp else None})
+
+    # --------------------------------------------------------------- test run
+    @route("/survey/test/{public_token}", methods=["GET"], auth="public", response_class=HTMLResponse)
+    async def survey_take_test(self, request: Request, public_token: str):
+        """Take a survey as a test run — in any state, past its access mode and every module's
+        attempt rules, graded and counted nowhere. Signed-out visitors sign in first."""
+        page, rc, ctx = await self._survey_shell(request, f"survey/test/{public_token}", "Survey")
+        if rc is None:
+            return page
+        env = env_ctx.get()
+        if not (env and env.user and env.user.id):
+            return RedirectResponse(f"/login?next=/survey/test/{public_token}", status_code=303)
+        if not await self._survey_may_test():
+            return await self._survey_render(request, "survey_invalid.jinja", page, rc, ctx)
+        with elevate():
+            survey = await self._survey_by_public(public_token)
+            if not survey:
+                return await self._survey_render(request, "survey_invalid.jinja", page, rc, ctx)
+            tester = await self._survey_tester()
+            await survey.discard_finished_test_runs(tester)
+            sitting = None
+            if await survey.needs_sitting():
+                sitting = await survey.start_sitting(respondent=tester, test=True)
+            config = await survey.to_public_config(
+                submit_url=f"/survey/test/{public_token}/submit",
+                autosave_url=f"/survey/test/{public_token}/save",
+                is_open=True,
+                respondent_name=tester.name if tester else None,
+                sitting=sitting,
+            )
+        return await self._survey_render(
+            request, "survey_take.jinja", page, rc, ctx,
+            survey_title=survey.title, survey_config=config, test_run=True,
+        )
+
+    @route("/survey/test/{public_token}/submit", methods=["POST"], auth="public")
+    async def survey_submit_test(self, request: Request, public_token: str):
+        body = await request.json()
+        with elevate():
+            survey = await self._survey_test_or_refuse(public_token)
+            result = await self._survey_do_submit(request, survey, body, invite=None, test=True)
+        return JSONResponse(result)
+
+    @route("/survey/test/{public_token}/save", methods=["POST"], auth="public")
+    async def survey_save_test(self, request: Request, public_token: str):
+        body = await request.json()
+        with elevate():
+            survey = await self._survey_test_or_refuse(public_token)
+            resp = await survey.save_partial(
+                body.get("answers"), respondent=await self._survey_tester(),
+                response_token=body.get("resume_token"), test=True,
+            )
+        return JSONResponse({"resume_token": resp.response_token if resp else None})
+
+    @route("/survey/test/{public_token}/upload", methods=["POST"], auth="public")
+    async def survey_upload_test(self, request: Request, public_token: str):
+        """A file answer for a test run."""
+        with elevate():
+            survey = await self._survey_test_or_refuse(public_token)
+            return JSONResponse(await self._survey_store_upload(request, survey, test=True))
 
     # --------------------------------------------------------------- invitation
     @route("/survey/{token}", methods=["GET"], auth="public", response_class=HTMLResponse)
@@ -249,7 +334,7 @@ class SurveyController(Controller):
             await invite.fetch_related("survey")
             return JSONResponse(await self._survey_store_upload(request, invite.survey))
 
-    async def _survey_store_upload(self, request, survey) -> dict:
+    async def _survey_store_upload(self, request, survey, test=False) -> dict:
         """Store a file-answer upload as an Attachment filed against `survey`; return its id.
 
         The SurveyTaker posts the file here on selection; the returned id becomes the answer
@@ -257,7 +342,7 @@ class SurveyController(Controller):
         survey. Metered per client, refused from its declared size before parsing, and read in
         chunks that stop at the cap.
         """
-        if survey.state != "Open":
+        if survey.state != "Open" and not test:
             raise UserError(t("This survey is not currently accepting responses."))
         if await _over_limit(
             f"upload_ip:{client_ip(request) or ''}", _UPLOADS_PER_IP, _UPLOAD_WINDOW_SECONDS,
@@ -372,16 +457,19 @@ class SurveyController(Controller):
         await user.fetch_related("contact")
         return user.contact
 
-    async def _survey_do_submit(self, request, survey, body, invite=None):
-        if survey.state != "Open":
-            raise UserError("This survey is not currently accepting responses.")
+    async def _survey_do_submit(self, request, survey, body, invite=None, test=False):
+        if survey.state != "Open" and not test:
+            raise UserError(t("This survey is not currently accepting responses."))
         answers = body.get("answers") or {}
         resume_token = body.get("resume_token")
-        respondent = invite.contact if invite else await self._survey_logged_in_contact(survey)
-        email = (invite.email if invite else None) or body.get("email")
+        if test:
+            respondent, email = await self._survey_tester(), None
+        else:
+            respondent = invite.contact if invite else await self._survey_logged_in_contact(survey)
+            email = (invite.email if invite else None) or body.get("email")
         response = await survey.record_response(
             answers, respondent=respondent, invite=invite, email=email,
-            response_token=resume_token, ip_address=client_ip(request),
+            response_token=resume_token, ip_address=client_ip(request), test=test,
         )
         result = {
             "ok": True,

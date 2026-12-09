@@ -1,22 +1,21 @@
-{#- Obsidian Theme: Mega Menu - Cards -#}
-{%- set cards = settings.cards or [] -%}
-<div class="mega-menu-cards p-4" style="background: var(--theme-surface);">
-  <div class="container-fluid">
-    {% if settings.heading %}<h5 style="font-weight: 500; color: var(--theme-heading_color); margin-bottom: 1rem;">{{ t(settings.heading) }}</h5>{% endif %}
-    <div class="row g-3">
-      {% for card in cards %}
-      <div class="col-lg-3 col-md-6">
-        <a href="{{ card.url }}" class="mega-menu-card d-block p-3 text-decoration-none h-100" style="background: var(--theme-background); border: 1px solid var(--theme-border); border-radius: var(--theme-radius, 8px); transition: all var(--theme-transition);">
-          {% if card.icon %}<div class="mb-2" style="width: 40px; height: 40px; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius-xl); display: flex; align-items: center; justify-content: center;"><i class="bi bi-{{ card.icon }}" style="font-size: 1.25rem; color: var(--theme-primary);"></i></div>{% endif %}
-          <h6 style="font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.25rem;">{{ t(card.title) }}</h6>
-          {% if card.description %}<p style="font-size: 0.875rem; color: var(--theme-text_muted); margin: 0;">{{ t(card.description) }}</p>{% endif %}
-        </a>
-      </div>
+{#- Mega menu, cards: ruled tiles, each led by a square icon. A card's colour picks the icon's ground
+    from the theme's roles: primary is the signal colour, the others stay ink on the band. -#}
+{%- set colours = {'primary': 'var(--theme-primary)', 'secondary': 'var(--theme-band)', 'success': 'var(--theme-success)',
+                   'danger': 'var(--theme-danger)', 'warning': 'var(--theme-warning)', 'info': 'var(--theme-band)'} -%}
+{%- set inks = {'primary': 'var(--theme-primary-foreground)', 'secondary': 'var(--theme-heading_color)', 'success': 'var(--theme-success-foreground)',
+                'danger': 'var(--theme-danger-foreground)', 'warning': 'var(--theme-warning-foreground)', 'info': 'var(--theme-heading_color)'} -%}
+<div class="ob-mega">
+  <div class="ob-wrap">
+    {% if settings.heading %}<div class="ob-mega-head"><b>{{ t(settings.heading) }}</b></div>{% endif %}
+    <div class="ob-mega-cards" style="--ob-n: {{ [(settings.get('cards') or []) | length, 1] | max }};">
+      {% for card in settings.get('cards') or [] %}
+      <a href="{{ card.url or '#' }}" class="ob-mega-card">
+        {% if card.icon %}<span class="ob-square" style="background: {{ colours.get(card.color, 'var(--theme-band)') }}; color: {{ inks.get(card.color, 'var(--theme-heading_color)') }};"><i class="bi bi-{{ card.icon }}" aria-hidden="true"></i></span>{% endif %}
+        <b>{{ t(card.title) }}</b>
+        {% if card.description %}<span class="ob-muted">{{ t(card.description) }}</span>{% endif %}
+        <i class="bi bi-arrow-up-right ob-mega-card-arrow" aria-hidden="true"></i>
+      </a>
       {% endfor %}
     </div>
   </div>
 </div>
-<style>
-.mega-menu-cards .mega-menu-card:hover { transform: translateY(-2px); box-shadow: var(--theme-shadow, 0 4px 12px rgba(0,0,0,0.1)); }
-.mega-menu-cards .mega-menu-card:hover h6 { color: var(--theme-primary) !important; }
-</style>

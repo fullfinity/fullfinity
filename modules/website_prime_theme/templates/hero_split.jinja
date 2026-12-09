@@ -1,39 +1,37 @@
-{#- Prime: split hero — the copy, then the work.
-
-    The photograph is the argument on a service site: a stranger decides whether to phone by
-    looking at a finished job, not by reading a value proposition. So the image gets the
-    right half at full bleed inside a soft frame, and the copy carries the two actions plus
-    the credential chips this pack is built around.
-
-    Vocabulary is the base module's — eyebrow, heading, subheading, image, image_alt,
-    image_position, show_buttons, primary/secondary button text+link — because a theme varies
-    markup, never the keys a page's content is stored under. -#}
-{%- set image_left = settings.image_position == 'left' -%}
-<section class="section-hero">
-    <div class="container">
-        <div class="row align-items-center g-4 g-lg-5{% if image_left %} flex-row-reverse{% endif %}">
-            <div class="col-lg-6">
-                {% if settings.eyebrow %}<div class="prime-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-                {% if settings.heading %}<h1 class="prime-hero-title">{{ t(settings.heading) }}</h1>{% endif %}
-                {% if settings.subheading %}<p class="prime-hero-sub">{{ t(settings.subheading) }}</p>{% endif %}
-
-                {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-                <div class="prime-hero-actions">
-                    {% if settings.primary_button_text %}
-                    <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
-                    {% endif %}
-                    {% if settings.secondary_button_text %}
-                    <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-outline-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
-                    {% endif %}
-                </div>
-                {% endif %}
-            </div>
-
-            <div class="col-lg-6">
-                {% if settings.image or settings.get('video_url') %}
-                <div class="prime-hero-figure">{{ media_slot(settings, css_class='') }}</div>
-                {% endif %}
-            </div>
+{#- Hero with image: the claim beside a tall arch, a soft blob behind it and a botanical sprig over its
+    edge. The theme's drawings are coloured as a duotone of the palette; an owner's photograph or video
+    fills the arch as it is. -#}
+{%- set img = (settings.image or '') | string -%}
+{%- set art = img.startswith('/website_prime_theme/static/images/') -%}
+{%- set has_video = settings.get('video_url') | video -%}
+<section class="pm-hero">
+  <span class="pm-blob pm-blob--c pm-blob--warm" style="width: 30rem; height: 24rem; inset-inline-start: -12rem; bottom: -10rem;" aria-hidden="true"></span>
+  <div class="pm-wrap">
+    <div class="pm-hero-split{% if settings.image_position == 'left' %} pm-hero-split--flip{% endif %}">
+      <div class="pm-copy" data-pm-reveal>
+        {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h1 class="pm-display">{{ t(settings.heading) }}</h1>{% endif %}
+        {% if settings.subheading %}<p class="pm-lead mb-4">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+        <div class="pm-actions">
+          {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
+          {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn pm-btn-line btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
         </div>
+        {% endif %}
+      </div>
+      <figure class="pm-figure pm-figure--hero" data-pm-reveal>
+        <span class="pm-blob" aria-hidden="true"></span>
+        {% if has_video and has_video.kind != 'file' %}
+        <div class="pm-round">{{ media_slot(settings, css_class='') }}</div>
+        {% elif has_video %}
+        <div class="pm-arch">{{ media_slot(settings, css_class='') }}</div>
+        {% elif img and not art %}
+        <div class="pm-arch"><img src="{{ settings.image | image(1024) }}" srcset="{{ settings.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 90vw, 32rem" alt="{{ t(settings.image_alt or settings.heading or '') }}"></div>
+        {% else %}
+        <div class="pm-arch pm-art"><img src="{{ img or '/website_prime_theme/static/images/pm-studio.svg' }}" alt="{{ t(settings.image_alt or '') }}"></div>
+        {% endif %}
+        <span class="pm-bot pm-bot--2" aria-hidden="true"></span>
+      </figure>
     </div>
+  </div>
 </section>

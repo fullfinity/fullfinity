@@ -1,40 +1,34 @@
-{#- Crisp Theme: Team — people on the open grid, no cards.
-
-    Base wraps every person in a bordered card with a shadow, which is the treatment for a
-    product. A team page is a set of people: a square portrait with a soft radius, the name and
-    role under it, and space doing the separating. It reflows on its own rather than being cut
-    to a fixed four-up.
-
-    `linkedin` and `twitter` are in the shared schema and the base template drops both.
-    Vocabulary is the base module's plus this pack's `eyebrow`: heading, subheading,
-    members -> name/role/bio/image/linkedin/twitter. -#}
-<section class="section-team py-5" style="background: var(--theme-background);">
-    <div class="container py-4">
-        {% if settings.eyebrow or settings.heading or settings.subheading %}
-        <div class="mb-5" style="max-width: 42rem;" data-animate>
-            {% if settings.eyebrow %}<div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="crisp-aside-text mb-0">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        <div class="crisp-roster">
-            {% for member in settings.members or [] %}
-            <div data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
-                {% if member.image %}
-                <img src="{{ member.image|image(512) }}" srcset="{{ member.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 100vw, 33vw" alt="{{ t(member.name) }}" class="crisp-roster-photo">
-                {% endif %}
-                <h3 class="crisp-roster-name">{{ t(member.name) }}</h3>
-                {% if member.role %}<div class="crisp-roster-role">{{ t(member.role) }}</div>{% endif %}
-                {% if member.bio %}<p class="crisp-roster-bio">{{ t(member.bio) }}</p>{% endif %}
-                {% if member.linkedin or member.twitter %}
-                <div class="crisp-roster-links">
-                    {% if member.linkedin %}<a href="{{ member.linkedin }}" aria-label="{{ t('LinkedIn') }}"><i class="bi bi-linkedin"></i></a>{% endif %}
-                    {% if member.twitter %}<a href="{{ member.twitter }}" aria-label="{{ t('X') }}"><i class="bi bi-twitter-x"></i></a>{% endif %}
-                </div>
-                {% endif %}
-            </div>
-            {% endfor %}
-        </div>
+{#- Team: cards with a square photo, or the person's initials large on a gradient plate when there is
+    none, then name, role in mono, a short bio and links. -#}
+{%- set members = settings.get('members') or [] -%}
+<section class="cr-section">
+  <div class="cr-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="cr-head" data-cr-reveal>
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
+    {% endif %}
+    <div class="cr-grid" style="--cr-cols: {{ [members | length, 4] | min or 4 }};">
+      {% for member in members %}
+      <article class="cr-card cr-member" data-cr-reveal>
+        <div class="cr-member-photo">
+          {% if member.image %}<img src="{{ member.image | image(512) }}" srcset="{{ member.image | image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 100vw, 25vw" alt="{{ member.name }}" loading="lazy">
+          {% else %}<span class="cr-plate cr-plate--{{ loop.index0 % 4 }}" aria-hidden="true">{% for part in (member.name or '?').split()[:2] %}{{ part[0] | upper }}{% endfor %}</span>{% endif %}
+        </div>
+        <div class="cr-member-body">
+          <h3 class="cr-h4 m-0">{{ member.name }}</h3>
+          {% if member.role %}<p class="cr-member-role">{{ t(member.role) }}</p>{% endif %}
+          {% if member.bio %}<p class="cr-muted cr-small m-0">{{ t(member.bio) }}</p>{% endif %}
+          {% if member.linkedin or member.twitter %}
+          <div class="cr-member-links">
+            {% if member.linkedin %}<a href="{{ member.linkedin }}" target="_blank" rel="noopener" aria-label="LinkedIn"><i class="bi bi-linkedin" aria-hidden="true"></i></a>{% endif %}
+            {% if member.twitter %}<a href="{{ member.twitter }}" target="_blank" rel="noopener" aria-label="X"><i class="bi bi-twitter-x" aria-hidden="true"></i></a>{% endif %}
+          </div>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
 </section>

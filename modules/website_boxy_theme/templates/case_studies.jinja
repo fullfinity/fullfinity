@@ -1,0 +1,35 @@
+{#- Case studies: finished jobs as framed pictures with the client on a sticker, the job in heavy type,
+    the trades as chips and the year stamped in the corner. -#}
+{%- set cases = settings.get('cases') or [] -%}
+{%- macro bx_pic(src, alt, sizes='(max-width: 991px) 100vw, 50vw', w=1024) -%}
+{%- if (src | string).startswith('/website_boxy_theme/static/images/') %}<img src="{{ src }}" alt="{{ alt }}" loading="lazy">
+{%- else %}<img src="{{ src | image(w) }}" srcset="{{ src | image_srcset(512, 1024, 2048) }}" sizes="{{ sizes }}" alt="{{ alt }}" loading="lazy">{% endif -%}
+{%- endmacro -%}
+<section class="bx-sec">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--split">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="bx-grid bx-cases" style="--bx-cols: 2;">
+      {% for c in cases %}
+      <a href="{{ c.link or '#' }}" class="bx-box bx-case">
+        <span class="bx-case-img">
+          {% if c.image %}{{ bx_pic(c.image, t(c.image_alt or c.title or ''), '(max-width: 767px) 100vw, 50vw') }}{% endif %}
+          {% if c.year %}<span class="bx-case-year bx-num">{{ t(c.year) }}</span>{% endif %}
+        </span>
+        <span class="bx-case-body">
+          {% if c.client %}<span class="bx-tag bx-tag--plain">{{ t(c.client) }}</span>{% endif %}
+          <b class="bx-h3">{{ t(c.title or '') }}</b>
+          {% set tags = t(c.tags or '').split(',') | map('trim') | select | list %}
+          {% if tags %}<span class="bx-chips">{% for tg in tags %}<span>{{ tg }}</span>{% endfor %}</span>{% endif %}
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+    {% if settings.button_text %}<div class="mt-5 text-center"><a href="{{ settings.button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.button_text) }}</a></div>{% endif %}
+  </div>
+</section>

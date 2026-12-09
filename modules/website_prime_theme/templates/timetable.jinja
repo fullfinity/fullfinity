@@ -1,0 +1,50 @@
+{#- Class timetable: one column per day named in Days, each class a soft tile with its time, name,
+    level and who leads it, tinted by level. Columns wrap to three on a tablet and stack one day after
+    another on a phone. Days are matched on the words as written and shown in the reader's language,
+    line for line. A class whose day matches no column is listed under "Other days". -#}
+{%- set src_days = (settings.days_text or '').split('\n') | map('trim') | list -%}
+{%- set shown_days = t(settings.days_text or '').split('\n') | map('trim') | list -%}
+{%- set days = src_days | select | list -%}
+{%- set classes = settings.get('classes') or [] -%}
+{%- set orphans = classes | rejectattr('day', 'in', days) | list -%}
+{%- set tones = {'beginner': '', 'all levels': ' pm-class--warm', 'intermediate': ' pm-class--deep', 'advanced': ' pm-class--deep'} -%}
+{%- macro tile(item) -%}
+<div class="pm-class{{ tones.get((item.level or '') | lower, '') }}">
+  {% if item.time %}<time>{{ t(item.time) }}</time>{% endif %}
+  <b>{{ t(item.name) }}</b>
+  {% if item.level %}<span class="pm-class-level"><i class="bi bi-circle-fill" aria-hidden="true"></i>{{ t(item.level) }}</span>{% endif %}
+  {% if item.instructor %}<span>{{ t('With {name}', name=item.instructor) }}</span>{% endif %}
+  {% if item.note %}<span><em>{{ t(item.note) }}</em></span>{% endif %}
+</div>
+{%- endmacro -%}
+<section class="pm-sec pm-sec--band">
+  <div class="pm-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="pm-head" data-pm-reveal>
+      {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+      {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="pm-timetable" style="--pm-days: {{ [[days | length + (1 if orphans else 0), 1] | max, 7] | min }};" data-pm-reveal>
+      {% for day in src_days %}{% if day %}
+      <div class="pm-day">
+        <h3>{{ shown_days[loop.index0] if loop.index0 < shown_days | length and shown_days[loop.index0] else day }}</h3>
+        {% for item in classes if item.day == day %}{{ tile(item) }}{% else %}<p class="pm-day-empty m-0">{{ t('No classes') }}</p>{% endfor %}
+      </div>
+      {% endif %}{% endfor %}
+      {% if orphans %}
+      <div class="pm-day">
+        <h3>{{ t('Other days') }}</h3>
+        {% for item in orphans %}{% if item.day %}<span class="pm-small pm-muted">{{ t(item.day) }}</span>{% endif %}{{ tile(item) }}{% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% if settings.note or settings.cta_text %}
+    <div class="pm-legend">
+      {% if settings.note %}<span>{{ t(settings.note) }}</span>{% endif %}
+      {% if settings.cta_text %}<a href="{{ settings.cta_link or '#' }}" class="pm-link">{{ t(settings.cta_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>

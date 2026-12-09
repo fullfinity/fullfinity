@@ -1,0 +1,14 @@
+{#- Ticker: the studio's words scrolling across a dark stage between signal stars, at the theme's
+    Ticker Speed; still for anyone who asks for reduced motion. The run is drawn twice so the
+    loop never shows a gap, and the copy is hidden from screen readers, who hear the list once. -#}
+{%- set words = t(settings.words_text or '').split('\n') | map('trim') | select | list -%}
+{%- macro run(hidden=false) -%}
+<ul class="ob-ticker-run"{% if hidden %} aria-hidden="true"{% endif %}>
+  {% for _round in range(2) %}{% for word in words %}<li><span>{{ word }}</span><i class="ob-star" aria-hidden="true"></i></li>{% endfor %}{% endfor %}
+</ul>
+{%- endmacro -%}
+{% if words %}
+<section class="ob-ticker ob-ticker--stage ob-ticker--{{ 'md' if settings.size == 'small' else 'lg' }}{% if settings.reverse %} ob-ticker--reverse{% endif %} ob-stage" aria-label="{{ words | join(', ') }}">
+  <div class="ob-ticker-track" aria-hidden="true">{{ run(true) }}{{ run(true) }}</div>
+</section>
+{% endif %}

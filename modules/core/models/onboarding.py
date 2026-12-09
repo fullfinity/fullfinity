@@ -90,6 +90,8 @@ class OnboardingStep(Model):
     _verbose_name = "Onboarding Step"
     _name_field = "title"
     _order_by = ["sequence ASC", "id ASC"]
+    # A step we reword reaches every database where nobody edited it (shipped_revisions.json).
+    _shipped_text_fields = ("title", "description")
 
     title = Char(max_length=255, required=True, description="Title", translate=True)
     description = Text(

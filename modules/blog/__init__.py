@@ -85,3 +85,8 @@ async def pre_uninstall():
     """
     WebPageLayout = get_model("WebPageLayout")
     await WebPageLayout.filter().exclude(blog_post=None).delete()
+
+    # The Blog link `post_install` put in every site menu points at a route this module
+    # serves: left behind, it is a navigation item opening a 404 on every page of the site.
+    # Any link to /blog goes with it, archived ones included — none can lead anywhere now.
+    await get_model("WebsiteMenuItem").filter(url__eq="/blog").include_archived().delete()

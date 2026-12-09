@@ -1,36 +1,31 @@
-{#- Crisp Theme: Split CTA — the ask and the picture on one panel.
-
-    Same panel as the centred CTA, divided: the ask on one side, the image bleeding to the
-    panel's own rounded edge on the other. One object rather than a row of two, so the section
-    closes the page instead of restating the split hero.
-
-    Note `image_position` lists left before right for this section (the hero orders it the
-    other way), so the default is image-left and the test is against 'right'.
-    Vocabulary is the base module's: heading, subheading, image, image_alt, image_position,
-    show_buttons, primary/secondary button text+link. -#}
-{%- set image_left = settings.image_position != 'right' -%}
-<section class="section-cta py-5" style="background: var(--theme-background);">
-    <div class="container py-4">
-        <div class="crisp-panel crisp-cta-split{% if image_left %} crisp-hero-flip{% endif %}" data-animate>
-            <div class="crisp-cta-copy">
-                {% if settings.heading %}<h2 class="crisp-cta-title">{{ t(settings.heading) }}</h2>{% endif %}
-                {% if settings.subheading %}<p class="crisp-cta-sub">{{ t(settings.subheading) }}</p>{% endif %}
-                {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-                <div class="crisp-actions">
-                    {% if settings.primary_button_text %}
-                    <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
-                    {% endif %}
-                    {% if settings.secondary_button_text %}
-                    <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
-                    {% endif %}
-                </div>
-                {% endif %}
-            </div>
-            <div class="crisp-cta-figure">
-                {% if settings.image %}
-                <img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}">
-                {% endif %}
-            </div>
+{#- Call to action with image: one gradient-edged card, the copy on one side and the product in a
+    window bleeding off the other. Without an image the window draws a small chart. -#}
+<section class="cr-section cr-section--tight">
+  <div class="cr-wrap">
+    <div class="cr-card cr-card--glow cr-cta-split{% if settings.image_position == 'right' %} cr-cta-split--flip{% endif %}" data-cr-reveal>
+      <div class="cr-cta-split-media">
+        <div class="cr-window">
+          <div class="cr-app-bar"><span class="cr-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+          {% if settings.image %}
+          <div class="cr-window-media"><img src="{{ settings.image | image(1024) }}" srcset="{{ settings.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" loading="lazy"></div>
+          {% else %}
+          <div class="cr-mini" aria-hidden="true">
+            <span class="cr-sk cr-sk--strong" style="--w: 34%;"></span>
+            <div class="cr-mini-bars"><i style="--h: 34%;"></i><i style="--h: 48%;"></i><i style="--h: 42%;"></i><i style="--h: 60%;"></i><i style="--h: 56%;"></i><i class="is-on" style="--h: 88%;"></i></div>
+          </div>
+          {% endif %}
         </div>
+      </div>
+      <div class="cr-cta-split-copy">
+        {% if settings.heading %}<h2 class="cr-title cr-title--sm">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+        <div class="cr-actions">
+          {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary cr-shine">{{ t(settings.primary_button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+          {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="cr-link">{{ t(settings.secondary_button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+        </div>
+        {% endif %}
+      </div>
     </div>
+  </div>
 </section>

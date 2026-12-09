@@ -57,10 +57,6 @@ def _manifest(module_dir):
         return yaml.safe_load(fh) or {}
 
 
-def _dotted(module_dir):
-    return module_dir.replace("/", ".")
-
-
 class TestSeedReferenceResolution(TestCase):
     async def test_seed_identifier_references_resolve(self):
         modules = {}
@@ -72,7 +68,7 @@ class TestSeedReferenceResolution(TestCase):
 
         # Each module's own declarations, keyed by module identifier.
         declared = {
-            identifier: set(_module_identifier_index(_dotted(module_dir)))
+            identifier: set(_module_identifier_index(module_dir))
             for identifier, (module_dir, _deps) in modules.items()
         }
 
@@ -126,7 +122,7 @@ class TestSeedReferenceResolution(TestCase):
     async def test_identifier_index_spans_every_seed_subdirectory(self):
         """The index has to cover every directory the importer reads, or a reference into
         one of them (data/, security/, templates/, demo/) still resolves only by luck."""
-        index = _module_identifier_index("fullfinity.modules.core")
+        index = _module_identifier_index("fullfinity/modules/core")
         covered = {os.path.basename(os.path.dirname(path)) for path in index.values()}
         expected = {
             subdir

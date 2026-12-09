@@ -57,3 +57,47 @@ class TestGatesScanConfiguredRoots(TestCase):
             any("not_a_category" in v for v in violations),
             f"the manifest gate never read a module in a configured root: {violations}",
         )
+
+    async def test_a_module_of_ones_own_says_who_built_it_and_may_skip_the_icon(self):
+        """To the people using a server every tile in Apps is the product, so a module someone
+        else built must name its publisher. The icon binds only modules we ship (Apps gives any
+        other a default), and a licence key is how a module outside the product states its
+        licence (fullfinity/fullfinity#327)."""
+        from fullfinity.engine.manifest_gate import check_manifests
+
+        _folder, module = self._external_module()
+        path = os.path.join(module, "manifest.yaml")
+        base = ("name: Probe\nidentifier: probe_external_module\ncategory: module_category_tools\n"
+                "requires_engine: 1\nlicense: MIT\n")
+        with open(path, "w") as fh:
+            fh.write(base + "publisher: Acme Consulting\n")
+        self.assertEqual(check_manifests(".", only_module="probe_external_module"), [])
+        with open(path, "w") as fh:
+            fh.write(base)
+        self.assertTrue(any("'publisher'" in v for v in check_manifests(".", only_module="probe_external_module")))
+
+    async def test_a_shipped_module_still_needs_them(self):
+        from fullfinity.engine.manifest_gate import _first_party
+
+        self.assertTrue(_first_party("fullfinity/modules/core/manifest.yaml", "."))
+        _folder, module = self._external_module()
+        self.assertFalse(_first_party(os.path.join(module, "manifest.yaml"), "."))
+
+
+class TestAppsSaysWhoBuiltAModule(TestCase):
+    """To the people using a server every tile in Apps is the product, so a module somebody else
+    built says so: "by <publisher>" and a Custom badge; ours says neither (fullfinity/fullfinity#327)."""
+
+    async def test_ours_and_theirs_read_differently(self):
+        from fullfinity.engine.base import get_model
+
+        Module = get_model("Module")
+        core = await Module.filter(identifier="core").first()
+        await core._compute_made_by()
+        self.assertEqual((core.first_party, core.made_by, core.custom_label), (True, "", ""))
+
+        core.path = os.path.join(tempfile.mkdtemp(), "acme_module")
+        core.publisher = "Acme Consulting"
+        await core._compute_made_by()
+        self.assertEqual((core.first_party, core.made_by, core.custom_label),
+                         (False, "by Acme Consulting", "Custom"))

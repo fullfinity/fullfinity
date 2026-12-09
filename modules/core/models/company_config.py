@@ -116,11 +116,7 @@ class CompanyConfig(Model):
                     create_data["company"] = company_id  # ORM handles int -> related instance
                 await cls.create(**create_data)
 
-        # Invalidate cache for this key
-        env = env_ctx.get()
-        if hasattr(env, "_company_config_cache"):
-            cache_key = (key, company_id)
-            env._company_config_cache.pop(cache_key, None)
+        _forget_cached(key, company_id)
         # A setting can gate what a screen shows (`visible_setting` on a menu, a field or a
         # settings row is resolved per request against these values), so the browsers must
         # stop reusing the payloads they cached under the previous configuration.
@@ -154,9 +150,7 @@ class CompanyConfig(Model):
         # back its old value for the rest of the env's life: the row is gone from the table
         # while every reader still sees it set. That's the read path for "leave blank to use
         # the default", so a stale hit means clearing a setting silently does nothing.
-        env = env_ctx.get()
-        if hasattr(env, "_company_config_cache"):
-            env._company_config_cache.pop((key, company_id), None)
+        _forget_cached(key, company_id)
         # Clearing a setting can reveal or hide a gated menu/field just as setting it can.
         from fullfinity.engine.cache_version import bump_ui_metadata_version
 
@@ -259,3 +253,22 @@ class CompanyConfig(Model):
             return json.loads(value)
         except (json.JSONDecodeError, TypeError):
             return value
+
+
+def _forget_cached(key, company_id):
+    """Drop the cached reads a write to (key, company_id) makes wrong.
+
+    A company with no value of its own reads the shared one (stored with no company) and
+    that answer is cached under the COMPANY's key. So a write to one company's value stales
+    only that company's entry, but a write to the shared value stales every company's that
+    fell back to it — dropping only the shared entry left them reading the old value for the
+    rest of the request.
+    """
+    cache = getattr(env_ctx.get(), "_company_config_cache", None)  # absent until the first read
+    if not cache:
+        return
+    if company_id:
+        cache.pop((key, company_id), None)
+        return
+    for cached_key in [k for k in cache if k[0] == key]:
+        del cache[cached_key]

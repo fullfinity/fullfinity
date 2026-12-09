@@ -1,0 +1,33 @@
+{#- Articles: the resources and blog row. The first article leads, wide, with its picture in a window;
+    the rest are cards beneath. Each card: category chip, title, excerpt, and the date and reading
+    time in mono. Without a picture the card draws a soft gradient panel with the dot grid. -#}
+{%- set articles = settings.get('articles') or [] -%}
+<section class="cr-section">
+  <div class="cr-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading or settings.view_all_text %}
+    <div class="cr-head-row" data-cr-reveal>
+      <div class="cr-head cr-head--start">
+        {% if settings.eyebrow %}<span class="cr-label">{{ t(settings.eyebrow) }}</span>{% endif %}
+        {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      </div>
+      {% if settings.view_all_text %}<a href="{{ settings.view_all_link or '#' }}" class="btn btn-outline-dark">{{ t(settings.view_all_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+    </div>
+    {% endif %}
+    <div class="cr-articles">
+      {% for a in articles %}
+      <a href="{{ a.link or '#' }}" class="cr-card cr-card--lift cr-article{% if loop.first %} cr-article--lead{% endif %}" data-cr-reveal>
+        <div class="cr-article-media">
+          {% if a.image %}<img src="{{ a.image | image(1024) }}" srcset="{{ a.image | image_srcset(512, 1024) }}" sizes="(max-width: 767px) 100vw, 50vw" alt="" loading="lazy">{% else %}<span class="cr-article-art" aria-hidden="true"></span>{% endif %}
+        </div>
+        <div class="cr-article-body">
+          {% if a.category %}<span class="cr-chip">{{ t(a.category) }}</span>{% endif %}
+          <h3 class="cr-h3 m-0">{{ t(a.title or '') }}</h3>
+          {% if a.excerpt %}<p class="cr-muted m-0">{{ t(a.excerpt) }}</p>{% endif %}
+          {% if a.date or a.reading_time %}<p class="cr-article-meta">{% if a.date %}<span>{{ t(a.date) }}</span>{% endif %}{% if a.reading_time %}<span>{{ t(a.reading_time) }}</span>{% endif %}</p>{% endif %}
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>

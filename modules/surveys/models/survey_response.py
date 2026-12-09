@@ -74,6 +74,11 @@ class SurveyResponse(Model):
     # every question with no clock.
     question_ids = JSON(readonly=True, description="Questions Asked")
     deadline = Datetime(readonly=True, description="Time Runs Out")
+    # A test run: someone who builds surveys trying this one (see `Survey.action_test_run`).
+    # It is graded like any response but counts nowhere — not in the survey's results,
+    # exports or one-response rule, and no module acts on it (no lead, no course progress, no
+    # certificate) — so a quiz can be tried before, and while, it is live.
+    is_test = Boolean(default=False, readonly=True, index=True, description="Test Run")
 
     def asked(self, rows):
         """The survey rows this response answers: the drawn questions in their drawn order, or

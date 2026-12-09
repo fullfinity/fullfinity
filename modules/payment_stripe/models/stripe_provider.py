@@ -1092,6 +1092,40 @@ class StripeIntegration(Model):
         session = await self._stripe_request("POST", "/v1/checkout/sessions", data=session_data)
         return {"redirect_url": session["url"], "reference": session["id"]}
 
+    async def finalize_setup_session(self, session_reference: str, contact, company) -> dict:
+        """Resolve the saved card + customer from a completed setup Checkout
+        session so a PaymentToken can be created. (Removed by mistake once, which left every
+        card saved through Stripe unstored without an error: #373.)"""
+        if not await self._is_stripe():
+            return await super().finalize_setup_session(session_reference, contact, company)
+        if not session_reference:
+            return {}
+
+        session = await self._stripe_request("GET", f"/v1/checkout/sessions/{session_reference}")
+        setup_intent_id = session.get("setup_intent")
+        customer_id = session.get("customer")
+        if not setup_intent_id:
+            return {}
+        si = await self._stripe_request("GET", f"/v1/setup_intents/{setup_intent_id}")
+        payment_method_id = si.get("payment_method")
+        customer_id = customer_id or si.get("customer")
+        if not payment_method_id or not customer_id:
+            return {}
+
+        pm = await self._stripe_request("GET", f"/v1/payment_methods/{payment_method_id}")
+        card = pm.get("card") or {}
+        return {
+            "token_reference": payment_method_id,
+            "payment_method_type": pm.get("type"),
+            "payment_method_details": {
+                "brand": card.get("brand"),
+                "last4": card.get("last4"),
+                "exp_month": card.get("exp_month"),
+                "exp_year": card.get("exp_year"),
+                "stripe_customer": customer_id,
+            },
+        }
+
     async def billing_details(self, session_reference: str) -> dict:
         """The billing address and tax IDs of the Stripe Customer behind a Checkout session
         (`cs_…`) or a PaymentIntent (`pi_…`).

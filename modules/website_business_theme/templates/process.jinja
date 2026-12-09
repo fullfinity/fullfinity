@@ -1,48 +1,25 @@
-{#- Business Theme: Process — wide numbered rows.
-
-    Base sets steps as columns, which caps each one at a sentence. An enterprise process needs
-    room to explain itself, so each step is a full-width row with an oversized gradient numeral
-    in a fixed gutter — the numbers line up and can be scanned, and the copy has real space.
-
-    `show_numbers` drops the numeral; `show_connectors` closes the rows up into one stack
-    rather than separating them.
-    Vocabulary is the base module's: heading, subheading, layout, show_numbers,
-    show_connectors, steps -> title/description/icon. -#}
-<section class="section-process py-5">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="biz-head" data-animate>
-            {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="biz-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-        {% if settings.layout == 'horizontal' %}
-        {# Horizontal keeps the numeral and the elevation but sets the steps as columns. #}
-        <div class="biz-bento biz-steps-across">
-            {% for step in settings.steps or [] %}
-            <div class="biz-tile" data-animate data-animate-delay="{{ (loop.index0 % 4) * 60 }}">
-                {% if settings.show_numbers %}<div class="biz-row-number mb-2">{{ '%02d' % loop.index }}</div>
-                {% elif step.icon %}<div class="biz-tile-icon"><i class="bi bi-{{ step.icon }}" aria-hidden="true"></i></div>{% endif %}
-                <h3 class="biz-tile-title">{{ t(step.title) }}</h3>
-                {% if step.description %}<p class="biz-tile-text">{{ t(step.description) }}</p>{% endif %}
-            </div>
-            {% endfor %}
-        </div>
-        {% else %}
-        <div class="biz-stack" {% if settings.show_connectors %}style="gap: 0.5rem;"{% endif %}>
-            {% for step in settings.steps or [] %}
-            <div class="biz-row" data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
-                <div>
-                    {% if settings.show_numbers %}<div class="biz-row-number">{{ '%02d' % loop.index }}</div>
-                    {% elif step.icon %}<div class="biz-tile-icon"><i class="bi bi-{{ step.icon }}" aria-hidden="true"></i></div>{% endif %}
-                </div>
-                <div>
-                    <h3 class="biz-tile-title">{{ t(step.title) }}</h3>
-                    {% if step.description %}<p class="biz-tile-text">{{ t(step.description) }}</p>{% endif %}
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
+{#- Process: numbered stations on one hairline (horizontal), or a ruled column (vertical). -#}
+{%- set steps = settings.get('steps') or [] -%}
+{%- set vertical = settings.layout == 'vertical' -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t('Procedure') }}</span></div>
+    <div>
+      {% if settings.heading or settings.subheading %}
+      <header class="bz-head bz-head--split" data-bz-reveal>
+        {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      </header>
+      {% endif %}
+      <ol class="bz-steps {% if vertical %}bz-steps--v{% else %}bz-steps--h{% if settings.show_connectors %} bz-steps--join{% endif %}{% endif %}" style="--bz-n: {{ [steps | length, 1] | max }};">
+        {% for step in steps %}
+        <li class="bz-step" data-bz-reveal>
+          <span class="bz-step-no">{% if settings.show_numbers %}{{ loop.index }}{% else %}<i class="bi bi-{{ step.icon or 'dot' }}" aria-hidden="true"></i>{% endif %}</span>
+          <h3 class="bz-h4">{{ t(step.title) }}</h3>
+          {% if step.description %}<p>{{ t(step.description) }}</p>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
     </div>
+  </div>
 </section>

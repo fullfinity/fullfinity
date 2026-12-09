@@ -1,46 +1,45 @@
-{#- Prime: the poster hero — the work fills the screen, the copy sits in the corner.
-
-    Deliberately NOT the centred stack every other pack uses. A centred headline over a
-    photograph is a brochure cover: it says "we are a brand". A service business is selling
-    a job, so the photograph is given the whole frame at close to screen height and the copy
-    is pushed to the bottom-left corner over a gradient that darkens only that corner — the
-    picture stays legible as a picture, and the eye lands on the buttons last.
-
-    The gradient does the scrim's job better than a flat wash here: a full-frame photograph
-    under an even 50% black is a grey rectangle, while a corner ramp keeps the far side of
-    the image bright and still gives white type its contrast.
-
-    Same six settings as every other pack's centred hero (eyebrow, heading, subheading, two
-    buttons, background_image, overlay_opacity) — a page that switches to this theme keeps
-    everything it had, and switches away with nothing lost. -#}
-{%- set bg_video = settings.get('video_url')|video -%}
-{#- A video is media too: the pack's image classes, scrim and light type all key on
-    `has_bg`, so a hero with a video and no poster must not be styled as if bare. -#}
-{%- set has_bg = settings.background_image or bg_video -%}
-{%- set overlay = settings.overlay_opacity if settings.overlay_opacity is not none else 0.55 -%}
-<section class="position-relative overflow-hidden section-hero prime-poster{% if has_bg %} prime-hero-image{% endif %}"
-         {% if settings.background_image and not bg_video %}style="background-image: url('{{ settings.background_image|image(2048) }}');"{% endif %}>
-    {{ background_video(settings, scrim=0) }}
-    {% if has_bg %}
-    <div class="prime-ramp" style="opacity: {{ overlay }};"></div>
-    {% endif %}
-
-    <div class="container prime-hero-inner">
-        <div class="prime-poster-copy">
-            {% if settings.eyebrow %}<div class="prime-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h1 class="prime-hero-title">{{ t(settings.heading) }}</h1>{% endif %}
-            {% if settings.subheading %}<p class="prime-hero-sub">{{ t(settings.subheading) }}</p>{% endif %}
-
-            {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-            <div class="prime-hero-actions">
-                {% if settings.primary_button_text %}
-                <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
-                {% endif %}
-                {% if settings.secondary_button_text %}
-                <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-outline-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
-                {% endif %}
-            </div>
-            {% endif %}
-        </div>
-    </div>
+{#- Hero, centred: the claim in Fraunces on the sand page with soft blobs and botanical drawings around
+    it, and beneath it a row of three arches, the middle one taller, looking into the studio. An owner's
+    photograph (or video) turns it into a full-bleed picture with the words over a gentle scrim. -#}
+{%- set scrim = settings.get('overlay_opacity') -%}
+{%- if scrim is none or scrim == '' %}{% set scrim = 0.45 %}{% endif -%}
+{%- set scrim = scrim | float -%}
+{%- set bg_video = settings.get('video_url') | video -%}
+{%- set photo = settings.background_image or bg_video -%}
+{%- macro copy() -%}
+<div class="pm-hero-center" data-pm-reveal>
+  {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+  {% if settings.heading %}<h1 class="pm-display">{{ t(settings.heading) }}</h1>{% endif %}
+  {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+  {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+  <div class="pm-actions">
+    {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
+    {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn pm-btn-soft btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{%- endmacro -%}
+{% if photo %}
+<section class="pm-hero pm-hero--photo">
+  <div class="pm-hero-photo"
+    {%- if settings.background_image and not bg_video %} style="background-image: linear-gradient(rgba(12, 16, 13, {{ scrim }}), rgba(12, 16, 13, {{ scrim }})), url('{{ settings.background_image | image(2048) }}');"{% endif %}>
+    {{ background_video(settings, scrim=scrim) }}
+    <div class="pm-wrap">{{ copy() }}</div>
+  </div>
 </section>
+{% else %}
+<section class="pm-hero">
+  <span class="pm-blob pm-blob--hero1" aria-hidden="true"></span>
+  <span class="pm-blob pm-blob--b pm-blob--warm pm-blob--hero2" aria-hidden="true"></span>
+  <span class="pm-bot pm-bot--hero" aria-hidden="true"></span>
+  <span class="pm-bot pm-bot--3 pm-bot--flip pm-bot--hero2" aria-hidden="true"></span>
+  <div class="pm-wrap">
+    {{ copy() }}
+    <div class="pm-arches" aria-hidden="true" data-pm-reveal>
+      <span class="pm-arch pm-art"><img src="/website_prime_theme/static/images/pm-tea.svg" alt=""></span>
+      <span class="pm-arch pm-art"><img src="/website_prime_theme/static/images/pm-studio.svg" alt=""></span>
+      <span class="pm-arch pm-art"><img src="/website_prime_theme/static/images/pm-courtyard.svg" alt=""></span>
+    </div>
+  </div>
+</section>
+{% endif %}

@@ -1,31 +1,15 @@
-{#- Business Theme: Stats — oversized gradient numerals on a band.
-
-    The loudest thing this pack does, and deliberately: an enterprise page leads with proof at
-    scale, on this pack's dark band so the row reads as its own chapter.
-
-    No `biz-band` here. `.section-stats` already carries `background: var(--theme-bg-dark)` in
-    this pack's stylesheet, and — because it is a dark band — it also forces its headings and
-    paragraphs white with `!important`. Putting a light band on the same element wins the
-    background and leaves that white text on it: the heading and sub simply vanish. The
-    figures take a solid light fill here rather than the gradient, which is unreadable at
-    this weight on a dark ground.
-
-    Vocabulary is the base module's: heading, stats -> value/label. -#}
-<section class="section-stats py-5">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="biz-head biz-head-center" data-animate>
-            <h2 class="biz-title">{{ t(settings.heading) }}</h2>
-            {% if settings.subheading %}<p class="biz-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-        <div class="biz-figures" data-animate>
-            {% for stat in settings.stats or [] %}
-            <div>
-                <div class="biz-figure-value">{{ stat.value }}</div>
-                {% if stat.label %}<div class="biz-figure-label">{{ t(stat.label) }}</div>{% endif %}
-            </div>
-            {% endfor %}
-        </div>
+{#- Figures: a ledger line. Large lining numerals in the serif between hairlines, labels in small caps. -#}
+{%- set stats = settings.get('stats') or [] -%}
+<section class="bz-sec bz-sec--tight">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t('Figures') }}</span></div>
+    <div>
+      {% if settings.heading or settings.subheading %}<header class="bz-head bz-head--split" data-bz-reveal>{% if settings.heading %}<h2 class="bz-title bz-title--sm">{{ t(settings.heading) }}</h2>{% endif %}{% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}</header>{% endif %}
+      <div class="bz-figures" style="--bz-n: {{ [[stats | length, 1] | max, 5] | min }};" data-bz-reveal>
+        {% for stat in stats %}
+        <div class="bz-figure"><b>{{ t(stat.value) }}</b><span class="bz-label">{{ t(stat.label) }}</span></div>
+        {% endfor %}
+      </div>
     </div>
+  </div>
 </section>

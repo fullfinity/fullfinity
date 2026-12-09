@@ -1,0 +1,49 @@
+{#- Timetable: the week's open visit windows, one outlined column per day in the order Days lists them,
+    each slot a ticket with its time, the job, a sticker for how many are left and who is on it. A slot
+    whose Day matches the source text of a line is listed under it; the day names shown are translated,
+    line for line. Slots on a day not listed go under "Other days". On a phone the days stack. -#}
+{%- set days = (settings.days_text or '').split('\n') | map('trim') | select | list -%}
+{%- set shown_days = t(settings.days_text or '').split('\n') | map('trim') | select | list -%}
+{%- if shown_days | length != days | length %}{% set shown_days = days %}{% endif -%}
+{%- set classes = settings.get('classes') or [] -%}
+{%- set others = [] -%}{%- for c in classes %}{% if (c.day or '') not in days %}{% set _ = others.append(c) %}{% endif %}{% endfor -%}
+{%- macro slot(c) -%}
+<li class="bx-ticket">
+  {% if c.time %}<b class="bx-num">{{ t(c.time) }}</b>{% endif %}
+  {% if c.name %}<span class="bx-ticket-name">{{ t(c.name) }}</span>{% endif %}
+  {% if c.level %}<span class="bx-ticket-level">{{ t(c.level) }}</span>{% endif %}
+  {% if c.instructor %}<small><i class="bi bi-person-fill" aria-hidden="true"></i>{{ t(c.instructor) }}</small>{% endif %}
+  {% if c.note %}<small class="bx-muted">{{ t(c.note) }}</small>{% endif %}
+</li>
+{%- endmacro -%}
+<section class="bx-sec">
+  <div class="bx-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <header class="bx-head bx-head--center">
+      {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </header>
+    {% endif %}
+    <div class="bx-week" style="--bx-n: {{ [[days | length + (1 if others else 0), 1] | max, 7] | min }};">
+      {% for day in days %}{% set day_index = loop.index0 %}
+      <div class="bx-day">
+        <h3 class="bx-day-name">{{ shown_days[day_index] }}</h3>
+        <ul>{% for c in classes if (c.day or '') == day %}{{ slot(c) }}{% else %}<li class="bx-ticket bx-ticket--none">{{ t('No open slots') }}</li>{% endfor %}</ul>
+      </div>
+      {% endfor %}
+      {% if others %}
+      <div class="bx-day">
+        <h3 class="bx-day-name">{{ t('Other days') }}</h3>
+        <ul>{% for c in others %}{{ slot(c) }}{% endfor %}</ul>
+      </div>
+      {% endif %}
+    </div>
+    {% if settings.note or settings.cta_text %}
+    <div class="bx-svc-foot">
+      {% if settings.note %}<p class="m-0 bx-muted"><i class="bi bi-info-square-fill me-2" aria-hidden="true"></i>{{ t(settings.note) }}</p>{% endif %}
+      {% if settings.cta_text %}<a href="{{ settings.cta_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.cta_text) }}</a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>

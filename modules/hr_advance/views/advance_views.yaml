@@ -1,0 +1,294 @@
+- data_type: UiView
+  name: advance_movement_list_view
+  identifier: advance_movement_list_view
+  type: List
+  model: AdvanceMovement
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: date
+    - type: field
+      name: kind
+      properties:
+        widget: Badge
+        variant: light
+        colors: {Opening Balance: gray, Disbursement: blue, Payroll Deduction: teal, Expense Settlement: violet, Repayment: green, Write-off: red}
+    - type: field
+      name: payment
+      properties:
+        default_hidden: true
+    - type: field
+      name: journal_entry
+      properties:
+        default_hidden: true
+    - type: field
+      name: amount
+      properties:
+        fw: 600
+    card:
+    - type: group
+      anchor: card_movement
+      properties:
+        justify: space-between
+      content:
+      - type: field
+        name: kind
+        properties:
+          widget: Badge
+          variant: light
+          colors: {Opening Balance: gray, Disbursement: blue, Payroll Deduction: teal, Expense Settlement: violet, Repayment: green, Write-off: red}
+      - type: field
+        name: amount
+        properties:
+          fw: 700
+    - type: field
+      name: date
+      properties:
+        c: dimmed
+        size: sm
+
+- data_type: UiView
+  name: employee_advance_list_view
+  identifier: employee_advance_list_view
+  type: List
+  model: EmployeeAdvance
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: reference
+      properties:
+        fw: 600
+    - type: field
+      name: employee
+    - type: field
+      name: kind
+    - type: field
+      name: date
+    - type: field
+      name: amount
+    - type: field
+      name: outstanding
+      properties:
+        fw: 600
+    - type: field
+      name: due_date
+      properties:
+        default_hidden: true
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        variant: dot
+        colors: {Draft: gray, Approved: blue, Open: orange, Settled: green, Written Off: grape, Cancelled: red}
+
+- data_type: UiView
+  name: employee_advance_search_view
+  identifier: employee_advance_search_view
+  type: Search
+  model: EmployeeAdvance
+  arch:
+  - description: To Approve
+    type: filter
+    identifier: hr_advance_to_approve_filter
+    filter: (Q(state='Draft') & Q(is_opening_balance=False))
+  - description: To Pay Out
+    type: filter
+    identifier: hr_advance_to_pay_filter
+    filter: (Q(state='Approved'))
+  - description: Open
+    type: filter
+    identifier: hr_advance_open_filter
+    filter: (Q(state='Open'))
+  - description: Overdue
+    type: filter
+    identifier: hr_advance_overdue_filter
+    filter: (Q(state='Open') & Q(due_date__lt=D('today')))
+  - description: My Advances
+    type: filter
+    identifier: hr_advance_mine_filter
+    filter: (Q(employee__user__id=uid))
+  - type: browsepanel
+    name: state
+    description: Status
+  - type: group
+    identifier: hr_advance_group_kind
+    name: kind
+    description: Kind
+  - type: group
+    identifier: hr_advance_group_employee
+    name: employee
+    description: Employee
+  - type: group
+    identifier: hr_advance_group_state
+    name: state
+    description: Status
+
+- data_type: UiView
+  name: employee_advance_form_view
+  identifier: employee_advance_form_view
+  type: Form
+  model: EmployeeAdvance
+  arch:
+  - type: actionButton
+    anchor: action_approve
+    properties:
+      icon: Check
+      method: action_approve
+      visible: Q(can_approve=True) & Q(is_opening_balance=False)
+      primary: true
+      hint: Click on Approve to agree to this advance, so it can be paid out.
+  - type: actionButton
+    anchor: action_disburse
+    properties:
+      label: Pay Out
+      icon: Banknote
+      method: action_disburse
+      visible: Q(state='Approved')
+      groups: [hr_manager]
+      primary: true
+      hint: Click on Pay Out to pay the advance to the employee from the bank and open it for recovery.
+  - type: actionButton
+    anchor: action_record_opening_balance
+    properties:
+      icon: BookOpen
+      method: action_record_opening_balance
+      visible: Q(state='Draft') & Q(is_opening_balance=True)
+      groups: [hr_manager]
+      primary: true
+      hint: Click on Record Opening Balance to open this advance with the amount still owed on the cut-over date, without a payment.
+  - type: actionButton
+    anchor: action_record_repayment
+    properties:
+      icon: HandCoins
+      method: action_record_repayment
+      visible: Q(state='Open')
+      groups: [hr_manager]
+      hint: Click on Record Repayment when the employee pays money back.
+  - type: actionButton
+    anchor: action_write_off
+    properties:
+      icon: Ban
+      method: action_write_off
+      visible: Q(state='Open')
+      groups: [hr_manager]
+      confirm: Write off everything still owed on this advance? It is booked as an expense and the advance closes.
+      hint: Click on Write Off to stop recovering this advance and book what is still owed as an expense.
+  - type: actionButton
+    anchor: action_reset_to_draft
+    properties:
+      icon: RotateCcw
+      method: action_reset_to_draft
+      visible: Q(state__in=['Approved', 'Cancelled'])
+      hint: Click on Reset to Draft to change the advance before it is paid out.
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: X
+      method: action_cancel
+      visible: Q(state__in=['Draft', 'Approved'])
+      hint: Click on Cancel to withdraw this advance before anything is paid out.
+  - type: linkButton
+    name: disbursement_payment
+    properties:
+      label: Payment
+      icon: Banknote
+      method: action_view_disbursement
+      groups:
+      - invoicing_user
+      visible: Q(disbursement_payment__isnull=False)
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Approved: blue
+        Open: orange
+        Settled: green
+        Written Off: grape
+        Cancelled: red
+  - type: statusbar
+    name: is_opening_balance
+    properties:
+      visible: Q(is_opening_balance=True)
+      labels: {'true': Opening Balance, 'false': ''}
+      colors: {'true': violet}
+  - type: propertiesPanel
+    content:
+    - type: column
+      anchor: advance
+      content:
+      - type: field
+        name: employee
+        properties:
+          required: true
+      - type: field
+        name: kind
+      - type: field
+        name: amount
+      - type: field
+        name: date
+      - type: field
+        name: company
+      - type: field
+        name: manager
+        properties:
+          readonly: true
+          visible: Q(manager__isnull=False)
+      - type: field
+        name: is_opening_balance
+        properties:
+          visible: Q(state='Draft')
+    - type: column
+      title: Recovery
+      anchor: recovery
+      content:
+      - type: field
+        name: recovery_method
+      - type: field
+        name: due_date
+        properties:
+          visible: Q(kind='Cash Advance')
+    - type: column
+      title: Balance
+      anchor: balance
+      content:
+      - type: field
+        name: paid_out
+      - type: field
+        name: outstanding
+        properties:
+          emphasis: true
+    - type: field
+      name: can_approve
+      properties:
+        visible: false
+    - type: field
+      name: currency
+      properties:
+        visible: false
+  - type: tabs
+    content:
+    - type: tab
+      title: Movements
+      anchor: movements
+      properties:
+        icon: ListOrdered
+      content:
+      - type: field
+        name: movements
+        properties:
+          view: advance_movement_list_view
+          opensRecord: false
+    - type: tab
+      title: Reason
+      anchor: reason
+      properties:
+        icon: MessageSquareText
+      content:
+      - type: field
+        name: reason
+        properties:
+          nolabel: true
+          placeholder: What the advance is for

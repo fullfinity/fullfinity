@@ -1,52 +1,26 @@
-{#- Obsidian Theme: Process — the index again, numbered.
-
-    A sequence is the case the label gutter was made for: the step number sits in it and the
-    copy runs beside, so the numerals line up down the page and the steps read in order without
-    a connector, an arrow or a circle to carry them.
-
-    `show_numbers` swaps the numeral for the step's icon; `show_connectors` tightens the rows
-    into a continuous run rather than leaving them spaced apart. `layout` selects the index or
-    an open row of columns.
-    Vocabulary is the base module's: heading, subheading, layout, show_numbers,
-    show_connectors, steps -> title/description/icon. -#}
-{%- set across = settings.layout == 'horizontal' -%}
-<section class="section-process" style="background: var(--theme-band); padding: 5rem 0;">
-    <div class="container">
-        {% if settings.heading or settings.subheading %}
-        <div class="obs-head" data-animate>
-            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        {% if across %}
-        <div class="obs-quiet" data-animate>
-            {% for step in settings.steps or [] %}
-            <div>
-                <div class="obs-label mb-2">
-                    {% if settings.show_numbers %}{{ '%02d' % loop.index }}
-                    {% elif step.icon %}<i class="bi bi-{{ step.icon }} obs-quiet-icon" aria-hidden="true"></i>{% endif %}
-                </div>
-                <h3 class="obs-entry-title">{{ t(step.title) }}</h3>
-                {% if step.description %}<p class="obs-entry-text">{{ t(step.description) }}</p>{% endif %}
-            </div>
-            {% endfor %}
-        </div>
-        {% else %}
-        <div class="obs-index"{% if settings.show_connectors %} style="gap: 1.5rem;"{% endif %}>
-            {% for step in settings.steps or [] %}
-            <div class="obs-entry" data-animate data-delay="{{ (loop.index0 % 4) * 50 }}">
-                <div class="obs-label">
-                    {% if settings.show_numbers %}{{ '%02d' % loop.index }}
-                    {% elif step.icon %}<i class="bi bi-{{ step.icon }} obs-entry-mark" aria-hidden="true"></i>{% endif %}
-                </div>
-                <div>
-                    <h3 class="obs-entry-title">{{ t(step.title) }}</h3>
-                    {% if step.description %}<p class="obs-entry-text">{{ t(step.description) }}</p>{% endif %}
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
+{#- Process: stages as tall numbered columns divided by rules, the number set huge in outline.
+    Vertical lays the same stages down the page as index rows. Connectors are the rules
+    themselves; switched off, the stages stand apart. -#}
+{%- set steps = settings.get('steps') or [] -%}
+{%- set vertical = settings.layout == 'vertical' -%}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
     </div>
+    {% endif %}
+    <ol class="ob-steps{% if vertical %} ob-steps--vertical{% endif %}{% if not settings.show_connectors %} ob-steps--loose{% endif %}" style="--ob-n: {{ [steps | length, 1] | max }};">
+      {% for step in steps %}
+      <li class="ob-step" data-ob-reveal>
+        {% if settings.show_numbers %}<span class="ob-step-num ob-outline" aria-hidden="true">{{ '%02d' | format(loop.index) }}</span>{% endif %}
+        <div>
+          <h3 class="ob-h3">{% if step.icon %}<i class="bi bi-{{ step.icon }} me-2" aria-hidden="true"></i>{% endif %}{{ t(step.title) }}</h3>
+          {% if step.description %}<p class="ob-muted m-0">{{ t(step.description) }}</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
 </section>

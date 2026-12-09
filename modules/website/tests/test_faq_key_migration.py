@@ -29,9 +29,14 @@ _MODULES = Path(__file__).resolve().parents[2]
 
 
 def _faq_schema_ids(module: str) -> list:
+    """The FAQ's field ids as the module serves them. A theme that ships the markup but no
+    `schema:` inherits the base's (`_inherit_schema_from_base`), so it is answered with the base's
+    ids — reading the theme's file alone took the right way to keep the key for a renamed one."""
     path = _MODULES / module / "templates" / "section_templates.yaml"
     for record in yaml.safe_load(path.read_text()) or []:
         if record.get("identifier") == "faq":
+            if not record.get("schema") and module != "website":
+                return _faq_schema_ids("website")
             return [f.get("id") for f in record.get("schema") or []]
     return []
 
@@ -61,9 +66,11 @@ class TestRestoreStrandedFaqItems(TestCase):
             slug="faq-migration-test",
             defaults={"name": "FAQ Test", "website": site.id},
         )
-        return await Section.create(
-            page=page.id, template_identifier="faq", settings_data=settings, order=1
-        )
+        # A row stored before sections took their sample text: created with no template, then
+        # pointed at the FAQ without writing its settings, so it holds exactly `settings`.
+        created = await Section.create(page=page.id, settings_data=settings, order=1)
+        await Section.update(created, template_identifier="faq")
+        return created
 
     async def test_moves_content_to_the_shared_key(self):
         entries = [{"question": "Do you ship?", "answer": "Yes."}]

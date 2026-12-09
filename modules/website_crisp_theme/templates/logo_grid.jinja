@@ -1,0 +1,34 @@
+{#- Logo grid: the integrations directory. An orbit hub of the first five marks heads the section,
+    then tiles with the mark, a mono category chip, the name and one line on what the connection
+    does. Columns sets the tiles per row on desktop. A tile without a logo draws the name's first
+    letter. -#}
+{%- set items = settings.get('items') or [] -%}
+<section class="cr-section">
+  <div class="cr-wrap">
+    <div class="cr-head" data-cr-reveal>
+      {% if items %}
+      <div class="cr-hub" aria-hidden="true">
+        <span class="cr-hub-core"><span class="cr-mark"><i></i><i></i><i></i></span></span>
+        {% for item in items[:5] %}<span class="cr-hub-node cr-hub-node--{{ loop.index }}">{% if item.logo %}<img src="{{ item.logo | image(128) }}" alt="">{% else %}<b>{{ (item.name or '?')[0] | upper }}</b>{% endif %}</span>{% endfor %}
+      </div>
+      {% endif %}
+      {% if settings.eyebrow %}<span class="cr-label">{{ t(settings.eyebrow) }}</span>{% endif %}
+      {% if settings.heading %}<h2 class="cr-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="cr-lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    <div class="cr-ints" style="--cr-cols: {{ (settings.get('columns') | int) or 4 }};">
+      {% for item in items %}
+      {%- set tag = 'a' if item.link else 'div' -%}
+      <{{ tag }} class="cr-card cr-int{% if item.link %} cr-card--lift{% endif %}"{% if item.link %} href="{{ item.link }}"{% endif %} data-cr-reveal>
+        <div class="cr-int-top">
+          <span class="cr-int-logo">{% if item.logo %}<img src="{{ item.logo | image(128) }}" alt="" loading="lazy">{% else %}<b>{{ (item.name or '?')[0] | upper }}</b>{% endif %}</span>
+          {% if item.category %}<span class="cr-chip cr-chip--line">{{ t(item.category) }}</span>{% endif %}
+        </div>
+        <h3 class="cr-h4 m-0">{{ t(item.name or '') }}</h3>
+        {% if item.description %}<p class="cr-muted cr-small m-0">{{ t(item.description) }}</p>{% endif %}
+      </{{ tag }}>
+      {% endfor %}
+    </div>
+    {% if settings.cta_text %}<div class="text-center mt-5" data-cr-reveal><a href="{{ settings.cta_link or '#' }}" class="btn btn-outline-dark">{{ t(settings.cta_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+  </div>
+</section>

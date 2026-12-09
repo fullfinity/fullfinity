@@ -47,12 +47,12 @@
       box.querySelectorAll('[data-vote]').forEach(function (b) { b.disabled = true; });
       // The route requires a single-use proof of work per vote — solved here, on the click,
       // by the shared solver. Then post to the help center's own access-controlled route
-      // (not the generic data API) via the framework request primitive — credentials
-      // omitted because it's a public route — and confirm via the built-in toast channel.
+      // (not the generic data API) via the framework request primitive, and confirm via the
+      // built-in toast channel. Cookies go with it: the `db` cookie is what tells a server
+      // hosting several databases which one this article came from.
       window.FullfinityAltcha.solve('/altcha/challenge').then(function (altcha) {
         return ff.api.request('/help/article/' + id + '/helpful', {
           method: 'POST',
-          credentials: 'omit',
           body: { helpful: helpful, altcha: altcha }
         });
       }).then(function () {

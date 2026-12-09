@@ -1,38 +1,28 @@
-{#- Business Theme: Features — a bento grid with a lead tile.
-
-    Base sets N identical cards in a row, which gives every capability equal billing and no
-    entry point. Here the first feature takes a double cell with a larger icon and heading and
-    the rest fill around it, so the set has a first among equals. Scale is this pack's emphasis
-    device throughout — the same reason its recommended pricing plan is physically larger.
-
-    Vocabulary is the base module's plus this pack's `eyebrow` where declared: heading,
-    subheading, show_cta, cta_text, cta_link, features -> title/description/icon. -#}
-<section class="section-features py-5">
-    <div class="container py-4">
-        {% if settings.heading or settings.subheading %}
-        <div class="biz-head" data-animate>
-            {% if settings.eyebrow %}<div class="biz-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-            {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="biz-sub">{{ t(settings.subheading) }}</p>{% endif %}
+{#- Features as numbered clauses: a ruled grid, each entry numbered 1.1, 1.2… in brass, its icon
+    small and quiet at the right. -#}
+{%- set features = settings.get('features') or [] -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t('Approach') }}</span></div>
+    <div>
+      {% if settings.heading or settings.subheading %}
+      <header class="bz-head bz-head--split" data-bz-reveal>
+        {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+        <div class="d-grid gap-3">
+          {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+          {% if settings.show_cta and settings.cta_text %}<div><a href="{{ settings.cta_link or '#' }}" class="bz-link">{{ t(settings.cta_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
         </div>
-        {% endif %}
-
-        <div class="biz-bento">
-            {% for feature in settings.features or [] %}
-            <div class="biz-tile" data-animate data-animate-delay="{{ (loop.index0 % 3) * 60 }}">
-                {% if feature.icon %}
-                <div class="biz-tile-icon"><i class="bi bi-{{ feature.icon }}" aria-hidden="true"></i></div>
-                {% endif %}
-                <h3 class="biz-tile-title">{{ t(feature.title) }}</h3>
-                {% if feature.description %}<p class="biz-tile-text">{{ t(feature.description) }}</p>{% endif %}
-            </div>
-            {% endfor %}
-        </div>
-
-        {% if settings.show_cta and settings.cta_text %}
-        <div class="text-center mt-5">
-            <a href="{{ settings.cta_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.cta_text) }}</a>
-        </div>
-        {% endif %}
+      </header>
+      {% endif %}
+      <div class="bz-clauses{% if features | length % 3 == 0 %} bz-clauses--3{% endif %}">
+        {% for feature in features %}
+        <article class="bz-clause" data-bz-reveal>
+          <div class="bz-clause-top"><span class="bz-clause-no">{{ loop.index }}.</span>{% if feature.icon %}<i class="bi bi-{{ feature.icon }}" aria-hidden="true"></i>{% endif %}</div>
+          <h3 class="bz-h3">{{ t(feature.title) }}</h3>
+          {% if feature.description %}<p>{{ t(feature.description) }}</p>{% endif %}
+        </article>
+        {% endfor %}
+      </div>
     </div>
+  </div>
 </section>

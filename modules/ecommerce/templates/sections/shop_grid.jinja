@@ -107,7 +107,7 @@
    The whole image stays clickable via a stretched overlay link, and the name is a real link,
    so nothing is lost — the controls simply sit above it. #}
 <article class="product-card">
-  <div class="product-card-image">
+  <div class="product-card-image{% if product.image %} ff-skeleton-media{% endif %}">
     {% if product.image %}
     {# A card renders at roughly 240 CSS px, so the `src` fallback asks for the 512 rendition
        (2x density) rather than the source image — product photography is routinely 2000px
@@ -485,7 +485,7 @@
             {% endif %}
             <div class="shop-search">
               <svg class="shop-search-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              <input type="search" class="shop-control" name="search"
+              <input type="search" class="form-control shop-control" name="search"
                      placeholder="{{ t('Search products...') }}" value="{{ search_term or '' }}"
                      aria-label="{{ t('Search products') }}">
             </div>
@@ -496,7 +496,7 @@
             {# Each option's value is the URL that sort leads to; the enhancement in
                components.js navigates on change. With no JS the control is inert rather
                than wrong — the same orderings are reachable as ordinary URLs. #}
-            <select class="shop-control" data-shop-sort
+            <select class="form-select shop-control" data-shop-sort
                     aria-label="{{ t('Sort products') }}">
               <option value="{{ base_url }}{{ build_qs(sort='', page='') }}" {% if current_sort == 'sequence' %}selected{% endif %}>{{ t('Featured') }}</option>
               <option value="{{ base_url }}{{ build_qs(sort='newest', page='') }}" {% if current_sort == 'newest' %}selected{% endif %}>{{ t('Newest') }}</option>

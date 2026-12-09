@@ -1,45 +1,30 @@
-{#- Boxy: Split CTA — the ruled asymmetric split, on the band.
-
-    Shares its construction with the split hero and the content split: seven columns of copy,
-    five of picture, a 2px rule between them. Set on the band tint so it separates from the
-    sections above and below without needing a card to sit in.
-
-    Note `image_position` lists left before right here (the base schema orders it that way for
-    this section but the other way round for the hero), so the default is image-left and the
-    test is against 'right'.
-    Vocabulary is the base module's: heading, subheading, image, image_alt, image_position,
-    show_buttons, primary/secondary button text+link. -#}
-{%- set image_left = settings.image_position != 'right' -%}
-
-<section class="section-cta bx-band">
-    <div class="container">
-        <div class="row g-0 bx-split-row{% if not image_left %} flex-lg-row-reverse{% endif %}">
-            <div class="col-lg-5 bx-split-figure">
-                {% if settings.image %}
-                <img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" class="bx-split-image">
-                {% endif %}
-            </div>
-
-            <div class="col-lg-7 bx-split-copy{% if image_left %} bx-split-copy-right{% endif %}">
-                {% if settings.heading %}
-                <h2 class="bx-split-heading bx-split-heading-sm">{{ t(settings.heading) }}</h2>
-                {% endif %}
-
-                {% if settings.subheading %}
-                <p class="bx-split-sub">{{ t(settings.subheading) }}</p>
-                {% endif %}
-
-                {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
-                <div class="bx-split-actions">
-                    {% if settings.primary_button_text %}
-                    <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
-                    {% endif %}
-                    {% if settings.secondary_button_text %}
-                    <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
-                    {% endif %}
-                </div>
-                {% endif %}
-            </div>
+{#- CTA with image: one big outlined panel, the offer on the van colour beside the picture (or the
+    toolbox drawing), with a call button under the offer. -#}
+{%- set phone = settings.phone or company_phone or '' -%}
+{%- set img = (settings.image or '') | string -%}
+{%- macro bx_pic(src, alt, sizes='(max-width: 991px) 100vw, 50vw', w=1024) -%}
+{%- if (src | string).startswith('/website_boxy_theme/static/images/') %}<img src="{{ src }}" alt="{{ alt }}" loading="lazy">
+{%- else %}<img src="{{ src | image(w) }}" srcset="{{ src | image_srcset(512, 1024, 2048) }}" sizes="{{ sizes }}" alt="{{ alt }}" loading="lazy">{% endif -%}
+{%- endmacro -%}
+<section class="bx-sec">
+  <div class="bx-wrap">
+    <div class="bx-box bx-ctasplit{% if settings.image_position == 'left' %} bx-ctasplit--flip{% endif %}">
+      <div class="bx-ctasplit-copy bx-hivis">
+        {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+        {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+        <div class="bx-actions">
+          {% if settings.primary_button_text %}<a href="{{ settings.primary_button_link or '#' }}" class="btn bx-btn-ink btn-lg">{{ t(settings.primary_button_text) }}</a>{% endif %}
+          {% if settings.secondary_button_text %}<a href="{{ settings.secondary_button_link or '#' }}" class="btn bx-btn-line btn-lg">{{ t(settings.secondary_button_text) }}</a>{% endif %}
         </div>
+        {% endif %}
+        {% if phone %}<a class="bx-call bx-call--bare" href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span><small>{{ t('Or call') }}</small>{{ phone }}</span></a>{% endif %}
+      </div>
+      <div class="bx-ctasplit-media">
+        {% if img %}{{ bx_pic(settings.image, t(settings.image_alt or settings.heading or '')) }}
+        {% else %}<div class="bx-ctasplit-art"><span class="bx-art bx-art--toolbox"><svg viewBox="0 0 420 290" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><rect class="g n" x="40" y="262" width="340" height="16" rx="8"/><path class="l" d="M300 40c-22 0-36 20-30 40l-104 150c-6 10 6 22 16 14l112-140c20 8 42-6 42-28l-18 10-16-14 8-20c-4-2-6-2-10-2z"/><path class="k" d="M150 108h120c8 0 14 6 14 14v18h-22v-14H158v14h-22v-18c0-8 6-14 14-14z"/><rect class="p" x="60" y="138" width="300" height="130" rx="14"/><rect class="a" x="60" y="138" width="300" height="34" rx="10"/><rect class="l" x="186" y="160" width="48" height="26" rx="5"/><path class="o" d="M60 200h300"/><path class="a" d="M92 138 70 64c-2-8 8-12 12-6l32 80z"/><path class="o" d="M80 66 60 18"/></svg></span></div>{% endif %}
+      </div>
     </div>
+  </div>
 </section>

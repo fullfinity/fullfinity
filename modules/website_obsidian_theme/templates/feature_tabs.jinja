@@ -1,0 +1,39 @@
+{#- Feature tabs: the tab labels are a numbered index set in the display face along a rule; the
+    chosen one is solid and the rest outlined. Each panel pairs its text with a framed image.
+    Bootstrap's own tab script drives the switching, so it is keyboard operable. -#}
+{%- set tabs = settings.get('tabs') or [] -%}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      <div>
+        {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      </div>
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
+    </div>
+    {% endif %}
+    <ul class="nav ob-tabs" role="tablist" data-ob-reveal>
+      {% for tab in tabs %}
+      <li role="presentation"><button class="nav-link ob-tab{% if loop.first %} active{% endif %}" id="{{ section_id }}-tab-{{ loop.index }}" data-bs-toggle="pill" data-bs-target="#{{ section_id }}-panel-{{ loop.index }}" type="button" role="tab" aria-controls="{{ section_id }}-panel-{{ loop.index }}" aria-selected="{{ 'true' if loop.first else 'false' }}"><span class="ob-num">{{ '%02d' | format(loop.index) }}</span><span class="ob-tab-label">{{ t(tab.label or tab.title or '') }}</span></button></li>
+      {% endfor %}
+    </ul>
+    <div class="tab-content">
+      {% for tab in tabs %}
+      <div class="tab-pane fade{% if loop.first %} show active{% endif %}" id="{{ section_id }}-panel-{{ loop.index }}" role="tabpanel" aria-labelledby="{{ section_id }}-tab-{{ loop.index }}" tabindex="0">
+        <div class="ob-split ob-split--even ob-tab-panel">
+          <div class="ob-split-copy">
+            {% if tab.title %}<h3 class="ob-h3 ob-tab-title">{% if tab.icon %}<i class="bi bi-{{ tab.icon }} me-2" aria-hidden="true"></i>{% endif %}{{ t(tab.title) }}</h3>{% endif %}
+            {% if tab.description %}<p class="ob-lead">{{ t(tab.description) }}</p>{% endif %}
+            {% if tab.points_text %}<ul class="ob-dash ob-dash--rows mt-4">{% for line in t(tab.points_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+            {% if tab.link_text %}<a href="{{ tab.link or '#' }}" class="ob-link mt-4">{{ t(tab.link_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+          </div>
+          {% if tab.image %}
+          <figure class="ob-split-media m-0"><div class="ob-frame"><img class="ob-media" src="{{ tab.image | image(1024) }}" srcset="{{ tab.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(tab.title or tab.label or '') }}" loading="lazy"></div></figure>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>

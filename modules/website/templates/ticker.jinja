@@ -1,0 +1,12 @@
+{#- Ticker: words scrolling past in a loop; still when the reader asks for reduced motion. -#}
+{%- set words = t(settings.words_text or '').split('\n') | map('trim') | select | list -%}
+<section class="ff-ticker py-3 border-top border-bottom overflow-hidden" aria-label="{{ words | join(', ') }}">
+  <div class="ff-ticker-track d-flex gap-5 text-nowrap {{ 'display-6' if settings.size != 'small' else 'fs-5' }} fw-bold"{% if settings.reverse %} style="animation-direction: reverse;"{% endif %} aria-hidden="true">
+    {% for pass in range(2) %}{% for word in words %}<span>{{ word }}</span>{% endfor %}{% endfor %}
+  </div>
+  <style>
+    .ff-ticker-track { width: max-content; animation: ff-ticker 30s linear infinite; }
+    @keyframes ff-ticker { to { transform: translateX(-50%); } }
+    @media (prefers-reduced-motion: reduce) { .ff-ticker-track { animation: none; } }
+  </style>
+</section>

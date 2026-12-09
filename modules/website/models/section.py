@@ -295,9 +295,47 @@ class WebsiteSectionTemplate(Model):
             vals["default_settings"] = base_record.default_settings
             vals["defaults_inherited"] = True
 
+    @staticmethod
+    def _take_text_defaults_as_sample(vals):
+        """Move a text setting's `default` out of the schema into the sample text.
+
+        A text, image, link or list setting's starting value is SAMPLE TEXT: copied onto a
+        section when it is created and owned by it, never applied at render (see
+        `merge_section_settings`). Declared as a schema `default` it would be applied at
+        render — and change what existing pages say whenever the theme drawing them changes.
+        So it is moved here, for every theme, ours or a store's, rather than refused."""
+        from fullfinity.modules.website._section_settings import CONTENT_SETTING_TYPES
+
+        schema = vals.get("schema")
+        if not isinstance(schema, list):
+            return {}
+        moved, cleaned = {}, []
+        for entry in schema:
+            if (
+                isinstance(entry, dict) and entry.get("type") in CONTENT_SETTING_TYPES
+                and entry.get("id") and "default" in entry
+            ):
+                entry = dict(entry)
+                moved[entry["id"]] = entry.pop("default")
+            cleaned.append(entry)
+        if moved:
+            vals["schema"] = cleaned
+        return moved
+
+    @staticmethod
+    def _add_sample(vals, moved):
+        if moved:
+            sample = dict(vals.get("default_settings") or {})
+            for key, value in moved.items():
+                sample.setdefault(key, value)
+            vals["default_settings"] = sample
+            vals["defaults_inherited"] = False
+
     async def create(cls, records):
         for vals in records:
+            moved = cls._take_text_defaults_as_sample(vals)
             await cls._inherit_schema_from_base(vals)
+            cls._add_sample(vals, moved)
         return await super().create(records)
 
     async def update(cls, records, **vals):
@@ -315,6 +353,17 @@ class WebsiteSectionTemplate(Model):
         Each half is decided independently: a theme may declare its own schema while
         inheriting the base's content, or the reverse.
         """
+        moved = cls._take_text_defaults_as_sample(vals)
+        if moved and "default_settings" not in vals:
+            # Each record keeps the sample it has (its own or inherited) plus the moved text.
+            # Written one record at a time, through this same method, with the text already
+            # out of the schema.
+            for record in records:
+                own = dict(vals, default_settings=dict(record.default_settings or {}))
+                cls._add_sample(own, moved)
+                await cls.update([record], **own)
+            return RecordList(list(records))
+        cls._add_sample(vals, moved)
         if "schema" in vals:
             vals.setdefault("schema_inherited", False)
         if "default_settings" in vals:

@@ -1,44 +1,27 @@
-{#- Boxy: Timeline — a dated ledger, read down one column.
-
-    Base alternates entries left and right of a centre spine, which is the decorative form:
-    it halves the measure, forces every entry to be short, and collapses to a single column on
-    a phone anyway. A record of what happened when is a ledger — the date in a fixed left
-    gutter, the entry beside it, a 2px rule between rows — so the dates line up and can be
-    scanned as a column, which is the only thing anyone does with a timeline.
-
-    Vocabulary is the base module's: heading, subheading, items -> date/title/description/icon. -#}
-<section class="section-timeline">
-    <div class="container">
-        {% if settings.heading or settings.subheading %}
-        <div class="bx-slab-head">
-            {% if settings.heading %}<h2 class="bx-rail-heading">{{ t(settings.heading) }}</h2>{% endif %}
-            {% if settings.subheading %}<p class="bx-rail-sub">{{ t(settings.subheading) }}</p>{% endif %}
-        </div>
-        {% endif %}
-
-        <div class="bx-log">
-            {# settings.get('items'), not settings.items — `settings` is a dict, Jinja resolves
-               attributes before subscripts, and `.items` is the dict's own method. Every other
-               timeline in the tree spells it this way for the same reason. #}
-            {% for item in settings.get('items') or [] %}
-            <div class="bx-log-row" data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
-                <div class="bx-log-date">
-                    {% if item.date %}{{ t(item.date) }}{% endif %}
-                </div>
-
-                <div class="bx-log-entry">
-                    <h3 class="bx-log-title">
-                        {% if item.icon %}
-                        <i class="bi bi-{{ item.icon }} bx-log-icon" aria-hidden="true"></i>
-                        {% endif %}
-                        {{ t(item.title) }}
-                    </h3>
-                    {% if item.description %}
-                    <p class="bx-log-text">{{ t(item.description) }}</p>
-                    {% endif %}
-                </div>
+{#- Timeline: a thick ink run down the left like a pipe, each year on a sticker clipped to it and the
+    event on an outlined card. -#}
+<section class="bx-sec">
+  <div class="bx-wrap">
+    <div class="bx-split bx-split--top">
+      <header class="bx-head">
+        {% if settings.eyebrow %}<span class="bx-tag">{{ t(settings.eyebrow) }}</span>{% endif %}
+        {% if settings.heading %}<h2 class="bx-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="bx-lead">{{ t(settings.subheading) }}</p>{% endif %}
+      </header>
+      <ol class="bx-timeline">
+        {% for item in settings.get('items') or [] %}
+        <li>
+          <span class="bx-timeline-date bx-tag bx-num">{{ t(item.date) }}</span>
+          <div class="bx-box bx-box--pad">
+            <div class="d-flex align-items-center gap-3 mb-2">
+              {% if item.icon %}<span class="bx-icon bx-icon--sm bx-icon--line"><i class="bi bi-{{ item.icon }}" aria-hidden="true"></i></span>{% endif %}
+              <h3 class="bx-h3">{{ t(item.title) }}</h3>
             </div>
-            {% endfor %}
-        </div>
+            {% if item.description %}<p class="m-0">{{ t(item.description) }}</p>{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
     </div>
+  </div>
 </section>

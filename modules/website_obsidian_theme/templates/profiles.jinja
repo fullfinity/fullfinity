@@ -1,0 +1,42 @@
+{#- Profiles: one ruled row per person, like a credit sheet. A portrait plate (or the person's
+    initials in outline on the stage colour), then their name at display size, role, bio and
+    credentials, with languages, availability and email in a details table and a link out. -#}
+<section class="ob-section">
+  <div class="ob-wrap">
+    {% if settings.eyebrow or settings.heading or settings.subheading %}
+    <div class="ob-head" data-ob-reveal>
+      <div>
+        {% if settings.eyebrow %}<p class="ob-kicker">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="ob-title">{{ t(settings.heading) }}</h2>{% endif %}
+      </div>
+      {% if settings.subheading %}<div class="ob-head-side"><p class="ob-lead">{{ t(settings.subheading) }}</p></div>{% endif %}
+    </div>
+    {% endif %}
+    <div class="ob-profiles">
+      {% for person in settings.get('people') or [] %}
+      {%- set initials = (person.name or '').split() | map('first') | join('') -%}
+      <article class="ob-profile" data-ob-reveal>
+        <div class="ob-person-plate ob-profile-plate">
+          {% if person.image %}<img src="{{ person.image | image(512) }}" srcset="{{ person.image | image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 40vw, 22vw" alt="{{ t(person.name or '') }}" loading="lazy">
+          {% else %}<span class="ob-monogram" aria-hidden="true">{{ initials[:2] }}</span>{% endif %}
+        </div>
+        <div class="ob-profile-main">
+          <span class="ob-num">{{ '%02d' | format(loop.index) }}</span>
+          <h3 class="ob-profile-name">{{ t(person.name or '') }}</h3>
+          {% if person.role %}<p class="ob-kicker ob-kicker--plain">{{ t(person.role) }}</p>{% endif %}
+          {% if person.bio %}<p class="ob-lead">{{ t(person.bio) }}</p>{% endif %}
+          {% if person.credentials_text %}<ul class="ob-dash mt-3">{% for line in t(person.credentials_text).split('\n') if line.strip() %}<li>{{ line.strip() }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+        <div class="ob-profile-side">
+          <dl class="ob-details">
+            {% if person.languages %}<div><dt>{{ t('Languages') }}</dt><dd>{{ t(person.languages) }}</dd></div>{% endif %}
+            {% if person.availability %}<div><dt>{{ t('Availability') }}</dt><dd><span class="ob-live me-2" aria-hidden="true"></span>{{ t(person.availability) }}</dd></div>{% endif %}
+            {% if person.email %}<div><dt>{{ t('Email') }}</dt><dd><a href="mailto:{{ person.email }}">{{ person.email }}</a></dd></div>{% endif %}
+          </dl>
+          {% if person.link_text %}<a href="{{ person.link or '#' }}" class="ob-link mt-3">{{ t(person.link_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>

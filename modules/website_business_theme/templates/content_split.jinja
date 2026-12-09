@@ -1,25 +1,22 @@
-{#- Business Theme: Content split — prose one side, raised media the other.
-
-    Shares its construction with the split hero so a page reads as one design. The picture
-    carries this pack's elevation; the prose is held to a measure rather than stretched.
-    `content` is richtext from the builder and is emitted with `| sanitize_html`, as base does. -#}
-{%- set image_left = settings.image_position != 'right' -%}
-<section class="section-content py-5">
-    <div class="container py-4">
-        <div class="biz-split{% if image_left %} biz-split-flip{% endif %}">
-            <div data-animate>
-                {% if settings.eyebrow %}<div class="biz-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
-                {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
-                {% if settings.content %}<div class="biz-prose">{{ settings.content | sanitize_html }}</div>{% endif %}
-                {% if settings.button_text %}
-                <div class="biz-actions"><a href="{{ settings.button_link or '#' }}" class="btn btn-primary">{{ t(settings.button_text) }}</a></div>
-                {% endif %}
-            </div>
-            <div data-animate data-animate-delay="100">
-                {% if settings.image %}
-                <div class="biz-figure"><img src="{{ settings.image|image(1024) }}" srcset="{{ settings.image|image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 50vw" alt="{{ t(settings.image_alt or settings.heading or '') }}"></div>
-                {% endif %}
-            </div>
+{#- Content with image: the prose beside an engraved plate (or the owner's photograph). -#}
+{%- set img = (settings.image or '') | string -%}
+{%- set art = img.startswith('/website_business_theme/static/images/') and img.endswith('.svg') -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t('The firm') }}</span></div>
+    <div class="bz-split{% if settings.image_position == 'left' %} bz-split--flip{% endif %}">
+      <div data-bz-reveal>
+        <div class="bz-head">{% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}</div>
+        {% if settings.content %}<div class="bz-prose">{{ settings.content | sanitize_html }}</div>{% endif %}
+        {% if settings.button_text %}<a href="{{ settings.button_link or '#' }}" class="bz-link mt-2">{{ t(settings.button_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+      </div>
+      <figure class="bz-plate m-0" data-bz-reveal>
+        <div class="bz-plate-frame">
+          {% if img and not art %}<img src="{{ settings.image | image(1024) }}" srcset="{{ settings.image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 100vw, 40vw" alt="{{ t(settings.image_alt or settings.heading or '') }}" loading="lazy">
+          {% else %}<div class="bz-art"><img src="{{ img or '/website_business_theme/static/images/bz-street.svg' }}" alt="{{ t(settings.image_alt or '') }}" loading="lazy"></div>{% endif %}
         </div>
+        {% if settings.image_alt %}<figcaption class="bz-plate-cap"><span>{{ t('Plate III') }}</span><span>{{ t(settings.image_alt) }}</span></figcaption>{% endif %}
+      </figure>
     </div>
+  </div>
 </section>

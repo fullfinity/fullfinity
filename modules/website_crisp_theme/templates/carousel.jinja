@@ -1,98 +1,46 @@
-{#- Crisp Theme: Carousel - Stripe-Inspired Minimal Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set accent = tv.accent or '#00d4ff' -%}
-
-{%- set carousel_id = 'carousel-' ~ (range(10000, 99999) | random) -%}
-{%- set height = (settings.height or 500) | css_px -%}
+{#- Carousel: each slide is a product screen in a window on a tinted stage, the slide's title and line
+    beneath it beside the round arrows and pill indicators. Behaviour is the website module's
+    WebsiteCarousel island, keyed on the class names kept here. -#}
+{%- set slides = settings.get('slides') or [] -%}
 {%- set autoplay = settings.autoplay if settings.autoplay is defined else true -%}
-{%- set interval = settings.interval or 5000 -%}
-{%- set show_arrows = settings.show_arrows if settings.show_arrows is defined else true -%}
 {%- set show_indicators = settings.show_indicators if settings.show_indicators is defined else true -%}
-
-<section class="section-carousel">
-    <div id="{{ carousel_id }}" class="carousel slide" {% if autoplay %}data-bs-ride="carousel" data-bs-interval="{{ interval }}"{% endif %} style="height: {{ height }};">
-        {# Indicators - clean, minimal dots #}
-        {% if show_indicators and settings.slides and settings.slides | length > 1 %}
-        <div class="carousel-indicators" style="margin-bottom: 1.5rem;">
-            {% for slide in settings.slides %}
-            <button type="button" data-bs-target="#{{ carousel_id }}" data-bs-slide-to="{{ loop.index0 }}" {% if loop.first %}class="active"{% endif %} style="width: 8px; height: 8px; border-radius: 50%; border: none; background:rgba(255, 255, 255, 0.4); transition: all var(--theme-transition-slow); margin: 0 4px;" aria-label="Slide {{ loop.index }}"></button>
-            {% endfor %}
-        </div>
-        {% endif %}
-
-        {# Slides #}
-        <div class="carousel-inner h-100">
-            {% for slide in settings.slides or [] %}
-            {%- set overlay_opacity = slide.overlay_opacity if slide.overlay_opacity is defined else 0.5 -%}
-            {%- set overlay_opacity = overlay_opacity|float -%}
-            <div class="carousel-item h-100 {% if loop.first %}active{% endif %}">
-                {# Background image #}
-                {% if slide.image %}
-                <div class="position-absolute w-100 h-100" style="background: url('{{ slide.image|image(2048) }}') center/cover no-repeat;"></div>
-                {% endif %}
-
-                {# Overlay - subtle gradient #}
-                {% if overlay_opacity != 0 %}
-                <div class="position-absolute w-100 h-100" style="background: linear-gradient(135deg, color-mix(in srgb, {{ primary }} {{ (overlay_opacity * 100) | int }}%, transparent) 0%, color-mix(in srgb, {{ primary }} {{ (overlay_opacity * 70) | int }}%, transparent) 100%);"></div>
-                {% endif %}
-
-                {# Content - minimal, clean #}
-                <div class="carousel-caption d-flex flex-column justify-content-center h-100" style="inset: 0; text-align: center;">
-                    <div class="container">
-                        <div class="row justify-content-center">
-                            <div class="col-lg-8">
-                                {% if slide.heading %}
-                                <h2 class="display-4 fw-bold mb-3" style="letter-spacing: -0.03em; color: white;">{{ t(slide.heading) }}</h2>
-                                {% endif %}
-                                {% if slide.subheading %}
-                                <p class="lead mb-4" style="color: rgba(255, 255, 255, 0.85); font-size: 1.125rem; max-width: 580px; margin: 0 auto; line-height: 1.7;">{{ t(slide.subheading) }}</p>
-                                {% endif %}
-                                {% if slide.button_text %}
-                                <a href="{{ slide.button_link or '#' }}" class="btn btn-lg btn-white px-4 py-2" style="background: white; color: {{ primary }}; border: none; border-radius: var(--theme-radius-lg); font-weight: 600;">
-                                    {{ t(slide.button_text) }}
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" class="ms-2" style="vertical-align: -0.125em;">
-                                        <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
-                                    </svg>
-                                </a>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                </div>
+{%- set show_arrows = settings.show_arrows if settings.show_arrows is defined else true -%}
+{%- set carousel_id = 'carousel-' ~ (section_id or 'default') -%}
+<section class="cr-section cr-section--tight cr-carousel section-carousel">
+  <div class="cr-wrap">
+    <div data-component="WebsiteCarousel" data-props='{"id": "{{ carousel_id }}", "autoplay": {{ autoplay | lower }}, "interval": {{ settings.get('interval') | int(5000) }}}'></div>
+    <div id="{{ carousel_id }}" class="carousel-container cr-carousel-frame position-relative overflow-hidden">
+      <div class="carousel-track" style="display: flex; transition: transform var(--theme-transition-smooth);">
+        {% for slide in slides %}
+        <div class="carousel-slide" style="min-width: 100%;">
+          <div class="carousel-image cr-slide-stage" style="height: {{ (settings.height or 520) | css_px }};">
+            <div class="cr-slide-window">
+              <div class="cr-app-bar"><span class="cr-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+              {% if slide.image %}<div class="cr-slide-img" style="background-image: url('{{ slide.image | image(2048) }}');"></div>{% else %}<div class="cr-slide-img cr-slide-img--empty"></div>{% endif %}
             </div>
-            {% endfor %}
+            {% if slide.get('overlay_opacity') %}<div class="cr-slide-scrim" style="opacity: {{ slide.get('overlay_opacity') | float }};"></div>{% endif %}
+          </div>
+          {% if slide.heading or slide.subheading or slide.button_text %}
+          <div class="cr-slide-body">
+            <div>
+              {% if slide.heading %}<h2 class="cr-h3">{{ t(slide.heading) }}</h2>{% endif %}
+              {% if slide.subheading %}<p class="cr-muted m-0">{{ t(slide.subheading) }}</p>{% endif %}
+            </div>
+            {% if slide.button_text and slide.button_link %}<a href="{{ slide.button_link }}" class="cr-link">{{ t(slide.button_text) }}<i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+          </div>
+          {% endif %}
         </div>
-
-        {# Navigation arrows - minimal, clean #}
-        {% if show_arrows and settings.slides and settings.slides | length > 1 %}
-        <button class="carousel-control-prev" type="button" data-bs-target="#{{ carousel_id }}" data-bs-slide="prev" aria-label="{{ t('Previous slide') }}" style="width: 60px; opacity: 1;">
-            <span class="d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background:rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: var(--theme-radius-xl); backdrop-filter: blur(10px); transition: all var(--theme-transition);">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="white" viewBox="0 0 16 16">
-                    <path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/>
-                </svg>
-            </span>
-        </button>
-        <button class="carousel-control-next" type="button" data-bs-target="#{{ carousel_id }}" data-bs-slide="next" aria-label="{{ t('Next slide') }}" style="width: 60px; opacity: 1;">
-            <span class="d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background:rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: var(--theme-radius-xl); backdrop-filter: blur(10px); transition: all var(--theme-transition);">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="white" viewBox="0 0 16 16">
-                    <path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
-                </svg>
-            </span>
-        </button>
-        {% endif %}
+        {% endfor %}
+      </div>
+      {% if slides | length > 1 and (show_indicators or show_arrows) %}
+      <div class="cr-carousel-nav">
+        {% if show_arrows %}<button class="carousel-arrow carousel-prev" type="button" aria-label="{{ t('Previous slide') }}"><i class="bi bi-arrow-left" aria-hidden="true"></i></button>{% endif %}
+        <div class="carousel-indicators">
+          {% if show_indicators %}{% for slide in slides %}<button class="carousel-indicator{% if loop.first %} active{% endif %}" type="button" data-slide-index="{{ loop.index0 }}" aria-label="{{ t('Go to slide {n}', n=loop.index) }}"></button>{% endfor %}{% endif %}
+        </div>
+        {% if show_arrows %}<button class="carousel-arrow carousel-next" type="button" aria-label="{{ t('Next slide') }}"><i class="bi bi-arrow-right" aria-hidden="true"></i></button>{% endif %}
+      </div>
+      {% endif %}
     </div>
+  </div>
 </section>
-
-<style>
-#{{ carousel_id }} .carousel-indicators button.active {
-    background: white !important;
-    transform: scale(1.2);
-}
-#{{ carousel_id }} .carousel-control-prev:hover span,
-#{{ carousel_id }} .carousel-control-next:hover span {
-    background: rgba(255, 255, 255, 0.2);
-    border-color: rgba(255, 255, 255, 0.3);
-}
-</style>

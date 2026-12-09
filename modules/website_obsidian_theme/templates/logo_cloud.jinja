@@ -1,25 +1,24 @@
-{#- Obsidian Theme: Logo Cloud - Light/Dark mode support -#}
-
-<section class="section-logos" style="background: var(--theme-surface); padding: 3rem 0; border-top: 1px solid var(--theme-border); border-bottom: 1px solid var(--theme-border);">
-    <div class="container">
-        {% if settings.heading %}
-        <p class="logos-title text-center mb-4" style="font-size: 0.75rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--theme-text_muted);" data-animate>
-            {{ t(settings.heading) }}
-        </p>
-        {% endif %}
-
-        <div class="logos-grid" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3rem;" data-animate data-delay="100">
-            {% for logo in settings.logos or [] %}
-            {% if logo.url %}
-            <a href="{{ logo.url }}" target="_blank" rel="noopener" class="logo-item">
-                <img src="{{ logo.image|image(512) }}" alt="{{ t(logo.name or 'Logo') }}" style="height: 24px; width: auto;">
-            </a>
-            {% else %}
-            <div class="logo-item">
-                <img src="{{ logo.image|image(512) }}" alt="{{ t(logo.name or 'Logo') }}" style="height: 24px; width: auto;">
-            </div>
-            {% endif %}
-            {% endfor %}
-        </div>
-    </div>
+{#- Logo cloud: a ticker. The marks run across the page in a loop (still, for anyone who asks for
+    reduced motion); a name with no logo is set in the display face so it still reads as a mark.
+    The list is drawn twice so the loop never shows a gap; the copy is hidden from screen readers. -#}
+{%- set logos = settings.get('logos') or [] -%}
+{%- macro run(hidden=false) -%}
+<ul class="ob-ticker-run"{% if hidden %} aria-hidden="true"{% endif %}>
+  {% for logo in logos %}
+  <li>
+    {%- if logo.url and not hidden %}<a href="{{ logo.url }}" target="_blank" rel="noopener">{% endif -%}
+    {%- if logo.image %}<img class="ob-logo" src="{{ logo.image | image(512) }}" alt="{{ '' if hidden else t(logo.name or '') }}" loading="lazy">
+    {%- else %}<span class="ob-wordmark">{{ t(logo.name or '') }}</span>{% endif -%}
+    {%- if logo.url and not hidden %}</a>{% endif -%}
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro -%}
+<section class="ob-section ob-section--tight">
+  <div class="ob-wrap">
+    {% if settings.heading %}<p class="ob-kicker mb-4">{{ t(settings.heading) }}</p>{% endif %}
+  </div>
+  <div class="ob-ticker ob-ticker--logos">
+    <div class="ob-ticker-track">{{ run() }}{{ run(true) }}</div>
+  </div>
 </section>

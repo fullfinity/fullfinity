@@ -1,0 +1,35 @@
+# Payroll reads the advances it recovers: every payslip's recovery line names one, and the
+# person computing or correcting pay must be able to open what they are deducting — without
+# holding an HR role. Read only: paying out, repaying and writing off stay with HR managers.
+- data_type: ModelAccess
+  name: Employee Advance Access (Payroll User)
+  identifier: hr_advance_payroll_user_access
+  model: EmployeeAdvance
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: payroll_user
+- data_type: ModelAccess
+  name: Advance Movement Access (Payroll User)
+  identifier: hr_advance_movement_payroll_user_access
+  model: AdvanceMovement
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: payroll_user
+- data_type: RecordRule
+  identifier: hr_advance_payroll_rule
+  name: 'Employee Advance: payroll sees all'
+  model: EmployeeAdvance
+  groups: [[set, [payroll_user]]]
+  rule: Q(id__gte=0)
+  read_perm: true
+- data_type: RecordRule
+  identifier: hr_advance_movement_payroll_rule
+  name: 'Advance Movement: payroll sees all'
+  model: AdvanceMovement
+  groups: [[set, [payroll_user]]]
+  rule: Q(id__gte=0)
+  read_perm: true

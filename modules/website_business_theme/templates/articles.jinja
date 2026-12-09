@@ -1,0 +1,32 @@
+{#- Articles as briefing notes: category and date in small caps over a thick-and-thin rule, the title
+    in the serif, the summary, reading time at the foot; an image above when one is set. -#}
+{%- set articles = settings.get('articles') or [] -%}
+<section class="bz-sec">
+  <div class="bz-wrap bz-grid">
+    <div class="bz-margin"><span class="bz-mark">{{ t(settings.eyebrow) if settings.eyebrow else t('Insights') }}</span></div>
+    <div>
+      {% if settings.heading or settings.subheading or settings.view_all_text %}
+      <header class="bz-head bz-head--split" data-bz-reveal>
+        {% if settings.heading %}<h2 class="bz-title">{{ t(settings.heading) }}</h2>{% endif %}
+        <div class="d-grid gap-3">
+          {% if settings.subheading %}<p class="bz-lead">{{ t(settings.subheading) }}</p>{% endif %}
+          {% if settings.view_all_text %}<div><a href="{{ settings.view_all_link or '#' }}" class="bz-link">{{ t(settings.view_all_text) }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>{% endif %}
+        </div>
+      </header>
+      {% endif %}
+      <div class="bz-insights" style="--bz-n: {{ [[articles | length, 1] | max, 3] | min }};">
+        {% for a in articles %}
+        {%- set img = (a.image or '') | string -%}
+        {%- set art = img.startswith('/website_business_theme/static/images/') and img.endswith('.svg') -%}
+        <a class="bz-article" href="{{ a.link or '#' }}" data-bz-reveal>
+          {% if img %}<div class="bz-article-img">{% if art %}<span class="bz-art" aria-hidden="true"><img src="{{ img }}" alt=""></span>{% else %}<img src="{{ a.image | image(512) }}" srcset="{{ a.image | image_srcset(512, 1024) }}" sizes="(max-width: 767px) 100vw, 33vw" alt="" loading="lazy">{% endif %}</div>{% endif %}
+          <div class="bz-article-meta"><span>{{ t(a.category or '') }}</span><span class="bz-num">{{ t(a.date or '') }}</span></div>
+          <h3>{{ t(a.title) }}</h3>
+          {% if a.excerpt %}<p>{{ t(a.excerpt) }}</p>{% endif %}
+          <div class="bz-article-foot"><span class="bz-num">{% if a.reading_time %}{{ t(a.reading_time) }}{% endif %}</span><i class="bi bi-arrow-right" aria-hidden="true"></i></div>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>

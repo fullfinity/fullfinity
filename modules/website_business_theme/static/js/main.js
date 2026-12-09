@@ -1,161 +1,96 @@
-/**
- * Business Theme - Main JavaScript
- * Fullfinity Website Builder
+/* Business theme behaviour, as window.fullfinity islands. Calm by design: fades only.
  *
- * Uses the Fullfinity Preact framework for:
- * - Navbar scroll effect (sticky with shadow)
- * - Smooth scroll for anchor links
- * - Scroll-triggered animations
+ *   BusinessReveal        fades sections in as they enter the viewport. Mounted once per page;
+ *                         under reduced motion the CSS shows everything at once.
+ *   BusinessHeaderScroll  gives the transparent header its ground once the page has scrolled.
+ *   BusinessCompare       turns each before/after pair into one frame with a slider (a range
+ *                         input, so the arrow keys move it). Without it the pair stays side by side.
  */
+(function () {
+    'use strict';
 
-(function() {
-  // Wait for fullfinity framework to be available
-  function initBusinessTheme() {
-    const { registry, useEffect, useRef, useState, html } = window.fullfinity;
-
-    // =========================================================================
-    // NavbarScrollEffect Component
-    // Adds 'scrolled' class to navbar when user scrolls down
-    // =========================================================================
-    registry.component("BusinessThemeNavbarEffect", function BusinessThemeNavbarEffect() {
-      useEffect(() => {
-        const navbar = document.querySelector(".navbar");
-        if (!navbar) return;
-
-        function handleScroll() {
-          if (window.scrollY > 50) {
-            navbar.classList.add("scrolled");
-          } else {
-            navbar.classList.remove("scrolled");
-          }
+    function init() {
+        if (!window.fullfinity) {
+            setTimeout(init, 50);
+            return;
         }
+        var ff = window.fullfinity;
+        var registry = ff.registry;
+        var useEffect = ff.useEffect;
 
-        // Run immediately to set initial state
-        handleScroll();
+        registry.component('BusinessReveal', function BusinessReveal() {
+            useEffect(function () {
+                var targets = document.querySelectorAll('[data-bz-reveal]');
+                var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                if (calm || !document.documentElement.classList.contains('js-animate') || !('IntersectionObserver' in window)) {
+                    targets.forEach(function (el) { el.classList.add('is-in'); });
+                    return undefined;
+                }
+                var observer = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (entry) {
+                        if (!entry.isIntersecting) return;
+                        entry.target.classList.add('is-in');
+                        observer.unobserve(entry.target);
+                    });
+                }, { threshold: 0.08, rootMargin: '0px 0px -5% 0px' });
+                targets.forEach(function (el) { observer.observe(el); });
+                return function () { observer.disconnect(); };
+            }, []);
+            return null;
+        });
 
-        // Add scroll listener
-        window.addEventListener("scroll", handleScroll, { passive: true });
+        registry.component('BusinessHeaderScroll', function BusinessHeaderScroll(props) {
+            useEffect(function () {
+                var bar = document.getElementById(props.id);
+                if (!bar) return undefined;
+                var threshold = Number(props.threshold) || 24;
+                function sync() { bar.classList.toggle('is-scrolled', window.scrollY > threshold); }
+                sync();
+                window.addEventListener('scroll', sync, { passive: true });
+                return function () { window.removeEventListener('scroll', sync); };
+            }, [props.id, props.threshold]);
+            return null;
+        });
 
-        // Cleanup on unmount
-        return () => {
-          window.removeEventListener("scroll", handleScroll);
-        };
-      }, []);
+        registry.component('BusinessCompare', function BusinessCompare() {
+            useEffect(function () {
+                var figures = document.querySelectorAll('[data-bz-compare]:not(.is-slider)');
+                figures.forEach(function (fig) {
+                    var pair = fig.querySelector('.bz-ba-pair');
+                    if (!pair) return;
+                    var range = document.createElement('input');
+                    range.type = 'range';
+                    range.min = '0';
+                    range.max = '100';
+                    range.value = '50';
+                    range.className = 'bz-ba-range';
+                    range.setAttribute('aria-label', fig.getAttribute('data-label') || '');
+                    var handle = document.createElement('span');
+                    handle.className = 'bz-ba-handle';
+                    handle.setAttribute('aria-hidden', 'true');
+                    range.addEventListener('input', function () { fig.style.setProperty('--bz-pos', range.value + '%'); });
+                    pair.appendChild(range);
+                    pair.appendChild(handle);
+                    fig.classList.add('is-slider');
+                });
+                return undefined;
+            }, []);
+            return null;
+        });
 
-      // This component doesn't render anything visible
-      return null;
-    });
-
-    // =========================================================================
-    // SmoothScroll Component
-    // Handles smooth scrolling for anchor links
-    // =========================================================================
-    registry.component("BusinessThemeSmoothScroll", function BusinessThemeSmoothScroll() {
-      useEffect(() => {
-        function handleClick(e) {
-          const anchor = e.target.closest('a[href^="#"]');
-          if (!anchor) return;
-
-          const targetId = anchor.getAttribute("href");
-          if (targetId === "#") return;
-
-          const target = document.querySelector(targetId);
-          if (target) {
-            e.preventDefault();
-            target.scrollIntoView({
-              behavior: "smooth",
-              block: "start",
-            });
-          }
-        }
-
-        document.addEventListener("click", handleClick);
-
-        return () => {
-          document.removeEventListener("click", handleClick);
-        };
-      }, []);
-
-      return null;
-    });
-
-    // =========================================================================
-    // ScrollAnimation Component
-    // Adds 'animated' class to elements with data-animate when they enter viewport
-    // =========================================================================
-    registry.component("BusinessThemeScrollAnimation", function BusinessThemeScrollAnimation() {
-      useEffect(() => {
-        const animatedElements = document.querySelectorAll("[data-animate]");
-        if (animatedElements.length === 0 || !("IntersectionObserver" in window)) {
-          return;
-        }
-
-        const observer = new IntersectionObserver(
-          (entries) => {
-            entries.forEach((entry) => {
-              if (entry.isIntersecting) {
-                entry.target.classList.add("animated");
-                observer.unobserve(entry.target);
-              }
-            });
-          },
-          {
-            threshold: 0.1,
-            rootMargin: "0px 0px -50px 0px",
-          }
-        );
-
-        animatedElements.forEach((el) => observer.observe(el));
-
-        return () => {
-          observer.disconnect();
-        };
-      }, []);
-
-      return null;
-    });
-
-    // =========================================================================
-    // Auto-mount theme components
-    // =========================================================================
-    function mountThemeComponents() {
-      // Create mount points for our components if they don't exist
-      const componentNames = [
-        "BusinessThemeNavbarEffect",
-        "BusinessThemeSmoothScroll",
-        "BusinessThemeScrollAnimation",
-      ];
-
-      componentNames.forEach((name) => {
-        const selector = `[data-component="${name}"]`;
-        if (!document.querySelector(selector)) {
-          const el = document.createElement("div");
-          el.setAttribute("data-component", name);
-          el.style.display = "none";
-          document.body.appendChild(el);
-        }
-      });
-
+        ['BusinessReveal', 'BusinessCompare'].forEach(function (name) {
+            if (name === 'BusinessCompare' && !document.querySelector('[data-bz-compare]')) return;
+            if (document.querySelector('[data-component="' + name + '"]')) return;
+            var el = document.createElement('div');
+            el.setAttribute('data-component', name);
+            el.hidden = true;
+            document.body.appendChild(el);
+        });
     }
 
-    // Mount immediately
-    mountThemeComponents();
-  }
-
-  // Initialize when fullfinity framework is ready
-  function waitForFramework() {
-    if (window.fullfinity && window.fullfinity.registry) {
-      initBusinessTheme();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
     } else {
-      // Framework not loaded yet, wait and retry
-      setTimeout(waitForFramework, 50);
+        init();
     }
-  }
-
-  // Start initialization
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", waitForFramework);
-  } else {
-    waitForFramework();
-  }
 })();

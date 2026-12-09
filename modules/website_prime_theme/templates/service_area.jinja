@@ -1,0 +1,52 @@
+{#- Service area: where the practice visits. A soft drawn map (contour rings, a river and the studio
+    at the centre) in a rounded panel, or the owner's own map picture; beside it the areas with their
+    postcodes and when a visit is possible, the waiting times in soft badges, the note and the phone. -#}
+{%- set phone = settings.phone or company_phone or '' -%}
+{%- set areas = settings.get('areas') or [] -%}
+{%- set times = settings.get('times') or [] -%}
+<section class="pm-sec">
+  <div class="pm-wrap">
+    <div class="pm-split pm-split--even">
+      <figure class="pm-figure" data-pm-reveal>
+        {% if settings.map_image %}
+        <div class="pm-round pm-map"><img src="{{ settings.map_image | image(1024) }}" srcset="{{ settings.map_image | image_srcset(512, 1024, 2048) }}" sizes="(max-width: 991px) 90vw, 40vw" alt="{{ t(settings.base or settings.heading or '') }}" loading="lazy"></div>
+        {% else %}
+        <div class="pm-round pm-map pm-map--drawn" aria-hidden="true">
+          <svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice">
+            <g class="pm-map-rings">
+              <path d="M200 40C300 36 370 110 362 205C354 300 288 366 196 362C104 358 34 296 40 200C46 104 108 44 200 40Z"/>
+              <path d="M200 92C268 90 318 140 312 206C306 270 258 312 196 310C134 308 88 264 92 200C96 136 140 94 200 92Z"/>
+              <path d="M200 146C236 144 262 172 258 206C254 240 230 258 198 256C166 254 142 232 144 200C146 168 168 148 200 146Z"/>
+            </g>
+            <path class="pm-map-river" d="M0 300C60 280 110 300 150 268C190 236 210 250 250 220C300 184 340 196 400 150"/>
+            <circle class="pm-map-dot" cx="128" cy="132" r="7"/><circle class="pm-map-dot" cx="292" cy="148" r="7"/>
+            <circle class="pm-map-dot" cx="300" cy="282" r="7"/><circle class="pm-map-dot" cx="106" cy="276" r="7"/>
+            <circle class="pm-map-dot" cx="208" cy="330" r="6"/>
+            <circle class="pm-map-home" cx="200" cy="200" r="16"/><circle class="pm-map-home-core" cx="200" cy="200" r="6"/>
+          </svg>
+        </div>
+        {% endif %}
+        {% if settings.base %}<figcaption class="pm-map-base"><i class="bi bi-geo-alt" aria-hidden="true"></i>{{ t(settings.base) }}</figcaption>{% endif %}
+      </figure>
+      <div class="pm-copy" data-pm-reveal>
+        {% if settings.eyebrow %}<p class="pm-eyebrow">{{ t(settings.eyebrow) }}</p>{% endif %}
+        {% if settings.heading %}<h2 class="pm-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="pm-lead">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if areas %}
+        <ul class="pm-areas">
+          {% for area in areas %}
+          <li><span><b>{{ t(area.name) }}</b>{% if area.codes %}<span class="pm-muted pm-small">{{ area.codes }}</span>{% endif %}</span>{% if area.response %}<span class="pm-badge">{{ t(area.response) }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if times %}
+        <div class="pm-spot-results">
+          {% for tm in times %}<div class="pm-outcome"><b>{{ t(tm.value) }}</b>{% if tm.label %}<span>{{ t(tm.label) }}</span>{% endif %}</div>{% endfor %}
+        </div>
+        {% endif %}
+        {% if settings.note %}<p class="pm-muted pm-small mt-3">{{ t(settings.note) }}</p>{% endif %}
+        {% if phone %}<a class="pm-tel mt-2" href="tel:{{ phone | replace(' ', '') }}"><i class="bi bi-telephone" aria-hidden="true"></i>{{ phone }}</a>{% endif %}
+      </div>
+    </div>
+  </div>
+</section>

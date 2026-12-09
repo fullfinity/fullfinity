@@ -71,11 +71,26 @@ class LandedCost(Model):
         default=lambda self: self.get_default_currency(),
     )
     state = Selection(choices=["Draft", "Posted", "Cancelled"], default="Draft", clone=False, description="Status")
+    # What the charges are spread over — one kind of document per landed cost, and only
+    # its picker is shown. Each app that brings a kind adds it (`_selection_add`): purchase
+    # orders through the purchase bridge, manufacturing orders through the mrp bridge. A
+    # mixed list was possible before and read as two unrelated required inputs; a freight
+    # bill is for goods bought, an outside-processing charge for goods made — never one
+    # document covering both.
+    applies_to = Selection(
+        choices=["Receipts"],
+        max_length=40,
+        required=True,
+        description="Applies To",
+        default=lambda self: self._default_applies_to(),
+        hint="Which documents' goods these charges are spread over.",
+    )
     transfers = ManyToMany(
         "Transfer",
         related_name="landed_costs",
         through="FkLandedCostTransfer",
         description="Receipts",
+        searchable=True,
         clone=False,
         filter="Q(transfer_type__move_type='Receipt') & Q(state='Done')",
     )
@@ -121,6 +136,11 @@ class LandedCost(Model):
         description="Total",
     )
 
+    def _default_applies_to(self):
+        """Overridable: the kind a new landed cost starts on. A bridge whose kind is the one
+        people usually reach for (purchase orders) answers it and passes the rest on."""
+        return "Receipts"
+
     async def get_default_currency(self):
         company = await get_user_company(self)
         if company:
@@ -153,10 +173,17 @@ class LandedCost(Model):
         returns the incoming ``Receipt`` layers of every selected transfer; the mrp
         bridge appends manufacturing-order finished-good layers.
         """
+        if self.applies_to != "Receipts":
+            return []
         await self.fetch_related("transfers")
+        return await self._receipt_layers(self.transfers or [])
+
+    async def _receipt_layers(self, transfers):
+        """``(cost_layer, transfer, None)`` for the goods each receipt brought in — shared by
+        a landed cost applied to receipts and one applied to purchase orders (their receipts)."""
         CostLayer = get_model("CostLayer")
         result = []
-        for transfer in self.transfers or []:
+        for transfer in transfers:
             layers = (
                 await CostLayer.filter(transfer=transfer, move_type="Receipt")
                 .prefetch_related("product_variant", "product_variant__product", "location")
@@ -165,6 +192,19 @@ class LandedCost(Model):
             for layer in layers:
                 result.append((layer, transfer, None))
         return result
+
+    async def _unused_target_vals(self):
+        """Overridable: the writes that clear every target list `applies_to` did not choose.
+
+        Switching the kind hides the old picker but keeps what was picked in it; left there,
+        a validated landed cost would still be listed on receipts it never touched. Each
+        module that adds a kind clears its own list when another is chosen, and passes on.
+        """
+        if self.applies_to != "Receipts":
+            await self.fetch_related("transfers")
+            if self.transfers:
+                return {"transfers": [["clear"]]}
+        return {}
 
     async def _collect_target_bases(self):
         """Aggregate the target layers into cost bases keyed by
@@ -245,6 +285,9 @@ class LandedCost(Model):
         """Rebuild the valuation-adjustment breakdown from the current lines and targets."""
         if self.state != "Draft":
             raise UserError("Only draft landed costs can be recomputed.")
+        unused = await self._unused_target_vals()
+        if unused:
+            await self.update(**unused)
         await self._validate_target_companies()
         await self.fetch_related("cost_lines", "allocations")
 
@@ -317,8 +360,8 @@ class LandedCost(Model):
         )
         if not self.allocations:
             raise UserError(
-                "Nothing to allocate — add at least one target receipt or manufacturing order "
-                "that has received goods."
+                "Nothing to allocate. Choose at least one document under Applies To whose "
+                "goods have been received."
             )
 
         groups = await self._value_groups()
