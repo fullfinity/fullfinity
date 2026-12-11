@@ -1290,6 +1290,8 @@ class Transfer(Model):
         )
         shortfalls = []
         all_lines = []
+        pending = []
+        reserved_plans = []
 
         for plan in self.plans or []:
             if plan.quantity <= 0:
@@ -1305,38 +1307,43 @@ class Transfer(Model):
                 plan_policy = "None"
 
             if plan_policy == "None":
-                all_lines.extend(await self._create_unreserved_lines(plan))
+                pending.extend(await self._unreserved_line_vals(plan))
             elif self.ctx.get("skip_reservation"):
                 # skip_reservation context: create lines without reservations → lands in Waiting
                 await plan.fetch_related("product_variant", "uom", "lot", "owner", "source_location", "dest_location")
-                TransferLine = get_model("TransferLine")
-                line = await TransferLine.create(
+                pending.append(dict(
                     transfer=self,
                     transfer_plan=plan,
                     product_variant=plan.product_variant,
-                    planned_qty=quantity,
+                    planned_qty=plan.quantity,
                     uom=plan.uom,
                     lot=plan.lot,
                     owner=plan.owner,
                     description=plan.description,
                     packaging=plan.packaging_id,
-                    packaging_qty=await plan.packs_for(await plan.get_qty_in_product_uom(quantity)),
+                    packaging_qty=await plan.packs_for(await plan.get_qty_in_product_uom(plan.quantity)),
                     source_location=plan.source_location or self.source_location,
                     dest_location=plan.dest_location or self.dest_location,
-                )
-                all_lines.append(line)
+                ))
             else:
                 # Always reserve what IS available, whatever the policy: holding the stock
                 # we can get is never wrong, and a Strict type must not fail confirmation
                 # just because the warehouse is short — it lands in Waiting instead, and
                 # _assert_reservation_policy_satisfied is what refuses to complete it.
-                lines = await plan.explode(allow_partial=True)
-                all_lines.extend(lines)
+                # Reserved now, plan by plan; the lines are written below, all at once.
+                pending.extend(await plan._explode_vals(allow_partial=True))
+                reserved_plans.append(plan)
 
-                # Track shortfall for informational purposes. NOT hoisted out of this loop
-                # like the others: it reads the lines `explode()` has just created for THIS
-                # plan, so computing up front would aggregate rows that do not exist yet.
-                await plan.compute_line_totals()
+        # Every plan's lines in ONE create — one write and one allocation recompute for the
+        # transfer, where a create per line recomputed its plan's allocation each time.
+        if pending:
+            all_lines.extend(await get_model("TransferLine").create(pending))
+
+        # Shortfall, for information. It reads the lines just created, so it follows them —
+        # computed for every reserved plan in one query.
+        if reserved_plans:
+            await get_model("TransferPlan").compute_line_totals(RecordList(reserved_plans))
+            for plan in reserved_plans:
                 if plan.unreserved_quantity > 0:
                     await plan.fetch_related("product_variant")
                     shortfalls.append(
@@ -1678,7 +1685,14 @@ class Transfer(Model):
 
         Returns the lines created.
         """
-        TransferLine = get_model("TransferLine")
+        vals = await self._unreserved_line_vals(plan, quantity=quantity)
+        if not vals:
+            return []
+        return list(await get_model("TransferLine").create(vals))
+
+    async def _unreserved_line_vals(self, plan, quantity=None):
+        """The values of the lines `_create_unreserved_lines` writes, without writing them —
+        so confirming a transfer creates every plan's lines in one call."""
 
         if quantity is None:
             existing = [line for line in (self.lines or []) if line.transfer_plan_id == plan.id]
@@ -1717,7 +1731,7 @@ class Transfer(Model):
                 # Propagate lot only when qty=1 (single known serial pre-assigned)
                 line_lot = plan.lot if qty == 1 else None
                 created.append(
-                    await TransferLine.create(
+                    dict(
                         transfer=self,
                         transfer_plan=plan,
                         product_variant=plan.product_variant,
@@ -1734,7 +1748,7 @@ class Transfer(Model):
                 )
         else:
             created.append(
-                await TransferLine.create(
+                dict(
                     transfer=self,
                     transfer_plan=plan,
                     product_variant=plan.product_variant,
@@ -2504,8 +2518,7 @@ class Transfer(Model):
         a finished manufacturing order brings in (`_hand_out_arrivals`). Targets Waiting
         (zero reservations) and Ready (partial reservations) outbound/internal transfers.
         """
-        enabled = await get_param("inventory_auto_reserve_cron")
-        if enabled is False:
+        if not await get_model("Configuration").get_config("inventory_auto_reserve_cron"):
             return
         await cls._reserve_in_turn(Q())
 
@@ -2820,7 +2833,16 @@ class Transfer(Model):
         # The date is on the record from here on, so whatever prices the moves (a purchase's
         # exchange rate) reads the day the goods arrived.
         self.effective_date = when
-        await self._record_moves(when)
+        # Stock-level writes refresh the reorder flags of what they touch; for a transfer
+        # that is once for all its moves, not after each one.
+        StockLevel = get_model("StockLevel")
+        reorder_token = StockLevel.hold_reorder_refresh()
+        try:
+            await self._record_moves(when)
+        except BaseException:
+            await StockLevel.release_reorder_refresh(reorder_token, refresh=False)
+            raise
+        await StockLevel.release_reorder_refresh(reorder_token)
 
         # Create the backorder unless the policy forbids it or the user declined.
         # "Always" ignores any create_backorder decision; "Ask" honours it (default
@@ -3034,25 +3056,30 @@ class Transfer(Model):
         if self.transfer_type.reservation_policy == "None":
             return
 
-        for line in self.lines or []:
-            if line.done_qty <= 0:
-                continue
+        lines = [line for line in self.lines or [] if line.done_qty > 0]
+        if not lines:
+            return
+        # Everything the loop reads, for every line at once.
+        await RecordList(lines).fetch_related("reservation", "uom", "product_variant__product")
 
-            await line.fetch_related("reservation")
-            if not line.reservation:
-                continue
+        # Each consumption changes what its plan has allocated. Settled once, for the whole
+        # transfer, when the loop is done — not recomputed after every line.
+        async with recompute_at_end():
+            for line in lines:
+                if not line.reservation:
+                    continue
 
-            if line.reservation.state not in ["Reserved", "Partially Consumed"]:
-                continue
+                if line.reservation.state not in ["Reserved", "Partially Consumed"]:
+                    continue
 
-            # Convert quantity from line's UoM to product's base UoM
-            qty_in_base_uom = await line.get_qty_in_product_uom(line.done_qty)
+                # Convert quantity from line's UoM to product's base UoM
+                qty_in_base_uom = await line.get_qty_in_product_uom(line.done_qty)
 
-            to_consume = min(
-                qty_in_base_uom, line.reservation.quantity - line.reservation.quantity_consumed
-            )
-            if to_consume > 0:
-                await line.reservation.consume(to_consume)
+                to_consume = min(
+                    qty_in_base_uom, line.reservation.quantity - line.reservation.quantity_consumed
+                )
+                if to_consume > 0:
+                    await line.reservation.consume(to_consume)
 
     async def _record_moves(self, when=None):
         """Record moves for validated lines using TransferMove.record(), each at ``when`` —
@@ -4188,8 +4215,10 @@ class Transfer(Model):
             if line.dest_location:
                 locations.append(line.dest_location)
 
+        # One query for every location the transfer touches, not one per line.
+        frozen = await InventoryCount.frozen_location_ids([location.id for location in locations])
         for location in locations:
-            if await InventoryCount.is_location_frozen(location):
+            if location.id in frozen:
                 await location.fetch_related("parent")
                 raise UserError(
                     t(

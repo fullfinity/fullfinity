@@ -216,7 +216,7 @@ class StockReservation(Model):
 
             if stock_level:
                 stock_level_id = stock_level if isinstance(stock_level, int) else stock_level.id
-                stock_level_record = await StockLevel.filter(id=stock_level_id).first()
+                stock_level_record = await StockLevel.filter(id=stock_level_id).skip_calculated_fields().first()
                 if not stock_level_record:
                     raise UserError("Stock level no longer exists")
 
@@ -325,8 +325,10 @@ class StockReservation(Model):
         that are neither On Hold nor Recalled, and — for a tracked product — lots at all
         (stock received before tracking was switched on is on hand yet unpickable).
 
-        Returns ``(levels, company)``. ``reserved_quantity`` is computed on each level, so a
-        caller weighs ``quantity - reserved_quantity``; ``company`` is the scope the read ran
+        Returns ``(levels, company)``. Each level holds its stored fields, its lot and
+        location, and ``reserved_quantity`` (computed for all of them in one query), so a
+        caller weighs ``quantity - reserved_quantity``; no other derived field is computed
+        (await one if it is needed). ``company`` is the scope the read ran
         under, which a reservation created from these levels must be stamped with.
         """
         StockLevel = get_model("StockLevel")
@@ -377,7 +379,13 @@ class StockReservation(Model):
             filters["owner__isnull"] = True
 
         # Prefetch lots and locations for strategy and reservation creation
-        stock_levels = await StockLevel.filter(**filters).prefetch_related("lot", "location").order_by("id ASC").all()
+        # Stored fields only: the one derived figure this needs, the reserved quantity, is
+        # computed below for the whole set in one query. A full read computed every derived
+        # field of every level (unit cost, value, incoming, outgoing) — once per line confirmed.
+        stock_levels = await (
+            StockLevel.filter(**filters).prefetch_related("lot", "location").order_by("id ASC")
+            .skip_calculated_fields().all()
+        )
 
         # Skip stock levels whose lot is On Hold or Recalled — they are not available for picking
         stock_levels = [sl for sl in stock_levels if not sl.lot or sl.lot.lot_state not in ("On Hold", "Recalled")]
@@ -388,9 +396,9 @@ class StockReservation(Model):
         if product_variant.product.tracking in ["Lot", "Serial"]:
             stock_levels = [sl for sl in stock_levels if sl.lot]
 
-        # Compute reserved_quantity for each stock_level (it's a computed field)
-        for sl in stock_levels:
-            await sl.compute_reserved_quantity()
+        # reserved_quantity is a computed field — one grouped query for every level.
+        if stock_levels:
+            await StockLevel.compute_reserved_quantity(RecordList(stock_levels))
 
         return stock_levels, company
 
@@ -480,10 +488,11 @@ class StockReservation(Model):
                 StockLevel = get_model("StockLevel")
                 locked = await StockLevel.filter(
                     id__in=sorted(sl.id for sl in stock_levels)
-                ).order_by("id ASC").select_for_update().all()
+                ).order_by("id ASC").select_for_update().skip_calculated_fields().all()
                 on_hand = {row.id: row.quantity for row in locked}
-                for sl in stock_levels:
-                    await sl.compute_reserved_quantity()
+                # Read once, under the lock: from here on only this loop reserves against
+                # these levels, and it reserves against each at most once.
+                await StockLevel.compute_reserved_quantity(RecordList(stock_levels))
 
             def free(sl):
                 return max(0, on_hand.get(sl.id, sl.quantity) - sl.reserved_quantity)
@@ -516,8 +525,6 @@ class StockReservation(Model):
                 if remaining_to_reserve <= 0:
                     break
 
-                # Recompute available (may have changed if we just created a reservation)
-                await sl.compute_reserved_quantity()
                 available = free(sl)
                 if available <= 0:
                     continue

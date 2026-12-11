@@ -37,9 +37,7 @@ class IdentityProvider(Model):
     """An external identity provider a deployment offers as a login option ("Continue with …").
 
     Records, not config: an admin adds Google / Microsoft / GitHub / any OIDC IdP / Fullfinity ID in
-    Settings → Authentication, and each enabled one becomes a button on the login page. This is the
-    reusable SSO capability every deployment gets — the managed platform's "Login with Fullfinity" is
-    just one seeded record of this kind (see the `sso` scope doc)."""
+    Settings → Authentication, and each enabled one becomes a button on the login page."""
 
     _verbose_name = "Identity Provider"
     _name_field = "name"
@@ -93,8 +91,6 @@ class IdentityProvider(Model):
              "groups (and its access) on top of it.")
     # Off unless chosen: on, it hands administrator rights to whoever signs in first on a
     # workspace with no administrator, so it must be a decision, never a default nobody saw.
-    # The Fullfinity ID provider turns it on itself (`ensure_fullfinity_provider`) — its
-    # entry is restricted to the owning organization.
     jit_bootstrap_admin = Boolean(
         default=False, description="First User Becomes Admin",
         hint="When this workspace has no administrator, the first user signing in through this "
@@ -181,42 +177,9 @@ class IdentityProvider(Model):
         except Exception:
             return {}
 
-    async def ensure_fullfinity_provider(cls, issuer, client_id, is_public=True, jit=True,
-                                         organization_reference=None):
-        """Upsert the managed-platform "Login with Fullfinity" provider (idempotent, by slug). Seeded
-        into a hosted tenant/instance DB at onboarding so its owner logs in via Fullfinity ID — the
-        RECORD form of what used to be `OIDC_CLIENT_*` env baked into cloud-init. `enabled` follows
-        whether an issuer is actually configured, so a control plane without SSO wired just leaves the
-        button hidden rather than showing a broken one."""
-        vals = dict(
-            name="Fullfinity ID", preset="Fullfinity ID", provider_type="OIDC",
-            button_label="Continue with Fullfinity ID", icon="KeyRound",
-            issuer=(issuer or "").rstrip("/"), client_id=client_id or "",
-            is_public=bool(is_public), jit_provision=bool(jit), sync_org_claim=True,
-            # The owner of a hosted workspace becomes its administrator by signing in here;
-            # only members of the owning organization get through this provider.
-            jit_bootstrap_admin=True,
-            enabled=bool(issuer and client_id))
-        if organization_reference:
-            vals["required_organization"] = organization_reference
-        with elevate():
-            existing = await cls.filter(slug="fullfinity").first()
-            if existing:
-                await existing.update(**vals)
-                return existing
-            return (await cls.create(slug="fullfinity", **vals))[0]
-
     async def required_organization_reference(self) -> str:
-        """The organization this provider admits: its own setting, else — for the managed
-        Fullfinity ID login on a hosted workspace — the workspace's owning organization, which
-        the platform records in the workspace at onboarding."""
-        if self.required_organization:
-            return self.required_organization
-        if self.preset == "Fullfinity ID":
-            from fullfinity.engine.workspace import get_workspace_organization
-
-            return await get_workspace_organization()
-        return ""
+        """The organization this provider admits ("" for any)."""
+        return self.required_organization or ""
 
     async def admits_organizations(self, claims) -> bool:
         """Whether the identity's `organizations` claim includes the required organization

@@ -18,7 +18,7 @@ Example extension:
             return context
 """
 
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 from fullfinity.engine.utils import image_url
 
@@ -26,7 +26,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from jinja2 import Environment
 
-from fullfinity.engine.base import env_ctx, get_config, get_model, elevate
+from fullfinity.engine.base import env_ctx, get_base_url, get_config, get_model, elevate
 from fullfinity.engine.controller import Controller
 from fullfinity.engine.module_registry import get_installed_modules, get_module_frontend_scripts
 from fullfinity.engine.api.auth import authenticate_guest, get_cookie_settings
@@ -654,6 +654,7 @@ class WebController(Controller):
             # Add login-specific context
             if render_context.get("path") == "login":
                 block_context["current_db"] = render_context.get("current_db_display")
+                block_context["login"] = await self._login_card(render_context)
 
             # Render the block (t() available for {{ t('…') }} in block content)
             return block_template.render(settings=block_context, t=render_context.get("t"))
@@ -662,6 +663,29 @@ class WebController(Controller):
                 status_code=500,
                 detail=f"Error rendering block '{block.identifier}': {e}",
             )
+
+    async def _login_card(self, render_context: dict) -> dict:
+        """What the sign-in card says about WHERE it signs in: the company and the install's
+        address, plus any line a module adds under the form.
+
+        One person can have several sign-ins that all draw this same page — their employer's
+        install, a client's, a hosting account — and an unnamed card cannot tell them which one
+        they are looking at. The address is the install's public one (`get_base_url`), the same
+        one the invitation email names, so the email and the page read alike."""
+        base = await get_base_url()
+        return {
+            # The website's company when a site is drawing the page, else the install's own.
+            "siteName": render_context.get("company_name") or render_context.get("site_name") or "",
+            "siteAddress": urlparse(base).netloc if base else "",
+            "notice": await self._login_notice(),
+        }
+
+    async def _login_notice(self) -> dict | None:
+        """A line a module adds under the sign-in form — ``{"text", "linkLabel", "linkUrl"}`` —
+        or None. For an install whose sign-in is easily mistaken for another one (a hosting
+        provider's account page, beside the workspaces it hosts, each with its own sign-in), this
+        is where the page says so. None here; an extension of this controller answers it."""
+        return None
 
     # -------------------------------------------------------------------------
     # Page Rendering (override for custom base templates)

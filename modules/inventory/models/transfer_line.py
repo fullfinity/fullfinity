@@ -327,7 +327,52 @@ class TransferLine(Model):
         """
         return {}
 
+    def links_from_plan(cls):
+        """The document-line links a new line takes from its plan, by field name.
+
+        A bridge that hangs a document-line FK on both TransferPlan and TransferLine adds
+        its name here by CHAINING (`return super().links_from_plan() + ("sale_line",)`).
+        `take_links_from_plans` then fills them for every line being created, before the
+        INSERT. Each bridge used to copy its link AFTER the create instead, line by line:
+        a read of the plan and a second write per line per bridge — and the write set off
+        the linked document's recomputes once more — which was most of what confirming a
+        sale order cost.
+        """
+        return ()
+
+    async def take_links_from_plans(cls, records):
+        """Fill each line's `links_from_plan()` from its plan, unless the caller named one.
+
+        One query for the whole create. Extended by CHAINING where a link can also be
+        derived from another one (a dropship line's sale line, from its purchase line).
+        """
+        names = cls.links_from_plan()
+        if not names:
+            return
+        wanted = {}
+        for record in records:
+            plan = record.get("transfer_plan")
+            if not plan or all(record.get(name) for name in names):
+                continue
+            if isinstance(plan, int):
+                plan_id = plan
+            elif isinstance(plan, dict):
+                plan_id = plan.get("id")
+            else:
+                plan_id = plan.id
+            if plan_id:
+                wanted.setdefault(plan_id, []).append(record)
+        if not wanted:
+            return
+        rows = await get_model("TransferPlan").filter(id__in=list(wanted)).include_archived().values("id", *names).all()
+        for row in rows:
+            for record in wanted.get(row["id"], ()):
+                for name in names:
+                    if not record.get(name) and row.get(name):
+                        record[name] = row[name]
+
     async def create(cls, records):
+        await cls.take_links_from_plans(records)
         result = await super().create(records)
         await cls._maybe_start_transfers(result)
         return result

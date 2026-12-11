@@ -75,7 +75,7 @@ class Subscription(Model):
     # still write. Crons and the portal run elevated, which bypasses this.
     _controlled_edits = [{
         "rows": False,
-        "condition": "Q(state__in=['Churned', 'Closed'])",
+        "condition": "Q(state__in=['Cancelled', 'Closed'])",
         "exclusions": ["state", "churn_date", "next_invoice_date", "close_reason"],
     }]
 
@@ -237,7 +237,7 @@ class Subscription(Model):
 
     # === Lifecycle vs. billing health — two orthogonal states ===
     state = Selection(
-        choices=["Draft", "Trial", "Active", "Paused", "Churned", "Closed"],
+        choices=["Draft", "Trial", "Active", "Paused", "Cancelled", "Closed"],
         default="Draft",
         description="Status",
     )
@@ -287,7 +287,7 @@ class Subscription(Model):
     next_invoice_date = Date(description="Next Invoice", index=True, clone=False)
     last_invoice_date = Date(description="Last Invoice", clone=False)
     end_date = Date(description="End Date", hint="Fixed-term end; blank for open-ended")
-    churn_date = Date(description="Churn Date", clone=False)
+    churn_date = Date(description="Cancelled On", clone=False)
     # Whether a subscription churned for non-payment has been told when it will close, so the daily
     # run tells it once. See cron_close_churned.
     close_notice_sent = Boolean(default=False, description="Closing Notice Sent", readonly=True, clone=False)
@@ -362,6 +362,30 @@ class Subscription(Model):
         aggregate=Count("invoices"),
         store=False,
         description="Invoices",
+    )
+    # Whether the customer may change plan themselves: their plan lists plans to switch to
+    # (`RecurringPlan.switch_plans`) and one of them can be offered (`customer_plan_choices`).
+    # What the portal's Change Plan button is drawn for.
+    customer_may_change_plan = Boolean(
+        calculate="compute_customer_may_change_plan",
+        store=False,
+        description="Customer May Change Plan",
+    )
+    # What the subscription costs each period, said the way a customer reads a price:
+    # "$100.00 every month". `recurring_total` is that figure whatever the state — unlike MRR,
+    # which is revenue (0 during a trial or a pause, and normalised to a month).
+    billing_period_label = Char(
+        calculate="compute_price_per_period",
+        store=False,
+        description="Billing Period",
+    )
+    price_per_period = Monetary(
+        calculate="compute_price_per_period",
+        store=False,
+        currency_field="currency",
+        suffix_field="billing_period_label",
+        description="Price",
+        hint="What the subscription costs each billing period, whatever its state",
     )
 
     # ------------------------------------------------------------------ defaults
@@ -566,7 +590,24 @@ class Subscription(Model):
             record.recurring_total = recurring
             # An ended subscription bills nothing more. It used to keep the period's amount here,
             # and the portal showed a customer who had just cancelled a "Next Invoice" to come.
-            record.next_invoice_amount = 0.0 if record.state in ("Churned", "Closed") else upcoming
+            record.next_invoice_amount = 0.0 if record.state in ("Cancelled", "Closed") else upcoming
+
+    @Model.calculate("recurring_plan", "state", "currency")
+    async def compute_customer_may_change_plan(self):
+        # Elevated: a yes or no about the reader's own subscription, worked out from the plan
+        # catalogue they hold no rights on beyond the plans on sale.
+        with elevate():
+            await self.fetch_related("recurring_plan", "recurring_plan__switch_plans")
+        for record in self:
+            plan = record.recurring_plan
+            record.customer_may_change_plan = bool(
+                plan and record._plans_offered_from(plan.switch_plans or []))
+
+    @Model.calculate("recurring_total", "interval_count", "interval_unit")
+    async def compute_price_per_period(self):
+        for record in self:
+            record.price_per_period = record.recurring_total
+            record.billing_period_label = record._interval_label(record)
 
     @Model.calculate("lines", "lines__mrr", "state")
     async def compute_mrr(self):
@@ -744,6 +785,27 @@ class Subscription(Model):
         self.pending_start_invoice = inv.id
         await self.save()
         return inv
+
+    async def start_trial_now(self):
+        """What this trial is for has just started: the trial runs from today, its full length,
+        and the first charge moves with it. For a service set up after it is bought (a hosted
+        workspace), a trial counted from the purchase was used up by a slow or failed setup.
+
+        Only a subscription still in its trial moves; idempotent on the same day. Returns
+        whether it moved."""
+        with elevate():
+            if self.state != "Trial":
+                return False
+            days = self.effective_trial_days()
+            if days <= 0:
+                return False
+            today = await company_today(self.company_id)
+            if self.current_period_start == today:
+                return False
+            ends = today + relativedelta(days=days)
+            await self.update(current_period_start=today, trial_end_date=ends,
+                              current_period_end=ends, next_invoice_date=ends)
+            return True
 
     async def start_first_period(self):
         """What this subscription pays for has started: its first invoice, in draft since signup,
@@ -1039,7 +1101,7 @@ class Subscription(Model):
         """Cancel the subscription. If the plan bills in arrears, a final
         partial-period invoice is emitted for the consumed time."""
         for record in self:
-            if record.state in ("Churned", "Closed"):
+            if record.state in ("Cancelled", "Closed"):
                 raise UserError(t("This subscription is already ended."))
             await record.fetch_related("recurring_plan")
             mrr_before = record.mrr
@@ -1053,14 +1115,14 @@ class Subscription(Model):
                 # subscription churned anyway — the final period was never billed and nothing but
                 # a log line said so. If it cannot be invoiced, the churn does not happen.
                 await record.generate_invoice(final=True)
-            record.state = "Churned"
+            record.state = "Cancelled"
             record.churn_date = await company_today(record.company_id)
             record.next_invoice_date = None
             await record.save()
             await record._log_mrr("Churn", mrr_before, 0.0)
 
     async def action_close(self):
-        """Final termination. Reachable from Active (immediate close) OR from Churned (the normal
+        """Final termination. Reachable from Active (immediate close) OR from Cancelled (the normal
         path: churn keeps the resource during the paid-through window, then close finalizes it at
         period end — the `cron_close_churned` transition). Only a re-close is refused."""
         for record in self:
@@ -1155,7 +1217,7 @@ class Subscription(Model):
         Queues one job per churned subscription (`close_churned_job`): closing tears down what the
         subscription provides, which cannot be taken back. Returns how many it queued.
         """
-        subs = await cls.filter(Q(state="Churned")).all()
+        subs = await cls.filter(Q(state="Cancelled")).all()
         for sub in subs:
             await enqueue(sub.close_churned_job, key=_job_key(sub.id), attempts=1)
         return len(subs)
@@ -1167,7 +1229,7 @@ class Subscription(Model):
         try:
             async with savepoint():
                 sub = await cls.filter(id=self.id).first()
-                if sub is None or sub.state != "Churned":
+                if sub is None or sub.state != "Cancelled":
                     return   # paid up, or closed, while the job waited
                 today = await company_today(sub.company_id)
                 if await sub._churned_unpaid():
@@ -1234,8 +1296,8 @@ class Subscription(Model):
                     credit_note=note.number))
 
     async def _churned_unpaid(self):
-        """Churned because payment retries ran out, rather than cancelled by the customer."""
-        if self.state != "Churned" or not self.close_reason_id:
+        """Cancelled because payment retries ran out, rather than cancelled by the customer."""
+        if self.state != "Cancelled" or not self.close_reason_id:
             return False
         await self.fetch_related("close_reason")
         return self.close_reason.code == "non_payment"
@@ -1878,8 +1940,9 @@ class Subscription(Model):
         (`_deliver_line_change`) says what that means for them.
 
         The base offers a recurring line that sells a product and is not ending: its quantity,
-        and the product's other variants it may change to at all (`_line_change_products`) —
-        the product's tiers. A line selling no product is a charge the seller wrote by hand,
+        and the products its product lists as ones customers may switch to
+        (`Product.subscription_switch_to`, `_customer_switch_ids`) that the line may change to
+        at all (`_line_change_products`). A line selling no product is a charge the seller wrote by hand,
         and has no Change. The one answer for both the page (which lines show Change) and the
         routes (what a change may ask for). An app answers for its own lines: check the line
         is yours and pass the rest to `super()`, as for the other line-change hooks."""
@@ -1891,9 +1954,10 @@ class Subscription(Model):
         current = await Variant.filter(id=line.product_id).first()
         if not current:
             return None
+        offered = await self._customer_switch_ids(line)
         tiers = await Variant.filter(
-            Q(product=current.product_id) & ~Q(id=current.id) & await self._line_change_products(line)
-        ).order_by("id ASC").all()
+            Q(id__in=sorted(offered)) & await self._line_change_products(line)
+        ).order_by("id ASC").all() if offered else []
         # How many: a line priced per unit carries the subscription's quantity (and moving it
         # moves every such line), and a line added on its own has its own. A fixed fee from the
         # plan is not the customer's to multiply.
@@ -1912,6 +1976,190 @@ class Subscription(Model):
             "note": note,
             "pending": None,
         }
+
+    async def _customer_switch_ids(self, line):
+        """The products (variants) a customer may swap `line` for themselves: what its product
+        lists under Customers Can Switch To, less what the line already sells. Empty offers no
+        swap. The one answer for every app's line Change (a server's sizes included)."""
+        if not line.product_id:
+            return set()
+        variant = await get_model("ProductVariant").filter(id=line.product_id).prefetch_related(
+            "product", "product__subscription_switch_to").first()
+        if not variant or not variant.product:
+            return set()
+        return {v.id for v in variant.product.subscription_switch_to or []} - {variant.id}
+
+    # ------------------------------------------------------------------ customer self-service
+    # What the customer changes themselves (the portal) is held to what the seller offers —
+    # plans a plan lists, products a product lists — and takes effect when nobody loses what
+    # they paid for: a change that costs more starts now and the difference is charged for the
+    # rest of the period; one that costs less starts when the period they paid for ends. A
+    # subscription that is not billing (a trial, a pause) has nothing paid to protect, so its
+    # change is made now. Staff changing a subscription in the back office choose for themselves.
+
+    def _plans_offered_from(self, plans):
+        """Of `plans` (the current plan's `switch_plans`), those this subscription's customer may
+        switch to: active, priced in its currency (or in none), not the one it is on."""
+        if self.state not in ("Trial", "Active", "Paused"):
+            return []
+        return [p for p in plans if p.active and p.id != self.recurring_plan_id
+                and (not p.currency_id or p.currency_id == self.currency_id)]
+
+    async def customer_plan_choices(self):
+        """The plans the customer may switch this subscription to themselves (Change Plan), by
+        name — the plans its plan lists under Customers Can Switch To (`_plans_offered_from`)."""
+        await self.fetch_related("recurring_plan", "recurring_plan__switch_plans")
+        plan = self.recurring_plan
+        ids = [p.id for p in self._plans_offered_from(plan.switch_plans or [])] if plan else []
+        if not ids:
+            return []
+        return await get_model("RecurringPlan").filter(id__in=ids).prefetch_related(
+            "currency", "lines").order_by("name ASC").all()
+
+    async def _customer_plan(self, new_plan_id):
+        plan_id = new_plan_id.id if isinstance(new_plan_id, Model) else new_plan_id
+        plan = next((p for p in await self.customer_plan_choices() if p.id == plan_id), None)
+        if plan is None:
+            raise UserError(t("This subscription can't be switched to that plan."))
+        return plan
+
+    async def _recurring_in_force_total(self):
+        await self.fetch_related("lines")
+        return sum(line.subtotal for line in self._lines_in_force())
+
+    async def _customer_change_timing(self, recurring_after, period_days_after=None):
+        """When a change the customer makes takes effect: "Now" when the subscription costs at
+        least as much afterwards (by the day, so a move to a longer period compares fairly),
+        else "At Period End". Not billing (a trial, a pause): "Now"."""
+        if self.state != "Active":
+            return "Now"
+        days_now = self._period_days()
+        after = recurring_after * days_now / (period_days_after or days_now)
+        before = await self._recurring_in_force_total()
+        return "Now" if round_money(after, self.currency) >= round_money(before, self.currency) \
+            else "At Period End"
+
+    async def _customer_plan_change(self, new_plan_id, quantity):
+        """(plan, quantity, timing) for a plan change the customer asks for."""
+        plan = await self._customer_plan(new_plan_id)
+        plan, quantity = await self._validate_plan_change(plan.id, quantity, "Now")
+        await self.fetch_related("currency", "recurring_plan", "lines")
+        after, _ids = await self._lines_after_switch(plan, quantity)
+        recurring = sum(l.subtotal for l in after if l.charge_type == "Recurring")
+        return plan, quantity, await self._customer_change_timing(recurring, plan.period_days())
+
+    async def customer_preview_plan_change(self, new_plan_id, quantity=None):
+        """`preview_change` for a plan change the customer asks for, at the timing it would
+        take (`timing` in the result)."""
+        plan, quantity, timing = await self._customer_plan_change(new_plan_id, quantity)
+        return {**await self.preview_change(plan.id, quantity=quantity, timing=timing),
+                "timing": timing}
+
+    async def customer_change_plan(self, new_plan_id, quantity=None):
+        """Change plan as the customer asked (Change Plan): only to a plan offered, now when it
+        costs more and at the end of the period when it costs less. `action_change_plan`'s
+        outcome, with `timing`."""
+        plan, quantity, timing = await self._customer_plan_change(new_plan_id, quantity)
+        return {**await self.action_change_plan(plan.id, quantity=quantity, timing=timing),
+                "timing": timing}
+
+    async def _customer_line_change(self, line, product, quantity):
+        """(changes, timing) for a line change the customer asks for — every line it moves (a
+        quantity priced per unit moves them all), held to what the line's Change offers."""
+        line_id = line.id if isinstance(line, Model) else line
+        line = await get_model("SubscriptionLine").filter(id=line_id, subscription=self.id).first()
+        if not line:
+            raise MissingError(t("That line is not a recurring line on this subscription."))
+        choices = await self.line_change_choices(line)
+        if not choices:
+            raise UserError(t("This line can't be changed."))
+        current = line.product_id
+        product = (product.id if isinstance(product, Model) else product) or current
+        offered = {c["product"].id: c for c in choices["products"]}
+        if product not in offered or (product != current and offered[product]["unavailable"]):
+            raise UserError(t("Choose one of the options shown."))
+        if not choices["quantity"]:
+            quantity = line.quantity
+        changes = await self._validated_line_changes([(line, product, quantity)])
+        moved = [(l, p, q) for l, p, q in changes if p != l.product_id or q != l.quantity]
+        if not moved:
+            return changes, moved, None
+        await self.fetch_related("currency", "recurring_plan", "lines")
+        afters = {l.id: await self._line_after_change(l, p, q) for l, p, q in moved}
+        recurring = sum(afters[l.id].subtotal if l.id in afters else l.subtotal
+                        for l in self._lines_in_force())
+        return changes, moved, await self._customer_change_timing(recurring)
+
+    async def customer_preview_line_change(self, line, product=None, quantity=None):
+        """`preview_line_change` for a line change the customer asks for, at the timing it
+        would take (`timing`); one for the end of the period bills nothing now."""
+        changes, _moved, timing = await self._customer_line_change(line, product, quantity)
+        line, product, quantity = changes[0]
+        result = await self.preview_line_change(line, product=product, quantity=quantity)
+        result["timing"] = timing or "Now"
+        if timing == "At Period End":
+            result.update({"amount_now": 0.0, "is_credit": False, "prorated": False,
+                           "days_remaining": None})
+        result["takes_effect"] = (self.current_period_end.isoformat()
+                                  if timing == "At Period End" and self.current_period_end else None)
+        return self._with_date_labels(result)
+
+    async def customer_change_line(self, line, product=None, quantity=None):
+        """Change one line as the customer asked (the line's Change): what it offers, now when it
+        costs more, at the end of the period when it costs less (kept on the lines it moves,
+        `scheduled_product`/`scheduled_quantity`, made by `_apply_scheduled_line_changes`).
+        Asking for what the line already sells drops a change waiting for the period end.
+        `change_line`'s outcome, with `timing` and `scheduled` ("kept" when nothing moved)."""
+        changes, moved, timing = await self._customer_line_change(line, product, quantity)
+        idle = {"invoice": None, "credit_note": None, "charge": None, "pending": False}
+        for l, _p, _q in changes:
+            # A change now, or none at all, replaces one waiting for the period to end.
+            if l.scheduled_product_id or l.scheduled_quantity is not None:
+                await l.update(scheduled_product=None, scheduled_quantity=None)
+        if not moved:
+            return {**idle, "timing": None, "scheduled": False, "kept": True}
+        if timing == "At Period End":
+            for l, p, q in moved:
+                await l.update(scheduled_product=p if p != l.product_id else None,
+                               scheduled_quantity=q if q != l.quantity else None)
+            return {**idle, "timing": timing, "scheduled": True, "kept": False}
+        outcome = await self.change_lines(moved)
+        return {**outcome, "timing": timing, "scheduled": False, "kept": False}
+
+    async def _apply_scheduled_line_changes(self):
+        """Make the line changes a customer scheduled for the end of the period, as it ends and
+        before the next is billed — nothing prorated, the new lines start with the period. A
+        line whose app delivers the change first (a server resized) is handed to it, and billed
+        when it arrives (`_deliver_line_change`). Returns whether a line changed."""
+        await self.fetch_related("lines")
+        due = [l for l in self.lines or []
+               if l.scheduled_product_id or l.scheduled_quantity is not None]
+        changed = False
+        for line in due:
+            product = line.scheduled_product_id or line.product_id
+            quantity = line.scheduled_quantity if line.scheduled_quantity is not None else line.quantity
+            await line.update(scheduled_product=None, scheduled_quantity=None)
+            if await self._deliver_line_change(line, product, quantity):
+                continue
+            vals = {}
+            try:
+                if product != line.product_id:
+                    vals["product"] = product
+                    price = await self._line_change_price(line, product)
+                    if price is not None:
+                        vals["unit_price"] = price
+            except UserError as refused:
+                # Checked when it was scheduled; a price removed since leaves the line as it is,
+                # and staff are told rather than the renewal failing.
+                await self._post_note(t("A change scheduled for {line} was not made: {reason}",
+                                        line=line.description or "", reason=str(refused)))
+                continue
+            if quantity != line.quantity:
+                vals["quantity"] = quantity
+            if vals:
+                await line.with_ctx(line_change=True).update(**vals)
+                changed = True
+        return changed
 
     async def _line_after_change(self, line, product, quantity):
         """`line` as it would be after the change, unsaved: a new product derives its price,
@@ -2455,6 +2703,9 @@ class Subscription(Model):
         )
         FinancialDocument = get_model("FinancialDocument")
         plan = self.recurring_plan
+        if not final and plan.billing_timing == "In Advance":
+            # The period about to be billed is the first with the lines the customer scheduled.
+            await self._apply_scheduled_line_changes()
         if not final and plan.billing_timing == "In Advance" and await self._apply_scheduled_plan():
             # The period about to be billed is the first on the scheduled plan.
             plan = self.recurring_plan
@@ -2756,8 +3007,11 @@ class Subscription(Model):
     async def _billing_due(self, activate_trial):
         """Whether the scheduled billing a job was queued for is still due."""
         if activate_trial:
+            # A trial of a service that never started is not converted: nothing was delivered
+            # to try (a bridge that sets the service up starts the trial when it does).
             return self.state == "Trial" and bool(self.trial_end_date) and \
-                self.trial_end_date <= await company_today(self.company_id)
+                self.trial_end_date <= await company_today(self.company_id) \
+                and await self._service_started()
         return (self.state == "Active" and self.billing_status != "Suspended"
                 and not self.pending_start_invoice_id and bool(self.next_invoice_date)
                 and self.next_invoice_date <= await company_today(self.company_id)
@@ -2786,6 +3040,10 @@ class Subscription(Model):
         """After a period is billed: In Arrears, the period that just ended was the last on the
         old plan when a change is scheduled for its end, so the plan changes before the next
         period is set up (on the new plan's length). Then `_advance_schedule`."""
+        if self.recurring_plan.billing_timing == "In Arrears" and \
+                await self._apply_scheduled_line_changes():
+            # The period just billed was the last on the lines as they were.
+            await self._rebaseline_billing(self._lines_in_force())
         if self.recurring_plan.billing_timing == "In Arrears" and await self._apply_scheduled_plan():
             if self.recurring_plan.billing_timing == "In Advance":
                 # The new plan is paid up front: its first period, starting now, is due now.
@@ -3159,9 +3417,9 @@ class Subscription(Model):
         card was accepted for saving. They are emailed why, as for a failed retry, and the page
         shows the payment still overdue."""
         unpaid = self.billing_status in ("Past Due", "Suspended")
-        if not unpaid or self.state not in ("Active", "Churned"):
+        if not unpaid or self.state not in ("Active", "Cancelled"):
             return False
-        if self.state == "Churned" and not await self._churned_unpaid():
+        if self.state == "Cancelled" and not await self._churned_unpaid():
             return False
         if not await self._service_started():
             return False

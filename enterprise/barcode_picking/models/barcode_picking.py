@@ -39,14 +39,12 @@ class BarcodePicking(Model):
     @Model.client_callable
     async def ui_config(self):
         """App-level settings the scanner needs on load: which modes are enabled + camera."""
-        camera = await get_param("barcode_camera_scanning")
-        batch = await get_param("inventory_use_batch_picking")
+        Configuration = get_model("Configuration")
         return {
-            # get_param returns the stored string; default the camera on.
-            "camera_scanning": camera is None or str(camera).lower() in ("true", "1"),
+            "camera_scanning": bool(await Configuration.get_config("barcode_camera_scanning")),
             # Only offer batch/wave picking when the inventory feature is enabled (it's what
             # gates the batch menus everywhere else).
-            "batch_picking": str(batch).lower() in ("true", "1"),
+            "batch_picking": bool(await Configuration.get_config("inventory_use_batch_picking")),
         }
 
     @Model.client_callable

@@ -31,20 +31,9 @@ class TransferLinePurchase(Model):
     # HOOKS
     # =========================================================================
 
-    async def create(cls, records):
-        """Override create to propagate purchase_line from TransferPlan to TransferLine."""
-        result = await super().create(records)
-
-        # Propagate purchase_line from parent TransferPlan if not explicitly set
-        for line in result:
-            if not line.purchase_line and line.transfer_plan:
-                await line.fetch_related("transfer_plan")
-                if line.transfer_plan:
-                    plan_purchase_line = line.transfer_plan.purchase_line
-                    if plan_purchase_line:
-                        await line.update(purchase_line=plan_purchase_line.id)
-
-        return result
+    def links_from_plan(cls):
+        """A line exploded from a purchase line's plan receives that purchase line."""
+        return super().links_from_plan() + ("purchase_line",)
 
     async def update(cls, records, **vals):
         """Override update to sync received qty back to purchase order."""
@@ -516,19 +505,23 @@ class TransferPurchase(Model):
         compute_qty_received must be re-run here — this is what makes a real
         receipt raise received, and a validated *vendor return* net it back down.
         """
-        await self.fetch_related("lines", "lines__purchase_line")
+        await self.fetch_related("lines")
         PurchaseOrderLine = get_model("PurchaseOrderLine")
-        seen = set()
-        for line in self.lines or []:
-            pol = line.purchase_line
-            if not pol or pol.id in seen:
-                continue
-            seen.add(pol.id)
-            fresh = await PurchaseOrderLine.filter(id=pol.id).first()
-            if not fresh:
-                continue
-            await fresh.compute_qty_received()
-            await PurchaseOrderLine.update([fresh], qty_received=fresh.qty_received)
+        ids = list(dict.fromkeys(line.purchase_line_id for line in self.lines or [] if line.purchase_line_id))
+        if not ids:
+            return
+        # One read and one compute for the whole receipt — not a full read of each order
+        # line (every derived field computed, ~10 queries a line) followed by its own
+        # compute. Lines with the same new figure share a write.
+        refreshed = await PurchaseOrderLine.filter(id__in=ids).skip_calculated_fields().all()
+        if not refreshed:
+            return
+        await PurchaseOrderLine.compute_qty_received(refreshed)
+        by_quantity = {}
+        for line in refreshed:
+            by_quantity.setdefault(line.qty_received, []).append(line)
+        for quantity, lines in by_quantity.items():
+            await PurchaseOrderLine.update(lines, qty_received=quantity)
 
     async def action_create_return(self):
         """Inventory door: on a PO-linked receipt, hand off to the *purchase* return flow.

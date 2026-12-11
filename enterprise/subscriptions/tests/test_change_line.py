@@ -124,3 +124,21 @@ class TestChangeLine(ItemisedProrationBase):
         result = await wizard.action_confirm()
         self.assertEqual(result["type"], "notify")
         self.assertEqual(len(await self._proration(sub, "Customer Invoice")), 1)
+
+    async def test_the_wizard_asks_the_quantity_in_the_chosen_products_unit(self):
+        sub = await self._active(qty=1, price=30.0)
+        line = await self._line(sub, self.variant)
+        packs = await get_model("UoM").create(name=f"Packs {uuid.uuid4().hex[:4]}", rounding=1.0)
+        packed = await get_model("Product").create(
+            name="Pack", default_code=f"PCK-{uuid.uuid4().hex[:6]}", category=self.category.id,
+            sale_price=5.0, sale_allowed=True, is_subscription=True, uom=packs.id)
+        pack = await get_model("ProductVariant").filter(product=packed.id).first()
+
+        wizard = await get_model("SubscriptionChangeLineWizard").new(
+            {}, ctx=(await line.action_change())["ctx"])
+        self.assertEqual(wizard.uom.id, line.uom_id, "the line's own product: its own unit")
+
+        wizard.product = pack
+        wizard, changed = await wizard.trigger_ui_effects("product")
+        self.assertIn("uom", changed)
+        self.assertEqual(wizard.uom.id, packs.id, "asked in the unit the line will have")

@@ -15,19 +15,29 @@ class SaleOrderLineDimensions(Model):
         "DimensionSplit", related_name="sale_line", description="Dimensions"
     )
 
-    async def update(cls, records, **vals):
-        result = await super().update(records, **vals)
-        if "invoice_lines" in vals:
-            DimensionSplit = get_model("DimensionSplit")
-            with elevate():
-                for record in records:
-                    splits = await DimensionSplit.filter(Q(sale_line=record.id)).all()
-                    if not splits:
-                        continue
-                    await record.fetch_related("invoice_lines")
-                    await DimensionSplit.carry_to_document_lines(
-                        splits, [line.id for line in (record.invoice_lines or [])]
-                    )
+
+class SaleLineInvoiceLinkDimensions(Model):
+    """The split is carried when an invoice line is LINKED to the order line, whichever side
+    makes the link: the invoice wizard creates its lines already linked, while other paths link
+    from the order line. Both create this row, so this is the one place that sees every link."""
+
+    __inherit__ = "FkSaleLineInvoiceLine"
+
+    async def create(cls, records):
+        result = await super().create(records)
+        DimensionSplit = get_model("DimensionSplit")
+        with elevate():
+            invoice_lines_by_sale_line = {}
+            for link in result:
+                invoice_lines_by_sale_line.setdefault(link.sale_line_id, []).append(link.invoice_line_id)
+            splits = await DimensionSplit.filter(
+                Q(sale_line__in=list(invoice_lines_by_sale_line))).all()
+            splits_by_sale_line = {}
+            for split in splits:
+                splits_by_sale_line.setdefault(split.sale_line_id, []).append(split)
+            for sale_line_id, line_splits in splits_by_sale_line.items():
+                await DimensionSplit.carry_to_document_lines(
+                    line_splits, invoice_lines_by_sale_line[sale_line_id])
         return result
 
 

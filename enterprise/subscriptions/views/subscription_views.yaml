@@ -45,6 +45,14 @@
       properties:
         readonly: true
         visible: Q(cancel_at_period_end=True)
+    # A change the customer made that costs less, waiting for the paid period to end — what
+    # it changes to and from when (`scheduled_product`/`scheduled_quantity`, in words). In the
+    # row's panel: rare, and a column almost always empty would be scanned past on every line.
+    - type: field
+      name: scheduled_change
+      properties:
+        detail: true
+        readonly: true
     # Whether the subscription's quantity (users, licences) sets this line, or it is a fixed fee: set
     # once, from the plan, so it lives in the row's panel rather than as a column.
     - type: field
@@ -148,7 +156,7 @@
           Trial: blue
           Active: green
           Paused: orange
-          Churned: red
+          Cancelled: red
           Closed: gray
     - type: field
       name: billing_status
@@ -225,10 +233,10 @@
     type: filter
     identifier: subscription_past_due
     filter: "(Q(state='Active') & Q(billing_status__in=['Past Due','Suspended']))"
-  - description: Churned
+  - description: Cancelled
     type: filter
     identifier: subscription_churned
-    filter: "(Q(state='Churned'))"
+    filter: "(Q(state='Cancelled'))"
   - name: state
     description: Status
     identifier: subscription_group_state
@@ -347,7 +355,7 @@
         Trial: blue
         Active: green
         Paused: orange
-        Churned: red
+        Cancelled: red
         Closed: gray
   - type: statusbar
     name: billing_status
@@ -546,7 +554,7 @@
         title: Cancellation
         anchor: cancellation
         properties:
-          visible: "Q(state__in=['Churned','Closed'])"
+          visible: "Q(state__in=['Cancelled','Closed'])"
         content:
         - type: row
           content:

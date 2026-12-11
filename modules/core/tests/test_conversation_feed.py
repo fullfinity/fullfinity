@@ -75,3 +75,39 @@ class TestConversationFeed(TestCase):
         rows = [r for r in page["items"] if r.get("model") == "Contact" and r.get("document") == record.id]
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["content"], "Reminder raised by a scheduled job")
+
+    async def test_a_message_that_is_only_a_file_previews_as_the_file(self):
+        """A live-chat visitor's upload is a message with no text and one file. Previewed from
+        its text alone, the conversation's row read "Visitor:" followed by nothing; and the
+        thread payload must carry what a chat draws the file with (its name and size)."""
+        import base64
+        from fullfinity.modules.core.routes.activity_stream import (
+            ActivityStreamController, StreamQueryPayload, record_messages_payload,
+        )
+
+        User, Contact, Message, Attachment = (get_model(n) for n in ("User", "Contact", "Message", "Attachment"))
+        reader = (await User.create(name="feed reader 3", email=f"feed-{uuid.uuid4().hex[:6]}@x.com"))[0]
+        await reader.fetch_related("contact")
+        visitor = (await Contact.create(name="File Visitor"))[0]
+        record = (await Contact.create(name="File Record"))[0]
+        data = b"col1,col2\n1,2\n"
+        att_id = await Attachment.create_from_file(
+            base64.b64encode(data).decode(), "product.category.xlsx", model="Contact", record=record.id
+        )
+        msg = (await Message.create(
+            model="Contact", document=record.id, author=visitor.id, message_type="Message",
+            content="", attachments=[["link", att_id]], notified_contacts=[["link", [reader.contact.id]]],
+        ))[0]
+
+        self.act_as(reader)
+        page = await ActivityStreamController(request=None).get_activity_stream(
+            None, StreamQueryPayload(filter_type="mentions")
+        )
+        rows = [r for r in page["items"] if r.get("model") == "Contact" and r.get("document") == record.id]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["content"], "product.category.xlsx")
+
+        thread = await record_messages_payload("Contact", record.id)
+        sent = next(m for m in thread["data"] if m["id"] == msg.id)
+        self.assertEqual([a["name"] for a in sent["attachments"]], ["product.category.xlsx"])
+        self.assertEqual(sent["attachments"][0]["file_size"], len(data))

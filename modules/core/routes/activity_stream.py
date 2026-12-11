@@ -24,6 +24,32 @@ def _iso_utc(value):
 
 
 
+async def _message_previews(messages):
+    """The preview line of each message, keyed by id — one answer for every list that shows one.
+
+    A message's text is its preview; a message that carries only files (a live-chat upload, a
+    file posted on its own) has no text, so it is previewed by the files' names. Built from the
+    text alone, those rows read "Visitor:" followed by nothing — a conversation that seems to
+    say nothing at all. One query for the whole page, and only for the text-less messages.
+    """
+    previews = {m.id: text_preview(m.content or "") for m in messages if m is not None}
+    bare = [mid for mid, text in previews.items() if not text]
+    if bare:
+        links = await get_model("FkMessageAttachment").filter(message__in=bare).order_by("id ASC").all()
+        if links:
+            names = {
+                a.id: a.name
+                for a in await get_model("Attachment").filter(id__in=[l.attachment_id for l in links]).all()
+            }
+            files = {}
+            for link in links:
+                if names.get(link.attachment_id):
+                    files.setdefault(link.message_id, []).append(names[link.attachment_id])
+            for mid, file_names in files.items():
+                previews[mid] = summarize_list(file_names)
+    return previews
+
+
 async def _activities_today():
     """The day an activity is "due" against — one answer for the badge count and the list's
     `due` flag, so the two always mark the same activities. The company's day, not the
@@ -91,6 +117,8 @@ _CHATTER_MESSAGE_FIELDS = [
     "pinned",
     "author", "author__name", "author__image",
     "attachments", "attachments__name", "attachments__mimetype", "attachments__filepath",
+    # A chat draws a file as name + size (the live-chat thread renders a visitor's upload).
+    "attachments__file_size",
 ]
 
 
@@ -334,6 +362,7 @@ async def search_record_conversations(term: str, limit: int = 20) -> list:
         for m in await Message.filter(id__in=[g["last_id"] for g in page]).prefetch_related("author").all()
     }
     livechats = await livechat_ticket_ids([g["document"] for g in page if g["model"] == "HelpdeskTicket"])
+    previews = await _message_previews(list(last.values()))
     out = []
     for g in page:
         msg = last.get(g["last_id"])
@@ -345,7 +374,7 @@ async def search_record_conversations(term: str, limit: int = 20) -> list:
             "id": msg.id,
             "title": await get_record_verbose_name(g["model"], g["document"]),
             "author_name": msg.author.name if msg.author else (msg.from_email or t("System")),
-            "snippet": text_preview(msg.content or "")[:200],
+            "snippet": previews[msg.id][:200],
             "message_type": msg.message_type,
             "created_date": _iso_utc(msg.created_date),
             "model": g["model"],
@@ -406,6 +435,7 @@ async def _conversation_feed(message_filter, unread_ids, user, payload):
         [g["document"] for g in page if not g.get("channel__id") and g.get("model") == "HelpdeskTicket"]
     )
 
+    previews = await _message_previews(list(last.values()))
     items = []
     for g in page:
         msg = last.get(g["last_id"])
@@ -424,7 +454,7 @@ async def _conversation_feed(message_filter, unread_ids, user, payload):
             "id": msg.id,
             "title": title,
             "author": msg.author.name if msg.author else (msg.from_email or t("System")),
-            "content": text_preview(msg.content),
+            "content": previews[msg.id],
             "message_type": msg.message_type,
             "date": _iso_utc(msg.created_date),
             "count": int(g.get("n") or 0),
@@ -525,6 +555,7 @@ class ActivityStreamController(Controller):
                     for row in await _serialize_channels(rows, user):
                         chat_names[row["id"]] = row["name"] if row["kind"] == "Direct" else f"#{row['name']}"
 
+                previews = await _message_previews(messages)
                 for msg in messages:
                     # Build title
                     author_name = msg.author.name if msg.author else t("System")
@@ -541,7 +572,7 @@ class ActivityStreamController(Controller):
                             "type": "message",
                             "id": msg.id,
                             "title": title,
-                            "content": text_preview(msg.content),
+                            "content": previews[msg.id],
                             "author": author_name,
                             "author_avatar": None,  # feed uses initials avatars (no per-row image fetch)
                             "date": _iso_utc(msg.created_date),
@@ -725,7 +756,7 @@ class ActivityStreamController(Controller):
                     "title": await get_record_verbose_name(model, document),
                     "count": _grp(g, "count") or 0,
                     "author": (preview.author.name if preview and preview.author else None),
-                    "snippet": text_preview(preview.content) if preview else "",
+                    "snippet": (await _message_previews([preview]))[preview.id] if preview else "",
                     "date": _iso_utc(latest_date),
                     "mentioned": (model, document) in mentioned_keys,
                     # True → the client opens it as a live chat instead of navigating to the form.

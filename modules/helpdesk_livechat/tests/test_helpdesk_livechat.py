@@ -331,25 +331,34 @@ class TestTranscriptOnClose(LiveChatBase):
 
 class TestIdleSweep(LiveChatBase):
     """A chat has no natural end event, so silence is the signal — but only silence from a
-    visitor who has actually gone. Closing under someone who is still watching wipes the
-    conversation they are looking at."""
+    visitor who has actually gone, after the team had the last word. Closing under someone
+    who is still watching wipes the conversation they are looking at; closing on someone whose
+    question is unanswered drops it out of the queue."""
 
-    async def _quiet_conversation(self, minutes_ago=90):
+    async def _quiet_conversation(self, minutes_ago=90, last_word="agent"):
         widget = await self._widget()
         session = await get_model("LiveChatSession").start(
             widget, visitor_name="Wren", visitor_email="wren@x.com"
         )
-        contact = await session._visitor_contact()
+        contact = await session.visitor_contact()
+        agent = await self._agent()
+        await agent.fetch_related("contact")
+        when = datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)
+        lines = [(contact, "anyone there?")]
+        if last_word == "agent":
+            lines.append((agent.contact, "Yes — it ships tomorrow."))
         # created_date is accepted on create (the engine only stamps it when absent), which is
-        # the one way to age a conversation without waiting for one.
-        await get_model("Message").create(
-            content="anyone there?",
-            author=contact,
-            message_type="Message",
-            model="HelpdeskTicket",
-            document=session.ticket_id,
-            created_date=datetime.now(timezone.utc) - timedelta(minutes=minutes_ago),
-        )
+        # the one way to age a conversation without waiting for one. Message.create, not
+        # create_message: these are history, not replies being sent now.
+        for author, text in lines:
+            await get_model("Message").create(
+                content=text,
+                author=author,
+                message_type="Message",
+                model="HelpdeskTicket",
+                document=session.ticket_id,
+                created_date=when,
+            )
         return widget, session
 
     async def test_a_quiet_conversation_is_ended_and_sent(self):
@@ -362,6 +371,19 @@ class TestIdleSweep(LiveChatBase):
         session = await get_model("LiveChatSession").filter(id=session.id).first()
         self.assertEqual(session.status, "Closed")
         self.assertIsNotNone(session.transcript_sent_at)
+
+    async def test_an_unanswered_chat_stays_open_however_quiet(self):
+        # The visitor had the last word and left. Their question is still ours to answer:
+        # ending the chat would take it out of the queue and mail them a transcript with no
+        # answer in it.
+        _widget, session = await self._quiet_conversation(minutes_ago=600, last_word="visitor")
+        await session.clear_presence()
+
+        await get_model("LiveChatSession").close_idle_sessions()
+
+        session = await get_model("LiveChatSession").filter(id=session.id).first()
+        self.assertEqual(session.status, "Active")
+        self.assertIsNone(session.transcript_sent_at)
 
     async def test_a_visitor_still_at_the_widget_is_left_alone(self):
         # Quiet for an hour and a half, but present: they are waiting for an answer, not done.
@@ -876,3 +898,114 @@ class TestTicketMergeKeepsTheChat(LiveChatBase):
         self.assertEqual(session.ticket_id, target.id)
         later = await session.post_visitor_message("still waiting")
         self.assertEqual(later.document, target.id)
+
+
+class TestReplyToAVisitorWhoLeft(LiveChatBase):
+    """How an agent's reply reaches the visitor is decided by the server when it is saved.
+
+    Live while they are at the widget; once they have left, the chat ends shortly and the
+    transcript — which includes the reply — is the one email. The screen used to decide from a
+    presence poll: a visitor leaving inside the poll's gap got nothing, and one who had left got
+    the reply by email and then again in the transcript."""
+
+    async def _chat(self, email="kai@x.com"):
+        widget = await self._widget()
+        session = await get_model("LiveChatSession").start(
+            widget, visitor_name="Kai", visitor_email=email
+        )
+        await session.post_visitor_message("is the blue one in stock?")
+        return session, await self._agent()
+
+    async def _ending_jobs(self, session):
+        return await get_model("BackgroundJob").filter(
+            model_name="LiveChatSession", method="end_after_reply", record_ref=session.id
+        ).all()
+
+    async def _reload(self, session):
+        return await get_model("LiveChatSession").filter(id=session.id).first()
+
+    async def test_a_reply_while_the_visitor_is_here_is_not_emailed(self):
+        session, agent = await self._chat()
+        reply = await session.post_agent_reply("Yes, two left.", author=agent)
+
+        self.assertNotEqual(reply.send_state, "Queued", "a live reply was emailed as well")
+        self.assertEqual(await self._ending_jobs(session), [])
+
+    async def test_a_reply_to_a_visitor_who_left_arrives_once_in_the_transcript(self):
+        session, agent = await self._chat()
+        await session.clear_presence()
+        reply = await session.post_agent_reply("Yes, two left.", author=agent)
+
+        # Not emailed on its own — the transcript carries it.
+        self.assertNotEqual(reply.send_state, "Queued", "the reply was emailed and will be again")
+        jobs = await self._ending_jobs(session)
+        self.assertEqual(len(jobs), 1, "nothing will end the chat and send the reply")
+        self.assertGreater(jobs[0].run_after, datetime.now(timezone.utc).replace(tzinfo=None))
+
+        self.assertTrue(await session.end_after_reply(reply.id))
+        session = await self._reload(session)
+        self.assertEqual(session.status, "Closed")
+        transcript = await get_model("Message").filter(
+            tracking_identifier=f"livechat_transcript_{session.id}"
+        ).first()
+        self.assertIsNotNone(transcript)
+        self.assertIn("two left", transcript.content)
+
+    async def test_a_follow_up_line_travels_in_the_same_email(self):
+        session, agent = await self._chat()
+        await session.clear_presence()
+        first = await session.post_agent_reply("Yes, two left.", author=agent)
+        second = await session.post_agent_reply("Want me to hold one?", author=agent)
+
+        # The first check stands down for the newer line; the newer one ends the chat.
+        self.assertFalse(await session.end_after_reply(first.id))
+        self.assertEqual((await self._reload(session)).status, "Active")
+        self.assertTrue(await session.end_after_reply(second.id))
+
+    async def test_a_visitor_who_came_back_keeps_their_chat(self):
+        session, agent = await self._chat()
+        await session.clear_presence()
+        reply = await session.post_agent_reply("Yes, two left.", author=agent)
+        await session.touch_seen()
+
+        self.assertFalse(await session.end_after_reply(reply.id))
+        self.assertEqual((await self._reload(session)).status, "Active")
+
+    async def test_a_visitor_who_answered_keeps_their_chat(self):
+        session, agent = await self._chat()
+        await session.clear_presence()
+        reply = await session.post_agent_reply("Yes, two left.", author=agent)
+        await session.post_visitor_message("great, I'll take one")
+        await session.clear_presence()
+
+        self.assertFalse(await session.end_after_reply(reply.id))
+        self.assertEqual((await self._reload(session)).status, "Active")
+
+    async def test_with_no_address_the_chat_waits_for_them(self):
+        # A signed-in visitor whose contact has no email: nothing can carry the reply, so the
+        # chat stays open for them to come back to.
+        widget = await self._widget()
+        contact = (await get_model("Contact").create(name="No Mail"))[0]
+        session = await get_model("LiveChatSession").resume_or_start_for_contact(widget, contact)
+        await session.post_visitor_message("hello")
+        await session.clear_presence()
+        agent = await self._agent()
+
+        await session.post_agent_reply("Hi — how can I help?", author=agent)
+
+        self.assertEqual(await self._ending_jobs(session), [])
+        self.assertEqual((await self._reload(session)).status, "Active")
+
+    async def test_a_reply_after_the_chat_ended_goes_by_the_tickets_email(self):
+        # Once the chat has ended there is no widget to reach: the ticket's ordinary email path
+        # (the visitor is its contact, so a follower) carries the reply.
+        session, agent = await self._chat()
+        await session.close()
+        await agent.fetch_related("contact")
+
+        message = await get_model("Message").create_message(
+            body="<p>Following up — it shipped today.</p>", subject="", author=agent.contact,
+            message_type="Message", model="HelpdeskTicket", document=session.ticket_id,
+            contacts=[], attachments=[], send=True,
+        )
+        self.assertEqual(message.send_state, "Queued")

@@ -122,7 +122,7 @@ class ShopfloorQuality(Model):
     # =========================================================================
 
     async def _mrp_quality_enabled(self):
-        return (await get_param("mrp_use_quality")) == "true"
+        return bool(await get_model("Configuration").get_config("mrp_use_quality"))
 
     async def _checks_for(self, work_order_id):
         QC = get_model("QualityCheck")

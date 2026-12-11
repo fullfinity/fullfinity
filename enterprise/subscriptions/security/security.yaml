@@ -151,8 +151,8 @@
 # === FkPlanLineTax (junction) ===
 
 # Portal read on plans/plan lines so the Change-Plan picker can list them. Scoped to the
-# ACTIVE catalog — the same set the picker itself offers (`_eligible_plans`), which is the
-# merchant's definition of "a customer may buy this". A retired plan carries the pricing
+# ACTIVE catalog, the merchant's definition of "a customer may buy this" (the picker offers
+# fewer still: `Subscription.customer_plan_choices`). A retired plan carries the pricing
 # of deals that are no longer on sale, so archiving one must actually take it off the API.
 - data_type: ModelAccess
   name: Recurring Plan Portal Access
@@ -261,7 +261,7 @@
   groups:
   - - set
     - - core_portal
-  rule: (Q(contact__user__id__eq=uid) | Q(contact__contacts__user__id__eq=uid)) & Q(state__in=['Trial', 'Active', 'Paused', 'Churned'])
+  rule: (Q(contact__user__id__eq=uid) | Q(contact__contacts__user__id__eq=uid)) & Q(state__in=['Trial', 'Active', 'Paused', 'Cancelled'])
   read_perm: true
   write_perm: false
   create_perm: false
@@ -284,7 +284,7 @@
   groups:
   - - set
     - - core_portal
-  rule: (Q(subscription__contact__user__id__eq=uid) | Q(subscription__contact__contacts__user__id__eq=uid)) & Q(subscription__state__in=['Trial', 'Active', 'Paused', 'Churned'])
+  rule: (Q(subscription__contact__user__id__eq=uid) | Q(subscription__contact__contacts__user__id__eq=uid)) & Q(subscription__state__in=['Trial', 'Active', 'Paused', 'Cancelled'])
   read_perm: true
   write_perm: false
   create_perm: false

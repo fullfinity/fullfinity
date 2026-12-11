@@ -37,7 +37,7 @@ class TestCancelWizard(SubscriptionTestBase):
         self.assertEqual(result.get("type"), "notify")
 
         sub = await Subscription.filter(id=sub.id).prefetch_related("close_reason").first()
-        self.assertEqual(sub.state, "Churned")
+        self.assertEqual(sub.state, "Cancelled")
         self.assertTrue(sub.close_reason and sub.close_reason.code == "too_expensive")
 
         # The reason is captured on the Churn movement (not left null).

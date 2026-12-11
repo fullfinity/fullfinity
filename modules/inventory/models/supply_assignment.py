@@ -348,7 +348,7 @@ class SupplyAssignment(Model):
                     await row.update(quantity_reserved=reserved,
                                      state=RESERVED if reserved >= row.quantity - 1e-9 else ASSIGNED)
 
-        if await get_param("inventory_auto_reserve_cron") is False:
+        if not await get_model("Configuration").get_config("inventory_auto_reserve_cron"):
             return
         await get_model("Transfer").reserve_waiting_for(list(arrived))
 

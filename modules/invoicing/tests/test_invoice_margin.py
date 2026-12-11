@@ -74,6 +74,19 @@ class InvoiceMarginTest(InvoiceMarginBase):
         self.assertEqual(line.cost, 300.0, "a dozen costs twelve of the product's unit")
         self.assertEqual(line.margin, 180.0)
 
+    async def test_a_line_created_with_its_taxes_reports_its_cost_of_sales(self):
+        # A relation in the same create takes the engine's post-insert recompute, where the
+        # cost of sales used to be worked out from a blank cost and a blank document type —
+        # and stored as 0 (an invoice billed from an order, its lines linked to the order's).
+        tax = (await get_model("Tax").create(name=f"Margin Tax {self.tag}", rate=10.0, applies_on="Sale"))[0]
+        invoice = await self._document()
+        line = await self._line(invoice, quantity=2, unit_price=40.0, cost=30.0,
+                                taxes=[["link", [tax.id]]])
+        self.assertEqual(line.doc_type, "Customer Invoice")
+        self.assertEqual(line.cost, 30.0)
+        self.assertEqual(line.cost_of_sales, 60.0)
+        self.assertEqual(line.gross_margin, 20.0)
+
     async def test_a_cost_the_caller_gives_stands(self):
         invoice = await self._document()
         line = await self._line(invoice, quantity=2, unit_price=40.0, cost=30.0)

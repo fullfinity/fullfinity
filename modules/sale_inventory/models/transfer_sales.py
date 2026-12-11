@@ -29,19 +29,9 @@ class TransferLineSales(Model):
     # HOOKS
     # =========================================================================
 
-    async def create(cls, records):
-        """Override create to propagate sale_line from TransferPlan to TransferLine."""
-        result = await super().create(records)
-
-        # Propagate sale_line from parent TransferPlan if not explicitly set
-        for line in result:
-            await line.fetch_related("sale_line", "transfer_plan", "transfer_plan__sale_line")
-            if not line.sale_line and line.transfer_plan:
-                plan_sale_line = line.transfer_plan.sale_line
-                if plan_sale_line:
-                    await line.update(sale_line=plan_sale_line.id)
-
-        return result
+    def links_from_plan(cls):
+        """A line exploded from a sale line's plan delivers that sale line."""
+        return super().links_from_plan() + ("sale_line",)
 
     async def update(cls, records, **vals):
         """Override update to sync delivered qty back to sale order."""
@@ -337,23 +327,23 @@ class TransferSales(Model):
                 await sale_return.sync_receipt_status()
 
     async def _resync_sale_lines_delivered(self):
-        await self.fetch_related("lines", "lines__sale_line")
+        await self.fetch_related("lines")
         SaleOrderLine = get_model("SaleOrderLine")
-        seen = set()
-        refreshed = []
-        for line in self.lines or []:
-            sol = line.sale_line
-            if not sol or sol.id in seen:
-                continue
-            seen.add(sol.id)
-            fresh = await SaleOrderLine.filter(id=sol.id).first()
-            if not fresh:
-                continue
-            await fresh.compute_qty_delivered()
-            await SaleOrderLine.update(
-                [fresh], ctx={"delivery_sync": True}, qty_delivered=fresh.qty_delivered
-            )
-            refreshed.append(fresh)
+        sale_line_ids = list(dict.fromkeys(line.sale_line_id for line in self.lines or [] if line.sale_line_id))
+        if not sale_line_ids:
+            return
+        # One read and one compute for the whole delivery — not a full read of each line
+        # (which computes its stock preview and every other derived field, ~20 queries a
+        # line) followed by its own compute. Lines with the same new figure share a write.
+        refreshed = await SaleOrderLine.filter(id__in=sale_line_ids).skip_calculated_fields().all()
+        if not refreshed:
+            return
+        await SaleOrderLine.compute_qty_delivered(refreshed)
+        by_quantity = {}
+        for line in refreshed:
+            by_quantity.setdefault(line.qty_delivered, []).append(line)
+        for quantity, lines in by_quantity.items():
+            await SaleOrderLine.update(lines, ctx={"delivery_sync": True}, qty_delivered=quantity)
         # The goods have left, so the cost layers now say what they cost: the line's cost
         # turns from the product's estimate into that figure (SaleOrderLine.compute_cost).
         # Nothing the line declares changed — the layers live on another table — so it is

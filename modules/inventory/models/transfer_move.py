@@ -180,7 +180,7 @@ class TransferMove(Model):
 
         transfer_id = self.transfer_id
         if transfer_id:
-            transfer = await get_model("Transfer").filter(id=transfer_id).first()
+            transfer = await get_model("Transfer").filter(id=transfer_id).skip_calculated_fields().first()
             if transfer and transfer.company_id:
                 return transfer.company_id
 
@@ -190,7 +190,7 @@ class TransferMove(Model):
         for location_id in (self.location_from_id, self.location_to_id):
             if not location_id:
                 continue
-            location = await Location.filter(id=location_id).first()
+            location = await Location.filter(id=location_id).skip_calculated_fields().first()
             if location and location.company_id:
                 return location.company_id
 
@@ -285,7 +285,7 @@ class TransferMove(Model):
         if ids:
             for variant in await get_model("ProductVariant").filter(id__in=list(ids)).prefetch_related(
                 "product"
-            ).include_archived().all():
+            ).include_archived().skip_calculated_fields().all():
                 units[variant.id] = variant.product.uom_id if variant.product else None
         for r in records:
             variant = r.get("product_variant")

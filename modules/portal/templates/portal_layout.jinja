@@ -166,7 +166,15 @@
         {% if doc %}
         <a href="/portal/{{ current_template.identifier }}">{{ current_template.name }}</a>
         <span data-anchor="portal_breadcrumb_separator_2" class="portal-breadcrumb-separator">/</span>
+        {% if doc_page %}
+        {# A page a module opens FROM the document (a subscription's Change Plan): the
+           document becomes a link back, and the page is named after it. #}
+        <a href="/portal/{{ current_template.identifier }}/{{ doc.id }}">{{ doc['name'] or doc_label or t('Document') }}</a>
+        <span data-anchor="portal_breadcrumb_separator_3" class="portal-breadcrumb-separator">/</span>
+        <span class="portal-breadcrumb-current">{{ doc_page }}</span>
+        {% else %}
         <span class="portal-breadcrumb-current">{{ doc['name'] or doc_label or t('Document') }}</span>
+        {% endif %}
         {% else %}
         <span class="portal-breadcrumb-current">{{ current_template.name }}</span>
         {% endif %}

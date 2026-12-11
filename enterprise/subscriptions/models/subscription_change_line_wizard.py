@@ -33,12 +33,14 @@ class SubscriptionChangeLineWizard(Model):
         on_delete="CASCADE",
         filter="Q(sale_allowed=True)",
     )
+    # The unit the quantity is asked in: the chosen product's, which the line takes when the
+    # change is made — not the line's current one, which a product sold otherwise replaces.
     uom = ManyToOne(
         "UoM",
         related_name="change_line_wizards",
         description="Unit",
         on_delete="SET NULL",
-        related_field="line__uom",
+        calculate="compute_uom",
         store=False,
     )
     quantity = Float(description="Quantity", default=1.0, precision="uom__rounding",
@@ -68,6 +70,13 @@ class SubscriptionChangeLineWizard(Model):
         readonly=True,
         hint="The subscription's recurring amount once the change is made, before tax.",
     )
+
+    @Model.calculate("line", "product", "product__product__uom")
+    async def compute_uom(self):
+        await self.fetch_related("line__uom", "product__product__uom")
+        for wizard in self:
+            template = wizard.product.product if wizard.product else None
+            wizard.uom = template.uom if template else (wizard.line.uom if wizard.line else None)
 
     async def _default_get(cls, context=None):
         defaults = await super()._default_get(context)

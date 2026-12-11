@@ -198,11 +198,17 @@ class InventoryCount(Model):
         """Check if a location is frozen by an active count."""
         if not location:
             return False
-        return await cls.filter(
-            location=location,
-            freeze_stock=True,
-            state="In Progress",
-        ).exists()
+        return location.id in await cls.frozen_location_ids([location.id])
+
+    async def frozen_location_ids(cls, location_ids):
+        """The ids among `location_ids` that an active count has frozen — one query for all."""
+        wanted = {location_id for location_id in location_ids if location_id}
+        if not wanted:
+            return set()
+        rows = await cls.filter(
+            location__in=sorted(wanted), freeze_stock=True, state="In Progress",
+        ).values("location").all()
+        return {row["location"] for row in rows}
 
     async def _populate_lines(self):
         """Populate count lines from current stock and optionally all products.

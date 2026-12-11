@@ -14,6 +14,16 @@ DAYS_PER_MONTH = 30.4369
 _UNIT_DAYS = {"Day": 1.0, "Week": 7.0, "Month": DAYS_PER_MONTH, "Year": 365.2425}
 
 
+class FkRecurringPlanSwitch(Model):
+    """Junction table for the plans a plan's subscribers may switch to (`switch_plans`)."""
+
+    _verbose_name = "Plan Switch"
+
+    plan = ManyToOne("RecurringPlan", related_name="switch_plan_links", on_delete="CASCADE")
+    switch_plan = ManyToOne("RecurringPlan", related_name="switch_from_plan_links",
+                            on_delete="CASCADE")
+
+
 class RecurringPlan(Model):
     """A subscription plan — the sellable offering a customer subscribes to.
 
@@ -101,6 +111,22 @@ class RecurringPlan(Model):
         default=3,
         description="Longest Pause (Periods)",
         hint="How many billing periods a customer may pause for at a time",
+    )
+    # Which plans a subscriber may move to THEMSELVES (the portal's Change Plan): the monthly
+    # and annual versions of one offer, or the next tier. Explicit, because "every plan the
+    # company sells" offered a subscriber to one product the plans of every other. Staff
+    # changing a plan in the back office are not held to it.
+    switch_plans = ManyToMany(
+        "RecurringPlan",
+        through="FkRecurringPlanSwitch",
+        through_fields=("plan", "switch_plan"),
+        related_name="switch_from_plans",
+        description="Customers Can Switch To",
+        hint="Plans a customer on this plan may move to themselves from their online account, "
+             "such as the annual version of a monthly plan. One that costs more starts now; one "
+             "that costs less starts when the paid period ends. Leave empty and customers can't "
+             "change plan themselves.",
+        filter="Q(active=True)",
     )
     description = Text(description="Description")
     active = Boolean(default=True, description="Active")

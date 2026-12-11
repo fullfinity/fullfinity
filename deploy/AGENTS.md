@@ -107,6 +107,10 @@ Reference docs: https://developer.fullfinity.com — the rules below are the one
 - **User-facing text** is plain English (it is the translation key); a count uses
   `t_plural("{count} tool", "{count} tools", count=n)`, never "tool(s)".
 - **Never `getattr`/`hasattr`** on records, and never touch underscore attributes (`_data`, …).
+- **Never keep state in a `{}`/`[]` declared on a model class** (`_seen = {}` … `self._seen[k] = v`):
+  every database the server holds shares it. (Assigning `cls.x = …` at runtime raises for the
+  same reason.) Keep per-database state in the database, in `env.valstore("<module>")`, or on
+  the record.
 - **Tests** subclass `fullfinity.engine.testing.TestCase` and prepare data in `async def setUp(self)`.
 - **Forms** set fields side by side in `span: 6` columns, never in one tall column. Whether a
   form also gets a `propertiesPanel` (the record's details in a side rail) depends on how it is

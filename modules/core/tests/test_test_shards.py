@@ -7,11 +7,22 @@ raises. So the partition is checked against the REAL discovery of this checkout,
 — a discovery change that the split mishandled would show up here first.
 """
 
-from fullfinity.engine.testing import TestCase, TestRunner, parse_shard, select_shard
+from fullfinity.engine.testing import (
+    TestCase,
+    TestRunner,
+    durations_key,
+    load_test_durations,
+    parse_shard,
+    select_shard,
+)
 
 
 def _flatten(tests_by_module):
     return [(module_id, str(path)) for module_id, files in tests_by_module.items() for path in files]
+
+
+def _flatten_paths(tests_by_module):
+    return [(module_id, path) for module_id, files in tests_by_module.items() for path in files]
 
 
 class TestShardPartition(TestCase):
@@ -26,9 +37,27 @@ class TestShardPartition(TestCase):
                 seen.extend(_flatten(select_shard(discovered, index, total)))
             self.assertEqual(sorted(seen), everything, f"{total} shards did not partition the files")
 
-    async def test_shards_are_balanced(self):
+    async def test_shards_are_balanced_by_time(self):
+        # A run lasts as long as its slowest shard, so the split evens out the measured TIME:
+        # no two shards differ by more than the longest single file, which cannot be divided.
         discovered = TestRunner(env=None).discover_tests()
-        sizes = [len(_flatten(select_shard(discovered, i, 4))) for i in range(1, 5)]
+        durations = load_test_durations()
+        self.assertTrue(durations, "tests/test_durations.json is missing or empty")
+        fallback = sorted(durations.values())[len(durations) // 2]
+
+        def seconds(path):
+            return durations.get(durations_key(path), fallback)
+
+        loads = [
+            sum(seconds(path) for _module, path in _flatten_paths(select_shard(discovered, i, 4)))
+            for i in range(1, 5)
+        ]
+        longest = max(seconds(path) for _module, path in _flatten_paths(discovered))
+        self.assertLessEqual(max(loads) - min(loads), longest)
+
+    async def test_without_durations_the_files_are_shared_evenly(self):
+        discovered = TestRunner(env=None).discover_tests()
+        sizes = [len(_flatten(select_shard(discovered, i, 4, durations={}))) for i in range(1, 5)]
         self.assertLessEqual(max(sizes) - min(sizes), 1)
 
     async def test_split_ignores_discovery_order(self):

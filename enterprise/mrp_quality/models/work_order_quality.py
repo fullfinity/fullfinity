@@ -53,7 +53,7 @@ class WorkOrderQuality(Model):
     # ------------------------------------------------------------------ helpers
 
     async def _mrp_quality_enabled(self):
-        return (await get_param("mrp_use_quality")) == "true"
+        return bool(await get_model("Configuration").get_config("mrp_use_quality"))
 
     async def _enforce_quality_block(self):
         if not await self._mrp_quality_enabled():

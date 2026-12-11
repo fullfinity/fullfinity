@@ -547,8 +547,11 @@ class PurchaseOrderInventory(Model):
         # was actually paid on receipt (Standard costing ignores it — see CostLayer).
         # The pack the goods were ordered in carries onto the receipt, so the
         # warehouse checks in cartons against a carton-denominated order.
+        # Collected and created in ONE call below — a create per line ran every plan's hooks
+        # and recomputes once per line.
+        plan_vals = []
         for line in lines_to_receive:
-            await TransferPlan.create(
+            plan_vals.append(dict(
                 transfer=transfer.id,
                 product_variant=line.product_variant.id,
                 quantity=line.quantity,
@@ -562,7 +565,7 @@ class PurchaseOrderInventory(Model):
                 ),
                 packaging=line.packaging_id,
                 packaging_qty=line.packaging_qty,
-            )
+            ))
 
         # Explode kit products into component transfer plans (recursive)
         for line in kit_lines:
@@ -584,7 +587,7 @@ class PurchaseOrderInventory(Model):
             # at their own standard cost in CostLayer).
             allocations = await self._kit_component_costs(line, components, self.expected_date)
             for variant_id, (scaled_qty, unit_cost) in allocations.items():
-                await TransferPlan.create(
+                plan_vals.append(dict(
                     transfer=transfer.id,
                     product_variant=variant_id,
                     quantity=scaled_qty,
@@ -593,7 +596,10 @@ class PurchaseOrderInventory(Model):
                     description=await TransferPlan.demand_description(
                         line.description, line.product_variant
                     ),
-                )
+                ))
+
+        if plan_vals:
+            await TransferPlan.create(plan_vals)
 
         # Confirm the transfer
         await transfer.action_confirm()

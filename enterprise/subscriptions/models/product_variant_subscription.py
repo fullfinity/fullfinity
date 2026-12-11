@@ -33,3 +33,14 @@ class ProductVariantSubscription(Model):
         description="Default Plan",
         hint="Billing cadence used when this product is sold on a subscription. Shared by every variant.",
     )
+    subscription_switch_to = ManyToMany(
+        "ProductVariant",
+        related_name="subscription_switch_from_variants",
+        related_field="product__subscription_switch_to",
+        store=False,
+        readonly=False,
+        description="Customers Can Switch To",
+        hint="Products a customer may swap this one for on their subscription, from their online "
+             "account. Shared by every variant.",
+        filter="Q(sale_allowed=True) & Q(product__is_subscription=True)",
+    )

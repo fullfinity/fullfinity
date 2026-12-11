@@ -1,5 +1,9 @@
+{#- `settings.login` names the company and address this sign-in belongs to, and carries any line a
+    module adds under the form (WebController._login_card). Serialised with `tojson`, which
+    escapes quotes and angle brackets, so a company name cannot break out of the attribute. -#}
+{%- set login = settings.login or {} -%}
 <div data-anchor="core_div"
   data-component="LoginForm"
-  data-props='{"currentDb": {% if settings.current_db %}"{{ settings.current_db }}"{% else %}null{% endif %}}'
+  data-props='{{ {"currentDb": settings.current_db or none, "siteName": login.siteName or "", "siteAddress": login.siteAddress or "", "notice": login.notice or none} | tojson }}'
   style="width: 100%; min-height: 70vh; display: flex; align-items: center; justify-content: center;"
 ></div>

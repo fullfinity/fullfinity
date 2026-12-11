@@ -315,7 +315,7 @@ class SaleOrderLineInventory(Model):
         if not product:
             return
 
-        auto_reserve = await get_param("inventory_auto_reserve_on_confirm")
+        auto_reserve = await get_model("Configuration").get_config("inventory_auto_reserve_on_confirm")
 
         async def _add(variant_id, quantity, with_uom):
             await transfer.fetch_related("plans")
@@ -332,7 +332,7 @@ class SaleOrderLineInventory(Model):
                 if with_uom:
                     vals["packaging_qty"] = await self._packs_for(total)
                 await existing.update(**vals)
-                if auto_reserve is not False:
+                if auto_reserve:
                     await existing.release_and_re_explode()
                 # Demand-driven goods are made or bought to order, so the increment needs
                 # its own supply order — re-reserving only finds stock that already exists.
@@ -348,7 +348,7 @@ class SaleOrderLineInventory(Model):
                 packaging=self.packaging_id if with_uom else None,
                 packaging_qty=await self._packs_for(quantity) if with_uom else None,
             )
-            if auto_reserve is not False:
+            if auto_reserve:
                 await plan[0].explode(allow_partial=True)
             await transfer.procure_added_demand(plan[0], quantity)
 
@@ -449,8 +449,7 @@ class SaleOrderLineInventory(Model):
                 packaging_qty=await self._packs_for(delta),
             )
 
-        auto_reserve = await get_param("inventory_auto_reserve_on_confirm")
-        if auto_reserve is False:
+        if not await get_model("Configuration").get_config("inventory_auto_reserve_on_confirm"):
             await transfer.with_ctx(skip_reservation=True).action_confirm()
         else:
             await transfer.action_confirm()

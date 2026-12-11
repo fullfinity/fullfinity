@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from html import escape as html_escape
+from urllib.parse import urlparse
 from fullfinity.engine.base import *
 from fullfinity.engine.action_builder import get_action
 from fullfinity.engine.context import env_ctx, name_search_ctx
@@ -755,6 +756,14 @@ class User(Model):
                 t_plural("The link is valid for {count} day.", "The link is valid for {count} days.",
                          count=INVITE_LINK_DAYS),
             ]
+            # Where they will sign in from now on, named: a person can hold several sign-ins
+            # that all look alike, and the sign-in page names the same company and address.
+            host = urlparse(base_url).netloc if base_url else ""
+            if host:
+                sign_in = f'<a href="{html_escape(base_url)}/login">{html_escape(host)}</a>'
+                paragraphs.append(t("You sign in to {company} at {address}. Keep this address: it "
+                                    "is where you sign in from now on.",
+                                    company=company, address=sign_in))
             action_label = t("Set your password")
         else:
             subject = t("Reset your password for {company}", company=self.default_company.name or "")
@@ -797,10 +806,17 @@ class User(Model):
             send_immediately=False,
         )
 
-    async def send_invite(self):
-        """Invite the user: issue a 7-day token and email a set-password link."""
+    async def _invite(self) -> str:
+        """Issue a 7-day invitation, email it, and return its set-password link — for a caller
+        that also hands it to the person directly (a hosted workspace's buyer, taken straight from
+        their purchase to setting a password). Issuing another replaces it."""
         token = await self._generate_reset_token(hours=24 * INVITE_LINK_DAYS)
         await self._send_credential_email(token, kind="invite")
+        return f"{await get_base_url()}/reset-password?token={token}"
+
+    async def send_invite(self):
+        """Invite the user: issue a 7-day token and email a set-password link."""
+        await self._invite()
         return {
             "type": "notify",
             "message": t("Invitation sent to {email}.", email=self.email),

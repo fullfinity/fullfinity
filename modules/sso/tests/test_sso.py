@@ -61,30 +61,6 @@ class TestPresets(SsoTestBase):
         self.assertTrue(get_model("IdentityProvider")(allowed_email_domains="").email_allowed("x@any.com"))
 
 
-class TestFullfinitySeed(SsoTestBase):
-    async def test_ensure_fullfinity_provider_upserts_and_gates_on_issuer(self):
-        IdentityProvider = get_model("IdentityProvider")
-        # Configured → an enabled Fullfinity provider record (replaces OIDC_CLIENT_* env).
-        p = await IdentityProvider.ensure_fullfinity_provider(
-            "https://fullfinity.com", "fullfinity-saas-tenants", is_public=True, jit=True)
-        self.assertEqual(p.slug, "fullfinity")
-        self.assertTrue(p.enabled)
-        self.assertTrue(p.is_public)
-        self.assertEqual(p.preset, "Fullfinity ID")
-        self.assertEqual(await IdentityProvider.filter(slug="fullfinity").count(), 1)
-
-        # Idempotent upsert (same slug, updated values), not a duplicate.
-        p2 = await IdentityProvider.ensure_fullfinity_provider(
-            "https://fullfinity.com", "fullfinity-saas-tenants")
-        self.assertEqual(p2.id, p.id)
-        self.assertEqual(await IdentityProvider.filter(slug="fullfinity").count(), 1)
-
-        # No issuer/client → seeded but DISABLED (no broken button on an unconfigured control plane).
-        p3 = await IdentityProvider.ensure_fullfinity_provider("", "")
-        self.assertEqual(p3.id, p.id)
-        self.assertFalse(p3.enabled)
-
-
 class TestIdentityResolution(SsoTestBase):
     async def test_links_existing_user_by_email_then_resolves_by_subject(self):
         User = get_model("User")
@@ -121,11 +97,6 @@ class TestIdentityResolution(SsoTestBase):
         self.assertIsNotNone(resolved)
         resolved = await User.filter(id=resolved.id).prefetch_related("groups").first()
         self.assertFalse(any(g.identifier == "core_admin" for g in (resolved.groups or [])))
-
-    async def test_fullfinity_id_provider_bootstraps_its_owner(self):
-        provider = await get_model("IdentityProvider").ensure_fullfinity_provider(
-            "https://id.example.com", "cid", organization_reference="org-1")
-        self.assertTrue(provider.jit_bootstrap_admin)
 
     async def test_jit_first_user_becomes_admin(self):
         User = get_model("User")
@@ -251,38 +222,6 @@ class TestWorkspaceOpenOnlyToItsOrganization(SsoTestBase):
         with self.assertRaises(HTTPException):
             await SsoController()._resolve_user(provider, "https://id.example.com", "left",
                                                 "left@x.com", {"organizations": []})
-
-
-class TestManagedLoginAdmitsTheWorkspaceOrganization(SsoTestBase):
-    """On a hosted workspace the managed Fullfinity ID provider takes its organization from what
-    onboarding recorded — no per-workspace setting to forget."""
-
-    async def asyncSetUp_saas(self, reference):
-        from fullfinity.engine import config
-
-        had, previous = "FULLFINITY_SAAS" in config.GLOBAL_CONFIG, config.GLOBAL_CONFIG.get("FULLFINITY_SAAS")
-        config.GLOBAL_CONFIG["FULLFINITY_SAAS"] = True
-        self.addCleanup(lambda: config.GLOBAL_CONFIG.__setitem__("FULLFINITY_SAAS", previous) if had
-                        else config.GLOBAL_CONFIG.pop("FULLFINITY_SAAS", None))
-        await get_model("Params").create(name="saas_workspace_organization", value=reference)
-
-    async def test_a_stranger_cannot_join_a_hosted_workspace(self):
-        from fastapi import HTTPException
-
-        await self.asyncSetUp_saas("ORG-OWNER")
-        provider = await self._provider(slug="managed", preset="Fullfinity ID", jit_provision=True)
-        with self.assertRaises(HTTPException):
-            await SsoController()._resolve_user(
-                provider, "https://id.example.com", "anyone", "anyone@x.com",
-                {"organizations": [{"reference": "ORG-OTHER"}]})
-
-    async def test_the_owning_organization_gets_in(self):
-        await self.asyncSetUp_saas("ORG-OWNER")
-        provider = await self._provider(slug="managed2", preset="Fullfinity ID", jit_provision=True)
-        resolved = await SsoController()._resolve_user(
-            provider, "https://id.example.com", "member2", "member2@x.com",
-            {"organizations": [{"reference": "ORG-OWNER"}]})
-        self.assertIsNotNone(resolved)
 
 
 class _Req:

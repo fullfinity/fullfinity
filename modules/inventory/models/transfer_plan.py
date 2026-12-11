@@ -635,6 +635,9 @@ class TransferPlan(Model):
         """
         Explode this plan into TransferLine(s) with reservations.
 
+        Reserves for this plan and creates its lines in one call. A transfer confirming many
+        plans asks `_explode_vals` for each instead and creates every line at once.
+
         Called during Transfer.action_confirm() for outbound transfers.
         Creates TransferLine records linked to specific stock levels via reservations.
 
@@ -648,12 +651,21 @@ class TransferPlan(Model):
         Raises:
             UserError: If insufficient stock and allow_partial=False
         """
+        vals = await self._explode_vals(allow_partial=allow_partial)
+        if not vals:
+            return []
+        return list(await get_model("TransferLine").create(vals))
+
+    async def _explode_vals(self, allow_partial=False):
+        """What `explode` creates: reserves this plan's stock and returns the values of the
+        lines that carry it — one per reservation, plus one for whatever could not be
+        reserved — without creating them. Reservation stays per plan (one plan's hold
+        changes what is free for the next); only the line writes are batched."""
         await self.fetch_related(
             "transfer", "product_variant", "uom", "lot", "owner", "source_location", "dest_location"
         )
         await self.transfer.fetch_related("transfer_type", "source_location", "dest_location")
 
-        TransferLine = get_model("TransferLine")
         StockReservation = get_model("StockReservation")
 
         # Determine source location
@@ -675,25 +687,23 @@ class TransferPlan(Model):
                 for _ in range(qty):
                     # Propagate lot only when qty=1 (single known serial pre-assigned)
                     line_lot = self.lot if qty == 1 else None
-                    lines.append(
-                        await TransferLine.create(
-                            transfer=self.transfer,
-                            transfer_plan=self,
-                            product_variant=self.product_variant,
-                            planned_qty=1,
-                            uom=self.uom,
-                            lot=line_lot,
-                            owner=self.owner,
-                            source_location=self.source_location,
-                            dest_location=dest,
-                            description=self.description,
-                            packaging=self.packaging_id,
-                            packaging_qty=await self.packs_for(1),
-                        )
-                    )
+                    lines.append(dict(
+                        transfer=self.transfer,
+                        transfer_plan=self,
+                        product_variant=self.product_variant,
+                        planned_qty=1,
+                        uom=self.uom,
+                        lot=line_lot,
+                        owner=self.owner,
+                        source_location=self.source_location,
+                        dest_location=dest,
+                        description=self.description,
+                        packaging=self.packaging_id,
+                        packaging_qty=await self.packs_for(1),
+                    ))
                 return lines
 
-            line = await TransferLine.create(
+            line = dict(
                 transfer=self.transfer,
                 transfer_plan=self,
                 product_variant=self.product_variant,
@@ -760,7 +770,7 @@ class TransferPlan(Model):
             # UoM — the reservation is in the variant's. Packaging counts pack sizes of
             # the product, so it takes the stock-UoM figure. Identical numbers whenever
             # the two UoMs agree, which is every plan that has ever worked.
-            line = await TransferLine.create(
+            line = dict(
                 transfer=self.transfer,
                 transfer_plan=self,
                 product_variant=self.product_variant,
@@ -784,12 +794,12 @@ class TransferPlan(Model):
         # own demand — nothing at all when no stock was found, four rows out of ten when
         # some was — and left "is any of this covered?" answerable only by counting rows,
         # which is what let a delivery holding nothing show READY.
-        held = sum(line.planned_qty for line in lines)
+        held = sum(line["planned_qty"] for line in lines)
         remainder = (self.quantity) - held
         rounding = self.uom.rounding if self.uom else None
         if remainder > 0 and not is_zero(remainder, rounding=rounding):
             lines.append(
-                await TransferLine.create(
+                dict(
                     transfer=self.transfer,
                     transfer_plan=self,
                     product_variant=self.product_variant,

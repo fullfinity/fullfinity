@@ -1,6 +1,9 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
+from fullfinity.engine.locale_format import readable_date
+from fullfinity.engine.template_compiler import format_number
+from fullfinity.engine.jinja_filters import ambient_number_locale
 
 from .recurring_plan import DAYS_PER_MONTH
 
@@ -173,6 +176,40 @@ class SubscriptionLine(Model):
         store=False,
         description="Customer May Change",
     )
+    # A change the customer made on their own line that costs less: kept here until the period
+    # they paid for ends, then made (`Subscription._apply_scheduled_line_changes`).
+    scheduled_product = ManyToOne(
+        "ProductVariant",
+        related_name="scheduled_subscription_lines",
+        on_delete="SET NULL",
+        clone=False,
+        description="Changes To",
+        hint="The product this line changes to when the current period ends.",
+    )
+    scheduled_quantity = Float(
+        nullable=True,
+        clone=False,
+        precision="scheduled_uom__rounding",
+        suffix_field="scheduled_uom",
+        description="Quantity From Next Period",
+        hint="The quantity this line changes to when the current period ends; blank keeps it.",
+    )
+    # The unit the scheduled quantity is counted in: the line takes its product's unit when the
+    # change is made, so it is the scheduled product's when the product changes too, else the
+    # line's own. Derived, never stored — a copy could disagree with what the change will do.
+    scheduled_uom = ManyToOne(
+        "UoM",
+        related_name="scheduled_subscription_lines",
+        on_delete="SET NULL",
+        calculate="compute_scheduled_uom",
+        store=False,
+        description="Unit From Next Period",
+    )
+    scheduled_change = Char(
+        calculate="compute_scheduled_change",
+        store=False,
+        description="Scheduled Change",
+    )
 
     async def create(cls, records):
         # A price given with the line is a price SET for it (by its plan or by hand); one left
@@ -232,6 +269,47 @@ class SubscriptionLine(Model):
             for line in self:
                 sub = line.subscription
                 line.portal_changeable = bool(sub and await sub.line_change_choices(line))
+
+    @Model.calculate("uom", "scheduled_product", "scheduled_product__product__uom")
+    async def compute_scheduled_uom(self):
+        await self.fetch_related("uom", "scheduled_product__product__uom")
+        for line in self:
+            template = line.scheduled_product.product if line.scheduled_product else None
+            line.scheduled_uom = template.uom if template else line.uom
+
+    @Model.calculate("scheduled_product", "scheduled_quantity", "scheduled_uom",
+                     "subscription__current_period_end")
+    async def compute_scheduled_change(self):
+        """A change waiting for the period to end, in words: "Pro × 3 Users from 1 Feb 2027"."""
+        await self.fetch_related("subscription", "scheduled_product", "scheduled_uom")
+        number_locale = await ambient_number_locale()
+        for line in self:
+            sub = line.subscription
+            # Scheduled only on a billing subscription, which always has a period end.
+            if not sub or not sub.current_period_end or not (
+                    line.scheduled_product_id or line.scheduled_quantity is not None):
+                line.scheduled_change = None
+                continue
+            quantity = None
+            if line.scheduled_quantity is not None:
+                unit = line.scheduled_uom
+                quantity = format_number(line.scheduled_quantity, locale=number_locale,
+                                         rounding=unit.rounding if unit else None)
+                if unit:
+                    quantity = t("{quantity} {unit}", quantity=quantity, unit=unit.display_name)
+            if line.scheduled_product_id and quantity is not None:
+                line.scheduled_change = t("{product} × {quantity} from {date}",
+                                          date=readable_date(sub.current_period_end),
+                                          product=line.scheduled_product.display_name,
+                                          quantity=quantity)
+            elif line.scheduled_product_id:
+                line.scheduled_change = t("{product} from {date}",
+                                          date=readable_date(sub.current_period_end),
+                                          product=line.scheduled_product.display_name)
+            else:
+                line.scheduled_change = t("Quantity {quantity} from {date}",
+                                          date=readable_date(sub.current_period_end),
+                                          quantity=quantity)
 
     @Model.calculate("subtotal", "charge_type", "subscription__interval_count", "subscription__interval_unit")
     async def compute_mrr(self):

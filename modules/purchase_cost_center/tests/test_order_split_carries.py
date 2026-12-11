@@ -42,3 +42,26 @@ class OrderSplitCarriesTest(TestCase):
         self.assertEqual(len(line.bill_lines), 1)
         carried = await DimensionSplit.filter(Q(document_line=line.bill_lines[0].id)).all()
         self.assertEqual([(s.dimension_value_id, s.percent) for s in carried], [(self.project_value.id, 100.0)])
+
+    async def test_a_bill_line_created_already_linked_carries_the_split_too(self):
+        order = await get_model("PurchaseOrder").create(vendor=self.vendor.id, date=date.today())
+        line = await get_model("PurchaseOrderLine").create(
+            order=order.id, display_type="Product", description="Part",
+            product_variant=self.variant.id, quantity=3, unit_price=20.0,
+        )
+        DimensionSplit = get_model("DimensionSplit")
+        await DimensionSplit.create(purchase_line=line.id, dimension_value=self.project_value.id, percent=100.0)
+        await order.action_confirm()
+        wizard = await get_model("CreateBillWizard").new({"order": order.id, "bill_date": date.today()})
+        await wizard.action_create_bill()
+        line = await get_model("PurchaseOrderLine").filter(id=line.id).prefetch_related("bill_lines").first()
+
+        extra = await get_model("FinancialDocumentLine").create(
+            financial_document=line.bill_lines[0].financial_document_id,
+            product=self.variant.id, description="Part", quantity=1, unit_price=20.0,
+            purchase_lines=[["link", [line.id]]],
+        )
+
+        carried = await DimensionSplit.filter(Q(document_line=extra.id)).all()
+        self.assertEqual([(s.dimension_value_id, s.percent) for s in carried],
+                         [(self.project_value.id, 100.0)])

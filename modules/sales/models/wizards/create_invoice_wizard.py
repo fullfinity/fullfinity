@@ -212,8 +212,11 @@ class CreateInvoiceWizard(Model):
         # proportional slice of the discount automatically (same factor, fewer lines).
         gfactor = order._global_discount_factor(order.subtotal)
 
-        # Create invoice lines in sequence order
-        lines_created = 0
+        # Create invoice lines in sequence order — all in ONE create, each already linked
+        # to the order line it bills. Creating them one at a time, then linking each from
+        # the order line's side, cost ~40 queries a line (the line's derived account, unit
+        # and taxes resolved per line; every order-line write running its own hooks).
+        line_vals = []
         seq = 10
 
         for i, line in enumerate(order_lines):
@@ -221,12 +224,12 @@ class CreateInvoiceWizard(Model):
                 continue
 
             if line.display_type in ("Section", "Note"):
-                await FinancialDocumentLine.create(
-                    financial_document=invoice,
-                    display_type=line.display_type,
-                    description=line.description,
-                    sequence=seq,
-                )
+                line_vals.append({
+                    "financial_document": invoice,
+                    "display_type": line.display_type,
+                    "description": line.description,
+                    "sequence": seq,
+                })
                 seq += 10
             else:
                 # Product line — basis is per-line (timesheet lines bill delivered)
@@ -234,8 +237,6 @@ class CreateInvoiceWizard(Model):
                     qty_to_invoice = line.qty_delivered - line.qty_invoiced
                 else:
                     qty_to_invoice = line.quantity - line.qty_invoiced
-
-                account = await self._get_income_account(line, order)
 
                 await line.fetch_related("taxes")
                 tax_ids = [["link", t.id] for t in (line.taxes or [])]
@@ -245,32 +246,39 @@ class CreateInvoiceWizard(Model):
                 line_discount = line.discount
                 combined_discount = 100.0 * (1.0 - (1.0 - line_discount / 100.0) * gfactor)
 
-                inv_line = await FinancialDocumentLine.create(
-                    financial_document=invoice,
-                    product=line.product_variant,
-                    description=line.description,
-                    quantity=qty_to_invoice,
+                vals = {
+                    "financial_document": invoice,
+                    "product": line.product_variant,
+                    "description": line.description,
+                    "quantity": qty_to_invoice,
                     # The order line's own unit, not the product's default: quantity and
                     # unit price are both expressed in it, so billing 2 at £120 with the
                     # unit left blank invoices "2" of something the customer must guess.
-                    uom=line.uom_id,
-                    unit_price=line.unit_price,
+                    "uom": line.uom_id,
+                    "unit_price": line.unit_price,
                     # The order's cost snapshot, so the invoice reports the margin that
                     # was quoted (under perpetual inventory, the books' realised cost
                     # replaces it once the goods have shipped).
-                    cost=line.cost,
-                    discount=round(combined_discount, 4),
-                    account=account,
-                    taxes=tax_ids,
-                    sequence=seq,
+                    "cost": line.cost,
+                    "discount": round(combined_discount, 4),
+                    "taxes": tax_ids,
+                    "sequence": seq,
                     # The shipping the order charges is a charge on the invoice as a whole,
                     # which an e-invoice states as a document-level charge, not an item.
-                    adjustment="Freight" if line.is_shipping_line else None,
-                )
-
-                await line.update(invoice_lines=[["link", inv_line.id]])
-                lines_created += 1
+                    "adjustment": "Freight" if line.is_shipping_line else None,
+                    "sale_lines": [["link", [line.id]]],
+                }
+                # None: the line takes its product's account (category income, else the
+                # company's default income) — derived for every line at once on create.
+                account = await self._get_income_account(line, order)
+                if account is not None:
+                    vals["account"] = account
+                line_vals.append(vals)
                 seq += 10
+
+        lines_created = sum(1 for vals in line_vals if "product" in vals)
+        if lines_created:
+            await FinancialDocumentLine.create(line_vals)
 
         if lines_created == 0:
             await invoice.delete()
@@ -452,25 +460,12 @@ class CreateInvoiceWizard(Model):
         return invoice
 
     async def _get_income_account(self, line, order):
-        """Get the income account for an invoice line."""
-        env = env_ctx.get()
-
-        # Try to get account from product category
-        if line.product_variant:
-            await line.fetch_related(
-                "product_variant", "product_variant__product", "product_variant__product__category"
-            )
-            product = line.product_variant.product
-            if product and product.category:
-                category = product.category
-                if category.income_account:
-                    return category.income_account
-
-        # No category account -> resolve the default_income role (mapping → chart);
-        # raises a clear "Key Accounts" error only if the chart has no income account.
-        return await get_model("Account").resolve_role(
-            "default_income", company_id=order.company.id
-        )
+        """The account this order line's invoice line credits when it is NOT its product's
+        own, or None — the invoice line then takes its product's account (the category's
+        income account, else the company's default income), derived for all lines at once
+        (`FinancialDocumentLine.compute_from_product`). An add-on overrides this to book a
+        line elsewhere (a gift card sold credits a liability, not revenue)."""
+        return None
 
     async def _get_down_payment_account(self, order):
         """Get the dedicated liability account that holds customer down payments until

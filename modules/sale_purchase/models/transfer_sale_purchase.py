@@ -7,32 +7,41 @@ class TransferLineSalePurchase(Model):
     """Extension of TransferLine for dropship sale_line propagation.
 
     When a dropship transfer line is created with a purchase_line but no sale_line,
-    this looks up the sale_line from the purchase_line's sale_line link.
-
-    Both sale_inventory and purchase_inventory bridge modules handle their own
-    propagation (sale_line and purchase_line from TransferPlan). This extension
-    covers the fallback case where sale_line wasn't on the TransferPlan but
-    can be derived from the purchase_line.
+    this looks up the sale_line from the purchase_line's sale_line link — the fallback
+    for a plan that carried no sale_line of its own (see `take_links_from_plans`).
     """
 
     __inherit__ = "TransferLine"
 
-    async def create(cls, records):
-        """Override to propagate sale_line from purchase_line for dropship."""
-        result = await super().create(records)
+    async def take_links_from_plans(cls, records):
+        """A dropship line names its purchase line; the sale line follows from that.
 
-        for line in result:
-            # If we have purchase_line but no sale_line, try to derive it.
-            # Fetch the nested purchase_line.sale_line up front — dereferencing
-            # an unfetched relation (sale_line.id below) raises RelationshipError,
-            # and the `if sale_line:` guard alone won't fetch it (bool only checks
-            # FK existence, it doesn't hydrate the relation).
-            if line.purchase_line and not line.sale_line:
-                await line.fetch_related("purchase_line", "purchase_line__sale_line")
-                if line.purchase_line and line.purchase_line.sale_line:
-                    await line.update(sale_line=line.purchase_line.sale_line.id)
-
-        return result
+        Runs after the plan links are filled (super), so a purchase line the line took
+        from its plan counts too. One query for the whole create.
+        """
+        await super().take_links_from_plans(records)
+        wanted = {}
+        for record in records:
+            purchase_line = record.get("purchase_line")
+            if not purchase_line or record.get("sale_line"):
+                continue
+            if isinstance(purchase_line, int):
+                purchase_line_id = purchase_line
+            elif isinstance(purchase_line, dict):
+                purchase_line_id = purchase_line.get("id")
+            else:
+                purchase_line_id = purchase_line.id
+            if purchase_line_id:
+                wanted.setdefault(purchase_line_id, []).append(record)
+        if not wanted:
+            return
+        rows = (
+            await get_model("PurchaseOrderLine").filter(id__in=list(wanted)).include_archived().values("id", "sale_line").all()
+        )
+        for row in rows:
+            if row.get("sale_line"):
+                for record in wanted.get(row["id"], ()):
+                    record["sale_line"] = row["sale_line"]
 
 
 class TransferSalePurchase(Model):

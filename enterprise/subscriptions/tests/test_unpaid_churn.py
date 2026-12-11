@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """A subscription churned for non-payment can be paid back, and otherwise closes on its own clock.
 
-It used to be treated as a cancellation: paying left it Churned (whatever it provided stayed off),
+It used to be treated as a cancellation: paying left it Cancelled (whatever it provided stayed off),
 it closed at the end of the period the failed renewal had opened — a month on, or a year for an
 annual plan — and nobody was told first. And a customer who saved a new card waited for the next
 scheduled retry, days later, to be charged.
@@ -52,7 +52,7 @@ class TestUnpaidChurn(SubscriptionTestBase):
             await Subscription.cron_dunning_retry()
             await self.run_jobs()
             sub = await Subscription.filter(id=sub.id).first()
-        self.assertEqual((sub.state, sub.billing_status), ("Churned", "Suspended"))
+        self.assertEqual((sub.state, sub.billing_status), ("Cancelled", "Suspended"))
         if days_ago:
             await sub.update(churn_date=sub.churn_date - timedelta(days=days_ago))
         return await Subscription.filter(id=sub.id).first(), invoice
@@ -73,7 +73,7 @@ class TestUnpaidChurn(SubscriptionTestBase):
         await sub.update(current_period_end=sub.churn_date)
         await get_model("Subscription").cron_close_churned()
         await self.run_jobs()
-        self.assertEqual(await self._state(sub), "Churned")
+        self.assertEqual(await self._state(sub), "Cancelled")
 
     async def test_a_cancellation_still_keeps_the_period_it_paid_for(self):
         sub = await self._make_sub()
@@ -83,7 +83,7 @@ class TestUnpaidChurn(SubscriptionTestBase):
         await sub.update(churn_date=sub.churn_date - timedelta(days=90))
         await get_model("Subscription").cron_close_churned()
         await self.run_jobs()
-        self.assertEqual(await self._state(sub), "Churned")
+        self.assertEqual(await self._state(sub), "Cancelled")
 
     async def test_the_customer_is_warned_once_a_week_before(self):
         sub, _invoice = await self._churned_unpaid(days_ago=24)
@@ -99,7 +99,7 @@ class TestUnpaidChurn(SubscriptionTestBase):
         # Named by the plan the customer bought, never by the internal code.
         self.assertIn(f"Your {sub.recurring_plan.name} subscription will be closed on", notices[0].name)
         self.assertNotIn(sub.code, notices[0].name + notices[0].content)
-        self.assertEqual(await self._state(sub), "Churned")
+        self.assertEqual(await self._state(sub), "Cancelled")
 
     async def test_paying_everything_owed_brings_it_back(self):
         sub, invoice = await self._churned_unpaid(days_ago=10)
@@ -124,7 +124,7 @@ class TestUnpaidChurn(SubscriptionTestBase):
             model="FinancialDocument", document=invoice.id, delivery_channel="Email").count()
         self.assertFalse(await sub.charge_overdue_now())
         sub = await get_model("Subscription").filter(id=sub.id).first()
-        self.assertEqual((sub.state, sub.dunning_attempts), ("Churned", 3))
+        self.assertEqual((sub.state, sub.dunning_attempts), ("Cancelled", 3))
         after = await get_model("Message").filter(
             model="FinancialDocument", document=invoice.id, delivery_channel="Email").count()
         self.assertEqual(after, before + 1)

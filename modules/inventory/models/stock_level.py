@@ -1,7 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
+from contextvars import ContextVar
+
 from fullfinity.engine.utils import is_zero, round_float
+
+# While a transfer records its moves, the products and locations whose reorder flags need a
+# refresh — collected and refreshed once, at the end (see `StockLevel.hold_reorder_refresh`).
+_held_reorder_refresh: ContextVar = ContextVar("_held_reorder_refresh", default=None)
 
 
 # Location types that physically HOLD the goods, as opposed to the virtual counterparts
@@ -527,9 +533,31 @@ class StockLevel(Model):
         locations = {r.location_id for r in records if r.location_id}
         if not variants or not locations:
             return
+        held = _held_reorder_refresh.get()
+        if held is not None:
+            held[0].update(variants)
+            held[1].update(locations)
+            return
         await get_model("ReplenishmentRule").refresh_needs_replenishment(
             product_variant_ids=variants, location_ids=locations
         )
+
+    def hold_reorder_refresh(cls):
+        """Collect the reorder-flag refreshes stock writes would each make, until
+        `release_reorder_refresh` runs them once. A transfer recording a move per line
+        refreshed the flags after every stock-level write — three queries a line. Returns
+        the token to release with."""
+        return _held_reorder_refresh.set((set(), set()))
+
+    async def release_reorder_refresh(cls, token, refresh=True):
+        """Stop collecting and refresh what was collected — once, for every product and
+        location touched. `refresh=False` when the work failed and is rolling back."""
+        variants, locations = _held_reorder_refresh.get()
+        _held_reorder_refresh.reset(token)
+        if refresh and variants and locations:
+            await get_model("ReplenishmentRule").refresh_needs_replenishment(
+                product_variant_ids=variants, location_ids=locations
+            )
 
     async def create(cls, records):
         """On-hand is ledger-managed — a quant only comes into existence through a TransferMove
@@ -617,7 +645,7 @@ class StockLevel(Model):
         else:
             filters["package__isnull"] = True
 
-        stock_level = await cls.filter(**filters).first()
+        stock_level = await cls.filter(**filters).skip_calculated_fields().first()
 
         # Virtual locations (Production, Supplier, Customer, etc.) always allow negative
         # stock because they are accounting constructs, not physical storage.

@@ -115,7 +115,7 @@ function goAfterLogin(redirect) {
  * 1. Website theme (if installed) - uses --theme-* CSS variables
  * 2. App-like styling (fallback) - matches React app's monochrome theme
  */
-registry.component('LoginForm', function({ currentDb }) {
+registry.component('LoginForm', function({ currentDb, siteName = '', siteAddress = '', notice = null }) {
   // ?email= fills the address in, for a page that sends someone here to sign in to an account it
   // already knows (a signup confirmed in another browser). Only a starting value: they can change it.
   const [email, setEmail] = useState(() => new URLSearchParams(window.location.search).get('email') || '');
@@ -340,6 +340,26 @@ registry.component('LoginForm', function({ currentDb }) {
       text-decoration: none;
       font-size: 13px;
     `,
+    heading: `
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--theme-text, #212529);
+    `,
+    address: `
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--theme-text_muted, #6c757d);
+    `,
+    notice: `
+      margin: 1.5rem 0 0;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--theme-border, #dee2e6);
+      text-align: center;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--theme-text_muted, #6c757d);
+    `,
     dbBadge: `
       display: inline-flex;
       align-items: center;
@@ -360,6 +380,16 @@ registry.component('LoginForm', function({ currentDb }) {
              brand directly above this card. A second copy here repeated it, fell back to the
              platform's own wordmark on a site with no logo uploaded, and was dark artwork on a
              dark card in a dark theme. -->
+
+        ${(siteName || siteAddress) && html`
+          <!-- Which sign-in this is: the company and its address. A person may have several
+               sign-ins that all look like this page (their own install, a client's, a hosted
+               account), and the address is the one their invitation email names. -->
+          <div style="text-align: center; margin-bottom: 1.5rem;">
+            ${siteName && html`<h1 style=${styles.heading}>${t('Sign in to {name}', { name: siteName })}</h1>`}
+            ${siteAddress && html`<p style=${styles.address} dir="ltr">${siteAddress}</p>`}
+          </div>
+        `}
 
         ${currentDb && html`
           <!-- Current Database -->
@@ -516,6 +546,15 @@ registry.component('LoginForm', function({ currentDb }) {
           <div style="margin-top: 1.25rem;">
             ${altActions.map((Comp) => html`<${Comp} />`)}
           </div>
+        `}
+
+        <!-- A line the server adds under the form (WebController._login_notice): already
+             translated there, so it is printed as given. -->
+        ${notice && notice.text && html`
+          <p style=${styles.notice}>
+            ${notice.text}
+            ${notice.linkUrl && html`${' '}<a href=${notice.linkUrl} style="color: var(--theme-primary, #1a1a1a);">${notice.linkLabel}</a>`}
+          </p>
         `}
         `}
       </div>

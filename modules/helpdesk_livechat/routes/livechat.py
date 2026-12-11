@@ -390,12 +390,14 @@ class LiveChatController(Controller):
         )
         if not session:
             return JSONResponse(content={"is_livechat": False})
-        contact = await session._visitor_contact()
+        contact = await session.visitor_contact()
         return JSONResponse(content={
             "is_livechat": True,
             "online": await session.is_online(),
             "typing": await session.is_typing(),
             "status": session.status,
+            # Whether a reply can reach them once they have left — the thread says which.
+            "can_email": bool(session.visitor_email),
             "visitor_contact_id": contact.id if contact else None,
             "last_message_id": await session.last_message_id(),
         })

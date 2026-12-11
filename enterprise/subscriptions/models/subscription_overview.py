@@ -137,7 +137,7 @@ class SubscriptionOverview(Model):
             for m in months
         ]
 
-        states = ["Trial", "Active", "Paused", "Churned"]
+        states = ["Trial", "Active", "Paused", "Cancelled"]
         state_rows = await (
             Subscription.filter(company_filter & Q(state__in=states))
             .order_by()

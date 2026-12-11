@@ -182,6 +182,9 @@ class TestDeliverySlipPacksAndWording(TestCase):
         transfer = await get_model("Transfer").filter(origin=order.name).first()
         line = await get_model("TransferLine").filter(transfer=transfer.id).first()
         self.assertIsNotNone(line, "skip_reservation still builds lines")
+        # The setting is stored as the text "false"; read raw, it never equalled False and
+        # the order reserved its stock with the switch off (#384).
+        self.assertIsNone(line.reservation_id, "Auto-Reserve was switched off, yet stock was reserved")
         self.assertIsNotNone(line.packaging_id, "the pack was dropped on the no-reservation path")
         self.assertEqual(line.description, ENGRAVING)
 

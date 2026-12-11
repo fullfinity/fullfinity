@@ -23,7 +23,7 @@ async def post_install():
     # The demo shows the whole CRM, leads included: with Use Leads off its lead records sit
     # behind a menu nobody sees. Set only while unset — a choice made since is kept. Stored
     # as the Settings form stores a Boolean ("true").
-    if await get_param("crm_use_leads") is None:
+    if await get_param("crm_use_leads") is None:  # raw-param: "never stored", not the setting's value
         await set_param("crm_use_leads", "true")
     if await get_param("crm_demo_backdated") == "true":
         return

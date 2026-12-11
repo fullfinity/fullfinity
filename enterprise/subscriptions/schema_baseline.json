@@ -7,7 +7,8 @@
     4,
     5,
     6,
-    7
+    7,
+    8
   ],
   "surface": {
     "FinancialDocument": {
@@ -57,6 +58,110 @@
         "max_length": null,
         "module": "subscriptions",
         "related_model": "Tax",
+        "type": "ManyToOne"
+      },
+      "updated_by": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "updated_date": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Datetime"
+      }
+    },
+    "FkProductSubscriptionSwitch": {
+      "__module__": "subscriptions",
+      "__table__": "fkproductsubscriptionswitch",
+      "created_by": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "created_date": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Datetime"
+      },
+      "id": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "identifier": {
+        "max_length": 255,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Char"
+      },
+      "product": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "Product",
+        "type": "ManyToOne"
+      },
+      "updated_by": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "updated_date": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Datetime"
+      },
+      "variant": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "ProductVariant",
+        "type": "ManyToOne"
+      }
+    },
+    "FkRecurringPlanSwitch": {
+      "__module__": "subscriptions",
+      "__table__": "fkrecurringplanswitch",
+      "created_by": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "created_date": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Datetime"
+      },
+      "id": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "identifier": {
+        "max_length": 255,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Char"
+      },
+      "plan": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "RecurringPlan",
+        "type": "ManyToOne"
+      },
+      "switch_plan": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "RecurringPlan",
         "type": "ManyToOne"
       },
       "updated_by": {
@@ -312,6 +417,12 @@
         "module": "subscriptions",
         "related_model": "RecurringPlan",
         "type": "ManyToOne"
+      },
+      "subscription_switch_to": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "ProductVariant",
+        "type": "ManyToMany"
       }
     },
     "RecurringPlan": {
@@ -369,6 +480,12 @@
         "related_model": "Currency",
         "type": "ManyToOne"
       },
+      "customer_pause": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Boolean"
+      },
       "description": {
         "max_length": null,
         "module": "subscriptions",
@@ -411,6 +528,12 @@
         "related_model": null,
         "type": "Char"
       },
+      "pause_max_periods": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Integer"
+      },
       "recurring_total": {
         "max_length": null,
         "module": "subscriptions",
@@ -427,6 +550,12 @@
         "module": "subscriptions",
         "related_model": null,
         "type": "Selection"
+      },
+      "switch_plans": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "RecurringPlan",
+        "type": "ManyToMany"
       },
       "term_count": {
         "max_length": null,
@@ -671,6 +800,12 @@
         "related_model": null,
         "type": "Date"
       },
+      "pause_at_period_end": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Boolean"
+      },
       "payment_hold": {
         "max_length": null,
         "module": "subscriptions",
@@ -707,6 +842,12 @@
         "related_model": null,
         "type": "Monetary"
       },
+      "resume_date": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Date"
+      },
       "scheduled_plan": {
         "max_length": null,
         "module": "subscriptions",
@@ -731,10 +872,10 @@
           "Trial",
           "Active",
           "Paused",
-          "Churned",
+          "Cancelled",
           "Closed"
         ],
-        "max_length": 7,
+        "max_length": 9,
         "module": "subscriptions",
         "related_model": null,
         "type": "Selection"
@@ -1080,6 +1221,18 @@
         "type": "ManyToOne"
       },
       "quantity": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Float"
+      },
+      "scheduled_product": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "ProductVariant",
+        "type": "ManyToOne"
+      },
+      "scheduled_quantity": {
         "max_length": null,
         "module": "subscriptions",
         "related_model": null,

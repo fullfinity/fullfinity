@@ -357,15 +357,20 @@ class StripeIntegration(Model):
             for i, mt in enumerate(method_types):
                 session_data[f"allowed_payment_method_types[{i}]"] = mt
 
-            # Add customer email if available
-            if transaction.contact and transaction.contact.email:
+            # The payer's Stripe customer when they have one, so every payment and saved method
+            # of one payer stays on one customer; otherwise their email, for the receipt.
+            customer = await self._stripe_customer_of(transaction.contact)
+            if customer:
+                session_data["customer"] = customer
+            elif transaction.contact and transaction.contact.email:
                 session_data["customer_email"] = transaction.contact.email
 
             # Save the payment method for future off-session charges if the customer
             # opted in (a saved us_bank_account becomes a reusable ACH mandate).
             if transaction.save_payment_method:
                 session_data["payment_intent_data[setup_future_usage]"] = "off_session"
-                session_data["customer_creation"] = "always"
+                if not customer:
+                    session_data["customer_creation"] = "always"
 
             # A hold: Checkout authorises the card (with 3-D Secure when the bank asks) and
             # leaves the PaymentIntent in `requires_capture`. The session says so in its own
@@ -1061,6 +1066,19 @@ class StripeIntegration(Model):
             },
         }
 
+    async def _stripe_customer_of(self, contact):
+        """The Stripe customer `contact`'s saved payment methods on this integration belong to
+        (the newest), or None when they have none."""
+        if contact is None or not contact.id:
+            return None
+        tokens = await get_model("PaymentToken").filter(
+            contact=contact.id, integration=self.id, state="Active").order_by("id DESC").all()
+        for token in tokens:
+            customer = (token.payment_method_details or {}).get("stripe_customer")
+            if customer:
+                return customer
+        return None
+
     async def create_setup_session(self, contact, company, return_url: str, cancel_url: str = None,
                                    collect_billing_details: bool = False) -> dict:
         """Open a Stripe Checkout session in setup mode — saves a card with no
@@ -1078,12 +1096,18 @@ class StripeIntegration(Model):
         session_data = {
             "mode": "setup",
             "allowed_payment_method_types[0]": "card",
-            "customer_creation": "always",
             "success_url": success_url,
             "cancel_url": cancel_url or return_url,
         }
-        if contact and contact.email:
-            session_data["customer_email"] = contact.email
+        # A second card for a payer joins the customer their first is on (#365: it made a new
+        # customer each time, splitting one payer's cards, payments and tax IDs across several).
+        customer = await self._stripe_customer_of(contact)
+        if customer:
+            session_data["customer"] = customer
+        else:
+            session_data["customer_creation"] = "always"
+            if contact and contact.email:
+                session_data["customer_email"] = contact.email
         if collect_billing_details:
             # Setup mode takes a billing address but not a tax ID (Checkout collects tax IDs
             # only on a payment or subscription session).

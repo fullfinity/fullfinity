@@ -197,17 +197,10 @@ class TransferLineRental(Model):
             vals["rental_line"] = self.rental_line_id
         return vals
 
-    async def create(cls, records):
-        result = await super().create(records)
-        # Lines are exploded from the plan (one per reserved lot or serial), so each takes
-        # the plan's rental line unless the caller named one.
-        for line in result:
-            if line.rental_line_id or not line.transfer_plan_id:
-                continue
-            await line.fetch_related("transfer_plan")
-            if line.transfer_plan and line.transfer_plan.rental_line_id:
-                await line.update(rental_line=line.transfer_plan.rental_line_id)
-        return result
+    def links_from_plan(cls):
+        """Lines are exploded from the plan (one per reserved lot or serial), so each takes
+        the plan's rental line unless the caller named one."""
+        return super().links_from_plan() + ("rental_line",)
 
 
 class ScrapOrderRental(Model):

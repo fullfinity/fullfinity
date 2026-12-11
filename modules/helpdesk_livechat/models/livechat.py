@@ -22,6 +22,18 @@ _logger = logging.getLogger(__name__)
 # The window a session falls back to when its widget was deleted out from under it.
 _DEFAULT_IDLE_MINUTES = 30
 
+# How long a reply written to a visitor who has left waits before the chat ends and the
+# transcript carries it to them. Long enough for an agent's follow-up lines ("Found it." /
+# "Here's the link.") to travel in the same email; short enough that the answer is prompt.
+_REPLY_GRACE_MINUTES = 2
+
+
+def _waiting_on_the_team(last_message, visitor_contact_id):
+    """True while the visitor has the last word — their question is unanswered, so the chat
+    must stay open (and in the agents' queue) however long it has been quiet. A chat with no
+    messages at all is waiting on nobody."""
+    return last_message is not None and last_message.author_id == visitor_contact_id
+
 
 def _naive_utc(value):
     """Datetime columns come back naive UTC (the field converts on write). A value that
@@ -365,7 +377,7 @@ class LiveChatSession(Model):
             status="Active",
         ))[0]
 
-    async def _visitor_contact(self):
+    async def visitor_contact(self):
         await self.fetch_related("ticket")
         await self.ticket.fetch_related("contact")
         return self.ticket.contact
@@ -375,7 +387,7 @@ class LiveChatSession(Model):
         visitor contact, stored as the HTML the collaboration renders. Routed
         through `notify_record_followers` so the ticket's followers (incl. the auto-followed
         assignee) get it in their badge / unread inbox / WS toast."""
-        contact = await self._visitor_contact()
+        contact = await self.visitor_contact()
         await self.touch_seen()
         message = (await get_model("Message").create(
             content=_text_to_html(body),
@@ -392,7 +404,7 @@ class LiveChatSession(Model):
         """A visitor file upload → an Attachment on the ticket + a public Message linking it, so it
         threads into the agent's collaboration (which renders message attachments) and the transcript.
         Same author/notify path as a text message — followers get it via notify_record_followers."""
-        contact = await self._visitor_contact()
+        contact = await self.visitor_contact()
         await self.touch_seen()
         att_id = await get_model("Attachment").create_from_file(
             content_base64, filename, model="HelpdeskTicket", record=self.ticket_id
@@ -415,29 +427,67 @@ class LiveChatSession(Model):
         return msg
 
     async def post_agent_reply(self, body, author):
-        """An agent reply (PLAIN text) → a public `Message` (NO email — this is live chat; the
-        message is pushed to the visitor's widget over the WebSocket). `author` is the agent User.
-        Agents replying from the ticket's collaboration go through `Message` directly with real
-        rich text; this is the API path, so the body is escaped like a visitor's."""
+        """An agent reply (PLAIN text) → a public `Message`. `author` is the agent User. This is
+        the API path, so the body is escaped like a visitor's; it goes through the same
+        `create_message` as a reply typed in the chat thread, so how it reaches the visitor
+        (live, or by the transcript once they have left) is decided in one place —
+        `MessageLivechat.create_message`."""
         author_contact = None
         if author is not None:
             await author.fetch_related("contact")
             author_contact = author.contact
-        msg = (await get_model("Message").create(
-            content=_text_to_html(body),
+        return await get_model("Message").create_message(
+            body=_text_to_html(body),
+            subject="",
             author=author_contact,
-            from_email=author_contact.name if author_contact else "Support",
             message_type="Message",
             model="HelpdeskTicket",
             document=self.ticket_id,
-        ))[0]
-        return msg
+            contacts=[],
+            attachments=[],
+        )
+
+    async def latest_public_message(self):
+        """The newest message the visitor can see (never a Note or Tracking), or None."""
+        return await (
+            get_model("Message")
+            .filter(model="HelpdeskTicket", document=self.ticket_id, message_type="Message")
+            .order_by("id DESC")
+            .first()
+        )
+
+    async def deliver_reply_to_absent_visitor(self, message):
+        """An agent answered a visitor who is no longer at the widget: the reply cannot reach
+        them live, so the chat ends shortly and its transcript — which includes the reply — is
+        the one email they get. A short grace lets the agent's follow-up lines travel in the
+        same email; each reply queues its own check, and only the newest one acts.
+
+        Without an address there is nobody to email: the chat stays open, so a signed-in
+        visitor sees the reply when they come back, and the idle sweep ends it later."""
+        if not self.visitor_email:
+            return
+        await enqueue(
+            self.end_after_reply, message.id,
+            at=datetime.now(timezone.utc) + timedelta(minutes=_REPLY_GRACE_MINUTES),
+        )
+
+    async def end_after_reply(self, message_id):
+        """Job: end the chat once `message_id` is still the last word and the visitor is still
+        away. A later message (the agent's next line, or the visitor coming back to answer)
+        means a newer check — or the visitor themselves — takes it from here."""
+        if self.status != "Active" or await self.is_online():
+            return False
+        latest = await self.latest_public_message()
+        if latest is None or latest.id != int(message_id):
+            return False
+        await self.close()
+        return True
 
     async def messages_for_visitor(self, after_id=0, attachment_ttl=_LIVE_ATTACHMENT_TTL):
         """Transcript the visitor may see: public `Message`s only (never internal Notes or
         Tracking), oldest-first, after a cursor. The agent's contact differs from the
         visitor's, so `is_agent` flags who said it."""
-        contact = await self._visitor_contact()
+        contact = await self.visitor_contact()
         visitor_contact_id = contact.id if contact else None
         Message = get_model("Message")
         q = Q(model="HelpdeskTicket", document=self.ticket_id, message_type="Message") & Q(id__gt=after_id)
@@ -447,7 +497,7 @@ class LiveChatSession(Model):
     async def serialize_message(self, message):
         """One message in the visitor-facing shape — used to PUSH a new message over the WS
         (no re-fetch). Resolves the visitor contact so `is_agent` is correct for this session."""
-        contact = await self._visitor_contact()
+        contact = await self.visitor_contact()
         await message.fetch_related("author", "attachments")
         return _serialize_message(message, contact.id if contact else None)
 
@@ -462,12 +512,7 @@ class LiveChatSession(Model):
     async def last_message_id(self):
         """Newest public message id on the ticket — the agent's open collaboration polls this to
         live-refresh when a visitor message lands (the WS push only reaches assignee/followers)."""
-        Message = get_model("Message")
-        m = (
-            await Message.filter(model="HelpdeskTicket", document=self.ticket_id, message_type="Message")
-            .order_by("id DESC")
-            .first()
-        )
+        m = await self.latest_public_message()
         return m.id if m else 0
 
     async def close(self):
@@ -560,28 +605,30 @@ class LiveChatSession(Model):
         """Cron: end conversations that have gone quiet, so the visitor gets their transcript.
 
         A chat has no natural end event — agents rarely press Close, and a visitor simply
-        closes the tab — so silence is the signal. Both halves are required: a visitor still
+        closes the tab — so silence is the signal. Three things are required: a visitor still
         AT the widget is waiting for an answer, not finished, and closing under them would
-        wipe the conversation they are looking at. So a chat ends only once the visitor is
-        gone AND nothing has been said for the widget's window.
+        wipe the conversation they are looking at; a visitor who had the last word is waiting
+        on the TEAM, and ending their chat would drop an unanswered question out of the queue
+        and mail them a transcript with no answer in it. So a chat ends only once the visitor
+        is gone, the last word is ours, and nothing has been said for the widget's window.
         """
         now = datetime.now(timezone.utc).replace(tzinfo=None)   # columns are naive UTC
-        sessions = await cls.filter(status="Active").prefetch_related("livechat_channel").all()
+        sessions = await cls.filter(status="Active").prefetch_related("livechat_channel", "ticket").all()
         if not sessions:
             return 0
 
-        # One query for the whole sweep rather than "when was this one last spoken in?" per
-        # session — the answer is the same table for all of them.
+        # One query for the whole sweep rather than "who spoke last here?" per session — the
+        # answer is the same table for all of them.
         rows = await get_model("Message").filter(
             model="HelpdeskTicket",
             document__in=[s.ticket_id for s in sessions],
             message_type="Message",
         ).all()
-        last_message_at = {}
+        last_message = {}
         for row in rows:
-            seen = last_message_at.get(row.document)
-            if seen is None or row.created_date > seen:
-                last_message_at[row.document] = row.created_date
+            seen = last_message.get(row.document)
+            if seen is None or row.id > seen.id:
+                last_message[row.document] = row
 
         closed = 0
         for session in sessions:
@@ -589,9 +636,12 @@ class LiveChatSession(Model):
             window = channel.idle_timeout_minutes if channel else _DEFAULT_IDLE_MINUTES
             if not window:
                 continue                                  # 0 = never end it automatically
+            last = last_message.get(session.ticket_id)
+            if _waiting_on_the_team(last, session.ticket.contact_id if session.ticket else None):
+                continue                                  # unanswered: stays in the queue
             if await session.is_online():
                 continue                                  # still watching; still waiting
-            spoke_at = last_message_at.get(session.ticket_id) or session.created_date
+            spoke_at = last.created_date if last else session.created_date
             if _naive_utc(spoke_at) > now - timedelta(minutes=window):
                 continue
             # One conversation that cannot be closed must not strand every conversation

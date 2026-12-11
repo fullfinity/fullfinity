@@ -186,7 +186,7 @@ class TestLifecycle(SubscriptionTestBase):
         await sub.action_confirm()
         await sub.action_churn()
         sub = await get_model("Subscription").filter(id=sub.id).first()
-        self.assertEqual(sub.state, "Churned")
+        self.assertEqual(sub.state, "Cancelled")
         self.assertIsNotNone(sub.churn_date)
         logs = await get_model("SubscriptionMrrLog").filter(
             subscription=sub.id, event_type="Churn"
@@ -416,7 +416,7 @@ class TestDunning(SubscriptionTestBase):
             sub = await Subscription.filter(id=sub.id).first()
 
         sub = await Subscription.filter(id=sub.id).prefetch_related("close_reason").first()
-        self.assertEqual(sub.state, "Churned")
+        self.assertEqual(sub.state, "Cancelled")
         self.assertTrue(sub.close_reason and sub.close_reason.code == "non_payment")
 
 
@@ -530,7 +530,7 @@ class TestPortalSelfService(SubscriptionTestBase):
             result = await mine.portal_cancel()
         self.assertEqual(result["color"], "green")
         sub = await get_model("Subscription").filter(id=sub.id).prefetch_related("close_reason").first()
-        self.assertEqual(sub.state, "Churned")
+        self.assertEqual(sub.state, "Cancelled")
         self.assertEqual(sub.close_reason.code, "customer_cancellation")
         self.assertEqual(sub.next_invoice_amount, 0.0, "a cancelled subscription shows a bill to come")
 

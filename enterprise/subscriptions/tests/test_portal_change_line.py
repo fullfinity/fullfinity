@@ -33,6 +33,8 @@ class TestPortalChangeLine(ItemisedProrationBase):
         cls.tier = (await get_model("ProductVariant").create(
             product=cls.product.id, default_code=f"SUB-T-{uuid.uuid4().hex[:6]}",
             ctx={"skip_variant_merge": True}))[0]
+        # Customers may move between the two (Customers Can Switch To).
+        await cls.product.update(subscription_switch_to=[["set", [cls.variant.id, cls.tier.id]]])
 
     def _controller(self, sub):
         controller = SubscriptionPortalController.__new__(SubscriptionPortalController)

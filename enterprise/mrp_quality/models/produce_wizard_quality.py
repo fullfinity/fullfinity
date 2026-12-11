@@ -14,7 +14,7 @@ class ProduceWizardQuality(Model):
     __inherit__ = "ProduceWizard"
 
     async def action_produce(self):
-        if (await get_param("mrp_use_quality")) == "true":
+        if await get_model("Configuration").get_config("mrp_use_quality"):
             await self.fetch_related("manufacturing_order")
             mo = self.manufacturing_order
             if mo:

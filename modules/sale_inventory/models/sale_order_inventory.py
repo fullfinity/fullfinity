@@ -502,10 +502,14 @@ class SaleOrderInventory(Model):
         # Create transfer plans for regular products. The pack the customer ordered in
         # carries onto the picking, so the warehouse picks and packs in the same unit
         # the order was placed in.
+        # Collected and created in ONE call: a create per line repeated the whole create
+        # path (reference checks, defaults, recomputes) for every line of the order.
+        plan_vals = []
+        if lines_to_deliver:
+            await RecordList(lines_to_deliver).fetch_related("route")
         for line in lines_to_deliver:
-            await line.fetch_related("route")
             wording = await TransferPlan.demand_description(line.description, line.product_variant)
-            await TransferPlan.create(
+            plan_vals.append(dict(
                 transfer=transfer.id,
                 product_variant=line.product_variant.id,
                 quantity=line.quantity,
@@ -518,7 +522,7 @@ class SaleOrderInventory(Model):
                 description=wording,
                 packaging=line.packaging_id,
                 packaging_qty=line.packaging_qty,
-            )
+            ))
 
         # Explode kit products into component transfer plans (recursive)
         for line in kit_lines:
@@ -537,7 +541,7 @@ class SaleOrderInventory(Model):
 
             for variant_id, qty_per_unit in components.items():
                 scaled_qty = line.quantity * qty_per_unit
-                await TransferPlan.create(
+                plan_vals.append(dict(
                     transfer=transfer.id,
                     product_variant=variant_id,
                     quantity=scaled_qty,
@@ -545,11 +549,13 @@ class SaleOrderInventory(Model):
                     # A kit ships as its components, so the kit line's own wording has no
                     # other row to land on. Repeated across the components rather than lost.
                     description=wording,
-                )
+                ))
+
+        if plan_vals:
+            await TransferPlan.create(plan_vals)
 
         # Confirm the transfer — skip reservation if setting is disabled
-        auto_reserve = await get_param("inventory_auto_reserve_on_confirm")
-        if auto_reserve is False:
+        if not await get_model("Configuration").get_config("inventory_auto_reserve_on_confirm"):
             await transfer.with_ctx(skip_reservation=True).action_confirm()
         else:
             await transfer.action_confirm()

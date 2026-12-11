@@ -26,7 +26,7 @@
           Trial: blue
           Active: green
           Paused: orange
-          Churned: red
+          Cancelled: red
           Closed: gray
     - type: field
       name: next_invoice_date
@@ -46,19 +46,28 @@
   type: PortalDetail
   model: Subscription
   arch:
+  # What it costs each period ("$100.00 every month"), whatever the state. It was MRR, which
+  # is revenue: 0 through a trial, beside lines that plainly cost more.
   - type: field
-    name: mrr
+    name: price_per_period
     properties:
       display_mode: info_panel
-      label: Monthly
       widget: Monetary
+  # A trial's next invoice is its first charge, and the customer is told so.
+  - type: field
+    name: next_invoice_date
+    properties:
+      display_mode: info_panel
+      label: First Charge
+      widget: Date
+      visible: Q(state='Trial')
   - type: field
     name: next_invoice_date
     properties:
       display_mode: info_panel
       label: Next Invoice
       widget: Date
-      visible: Q(state__in=['Trial','Active'])
+      visible: Q(state='Active')
   - type: field
     name: billing_status
     properties:
@@ -97,6 +106,10 @@
     properties:
       visible: false
   - type: field
+    name: customer_may_change_plan
+    properties:
+      visible: false
+  - type: field
     name: pause_at_period_end
     properties:
       visible: false
@@ -109,7 +122,8 @@
       icon: bi-arrow-left-right
       primary: true
       method: action_portal_change_plan
-      visible: Q(state__in=['Trial','Active','Paused'])
+      # Only where the plan lists plans its customers may switch to (and one can be offered).
+      visible: Q(customer_may_change_plan=True)
   - type: actionButton
     anchor: portal_keep_current_plan
     properties:
@@ -124,7 +138,7 @@
       icon: bi-credit-card
       method: action_portal_update_payment_method
       # Also once churned for non-payment (billing still Suspended): a new card is how it comes back.
-      visible: Q(state__in=['Trial','Active','Paused']) | Q(state='Churned', billing_status='Suspended')
+      visible: Q(state__in=['Trial','Active','Paused']) | Q(state='Cancelled', billing_status='Suspended')
   - type: actionButton
     anchor: portal_pause
     properties:
@@ -173,7 +187,7 @@
             Trial: blue
             Active: green
             Paused: orange
-            Churned: red
+            Cancelled: red
             Closed: gray
   - type: card
     title: Plan
@@ -256,6 +270,12 @@
       properties:
         widget: Monetary
         label: Subtotal
+    # A cheaper change the customer made, waiting for the paid period to end.
+    - type: field
+      name: scheduled_change
+      properties:
+        widget: Text
+        label: Changes To
     # Read by the Change button's condition, not a column.
     - type: field
       name: portal_changeable

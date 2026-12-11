@@ -1,0 +1,98 @@
+{# A subscription's self-service pages — Change Plan, Change Line, Pause, Cancel — rendered
+   INSIDE the portal, under the subscription they are opened from (header, menu, breadcrumb
+   "Portal / Subscriptions / SUB-0001 / Change Plan"). They were standalone pages with their
+   own fixed light colours, so changing plan looked like leaving for another site and stayed
+   white in dark mode. Every colour below is a portal role, so both modes follow the theme.
+
+   Context (from `SubscriptionPortalController._render_self_service`):
+     page_title / page_subtitle  — the heading
+     island                      — {component, props} for an interactive page, or none
+     pause_choices               — [(periods, label)] on the Pause page
+     page_paragraphs             — sentences explaining what happens
+     offer_pause                 — the Cancel page offers a pause instead
+     submit_label / back_label   — the form's button and the way back
+     empty_message               — said instead of the island when there is nothing to pick
+     noscript_message            — said to a browser without JavaScript #}
+
+<style data-anchor="subscriptions_self_service_styles">
+  .sub-self-service .opt { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.875rem; margin: 0.5rem 0; border: 1px solid var(--portal-border); border-radius: var(--portal-radius-sm); background: var(--portal-surface); color: var(--portal-text); cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+  .sub-self-service .opt:hover { border-color: var(--portal-accent); background: var(--portal-hover); }
+  .sub-self-service .opt:has(input:checked) { border-color: var(--portal-accent); }
+  .sub-self-service .opt[aria-disabled=true] { opacity: 0.6; cursor: not-allowed; }
+  .sub-self-service .opt[aria-disabled=true]:hover { border-color: var(--portal-border); background: var(--portal-surface); }
+  .sub-self-service .opt-body { flex: 1; }
+  .sub-self-service .opt-name { font-weight: 600; flex: 1; color: var(--portal-heading); }
+  .sub-self-service .opt-price { color: var(--portal-text-muted); font-size: 0.875rem; }
+  .sub-self-service .opt-why { color: var(--portal-text-muted); font-size: 0.8125rem; margin-top: 0.125rem; }
+  .sub-self-service .qty { display: flex; align-items: center; gap: 0.5rem; margin: 1rem 0; }
+  .sub-self-service .qty input { width: 6rem; }
+  .sub-self-service .when { border: 0; padding: 0; margin: 1rem 0 0; }
+  .sub-self-service .when legend { font-size: 0.875rem; font-weight: 600; color: var(--portal-heading); margin-bottom: 0.25rem; }
+  .sub-self-service .preview { margin: 0.75rem 0; padding: 0.75rem 0.875rem; border: 1px solid var(--portal-border); border-radius: var(--portal-radius-sm); background: var(--portal-band); color: var(--portal-text); font-size: 0.875rem; font-weight: 500; }
+  .sub-self-service .declined { margin: 0.75rem 0; padding: 0.75rem 0.875rem; border: 1px solid color-mix(in srgb, #dc2626 45%, transparent); border-radius: var(--portal-radius-sm); background: color-mix(in srgb, #dc2626 10%, transparent); color: var(--portal-text); font-size: 0.875rem; }
+  .sub-self-service .note, .sub-self-service .muted { color: var(--portal-text-muted); font-size: 0.8125rem; margin: 0.625rem 0 0; }
+  .sub-self-service p { color: var(--portal-text); line-height: 1.5; margin: 0 0 0.875rem; }
+  .sub-self-service button[type=submit], .sub-self-service .portal-btn { width: 100%; margin-top: 0.75rem; }
+  .sub-self-service button[type=submit]:not(.portal-btn-secondary) { padding: 0.625rem 1rem; border: 0; border-radius: var(--portal-radius-sm); background: var(--portal-accent); color: var(--portal-accent-fg); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+  .sub-self-service button[type=submit]:not(.portal-btn-secondary):hover { background: var(--portal-accent-hover); }
+  .sub-self-service button[type=submit]:disabled { opacity: 0.6; cursor: not-allowed; }
+  .sub-self-service .sub-back { display: inline-block; margin-top: 1rem; font-size: 0.875rem; }
+</style>
+
+<div data-anchor="subscription_self_service_head" class="portal-welcome">
+  <h1 class="portal-title">{{ page_title }}</h1>
+  {% if page_subtitle %}<p class="portal-subtitle">{{ page_subtitle }}</p>{% endif %}
+</div>
+
+<div data-anchor="subscription_self_service_card" class="portal-card portal-card-flush portal-card-form sub-self-service">
+  <div data-anchor="subscription_self_service_body" class="portal-card-body">
+    {% for sentence in page_paragraphs or [] %}
+    <p>{{ sentence }}</p>
+    {% endfor %}
+
+    {% if island %}
+    <div data-anchor="subscription_self_service_island" data-component="{{ island.component }}"
+         data-props='{{ island.props | tojson }}'></div>
+    {% elif empty_message %}
+    <p class="muted">{{ empty_message }}</p>
+    {% endif %}
+
+    {% if pause_choices %}
+    <form method="post" class="portal-form">
+      <label class="form-label" for="periods">{{ t('Pause for') }}</label>
+      <select class="form-select" id="periods" name="periods">
+        {% for periods, label in pause_choices %}
+        <option value="{{ periods }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">{{ submit_label }}</button>
+    </form>
+    {% endif %}
+
+    {% if offer_pause %}
+    {# The alternative a customer about to leave is offered: a break, not a goodbye. #}
+    <p class="muted">{{ t('Only need a break? Pause instead, and it starts again on its own.') }}</p>
+    <a class="portal-btn portal-btn-primary" href="/portal/subscriptions/{{ doc.id }}/pause">{{ t('Pause Instead') }}</a>
+    {% endif %}
+
+    {% if confirm_label %}
+    {# A page that asks to CONFIRM an irreversible step (Cancel) never makes that step the hero:
+       staying is the primary button, and the step itself is the quieter one beside it. When a
+       pause is offered, the pause is the alternative the page leads with instead. #}
+    {% if not offer_pause %}
+    <a class="portal-btn portal-btn-primary" href="/portal/subscriptions/{{ doc.id }}">{{ back_label or t('Back') }}</a>
+    {% endif %}
+    <form method="post">
+      <button type="submit" class="portal-btn portal-btn-secondary">{{ confirm_label }}</button>
+    </form>
+    {% endif %}
+
+    {% if noscript_message %}
+    <noscript><p class="muted">{{ noscript_message }}</p></noscript>
+    {% endif %}
+
+    {% if not confirm_label or offer_pause %}
+    <a class="sub-back" href="/portal/subscriptions/{{ doc.id }}">← {{ back_label or t('Back') }}</a>
+    {% endif %}
+  </div>
+</div>

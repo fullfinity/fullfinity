@@ -11,8 +11,8 @@ Run: ./fullfinity-server -c config.yaml test --module invoicing -k test_deferred
 """
 import re
 
-from fullfinity.engine.base import InternalError, get_model, savepoint
-from fullfinity.engine.context import env_ctx
+from fullfinity.engine.base import InternalError, as_company, elevate, get_model, savepoint
+from fullfinity.engine.context import elevate_ctx, env_ctx
 from fullfinity.engine.numbering import MARK, after_numbering, is_pending, take_owed_numbers
 
 from fullfinity.modules.invoicing.tests.test_invoicing_comprehensive import InvoicingTestBase
@@ -93,6 +93,29 @@ class TestDeferredNumbering(InvoicingTestBase):
         await take_owed_numbers(self.env)
         self.assertEqual(len(seen), 1)
         self.assertFalse(is_pending(seen[0]))
+
+    async def test_work_waiting_for_the_number_runs_as_the_code_that_asked_for_it(self):
+        """The numbers are taken just before commit, after a route's `with elevate():` has
+        closed. Run bare there, a customer's storage purchase was charged and then refused its
+        own receipt ("not allowed to view User records"), rolling the paid invoice back."""
+        doc = await self.create_invoice()
+        await doc.post()
+        seen = {}
+
+        async def note():
+            seen["elevated"] = elevate_ctx.get()
+            seen["company"] = self.env.company_id
+
+        unelevated = elevate_ctx.set(False)   # as a request is, outside its `with elevate()`
+        try:
+            with elevate(), as_company(doc.company_id):
+                await after_numbering(note)
+            self.assertEqual(seen, {}, "it waits for the number")
+            await take_owed_numbers(self.env)
+            self.assertFalse(elevate_ctx.get(), "the caller's elevation does not leak past it")
+        finally:
+            elevate_ctx.reset(unelevated)
+        self.assertEqual(seen, {"elevated": True, "company": doc.company_id})
 
     async def test_a_placeholder_nothing_owes_never_commits(self):
         doc = await self.create_invoice()

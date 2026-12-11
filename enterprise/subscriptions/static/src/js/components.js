@@ -2,16 +2,17 @@
  * Subscriptions — client-side islands.
  *
  * ChangePlanPreview: the self-service change-plan form with a live preview of what it bills.
- * As the customer picks a plan, when it happens (now, or at the end of the period) and — for a
- * plan sold by the unit — a quantity, it calls the subscription's own access-controlled preview
- * route (no generic data endpoint), which takes the same steps as the change itself. The form
- * submits natively to the change-plan POST route.
+ * As the customer picks a plan and — for a plan sold by the unit — a quantity, it calls the
+ * subscription's own access-controlled preview route (no generic data endpoint), which takes the
+ * same steps as the change itself and says WHEN it happens: a dearer plan now, a cheaper one when
+ * the period they paid for ends. The form submits natively to the change-plan POST route.
  *
  * ChangeLineForm: Change on one line of the subscription — another product (a tier, a server
  * size) and/or a quantity, where the line offers them. It shows what the change bills now and
- * each period from the line's own preview route, asks before committing, and says how it went:
- * done, being delivered first (billed once it is done), or declined (nothing changed — update the
- * card).
+ * each period from the line's own preview route (a cheaper change waits for the paid period to
+ * end), asks before committing, and says how it went: done, scheduled, being delivered first
+ * (billed once it is done), or declined (nothing changed — update the card). Keeping the line as
+ * it is calls off a change waiting for the period to end.
  */
 
 const { registry, html, useState, useEffect, formatMoney, t, tPlural, toast, confirm } = window.fullfinity;
@@ -27,6 +28,10 @@ function money(p, n) {
 // recurs. The billing period ("every month") and the date come from the server in the reader's words.
 function previewText(p) {
   if (!p) return '';
+  if (p.timing === 'At Period End') {
+    return t('Nothing is charged now. It changes on {date}, then {amount} {interval}.',
+             { date: p.takes_effect_label, amount: money(p, p.new_recurring_amount), interval: p.interval });
+  }
   const now = !p.prorated
     ? t('No charge now')
     : p.is_credit
@@ -42,9 +47,8 @@ function previewText(p) {
     : t('{now}, then {amount} {interval}.', { now, amount, interval: p.interval });
 }
 
-function ChangePlanPreview({ subId, plans, currentQuantity, trial }) {
+function ChangePlanPreview({ subId, plans, currentQuantity }) {
   const [planId, setPlanId] = useState(null);
-  const [timing, setTiming] = useState('Now');
   const [qty, setQty] = useState(currentQuantity || 1);
   const [preview, setPreview] = useState(null);
   const picked = (plans || []).find((p) => p.id === planId);
@@ -58,7 +62,6 @@ function ChangePlanPreview({ subId, plans, currentQuantity, trial }) {
     let alive = true;
     const body = new FormData();
     body.append('plan', planId);
-    body.append('timing', timing);
     if (asksQuantity) body.append('quantity', qty || 1);
     fetch(`/portal/subscriptions/${subId}/change-plan/preview`, {
       method: 'POST',
@@ -73,16 +76,9 @@ function ChangePlanPreview({ subId, plans, currentQuantity, trial }) {
     return () => {
       alive = false;
     };
-  }, [planId, qty, timing]);
+  }, [planId, qty]);
 
-  function line(p) {
-    if (!p) return '';
-    if (timing === 'At Period End') {
-      return t('Nothing is charged now. Your plan changes on {date}, then {amount} {interval}.',
-               { date: p.takes_effect_label, amount: money(p, p.new_recurring_amount), interval: p.interval });
-    }
-    return previewText(p);
-  }
+  const later = !!(preview && preview.timing === 'At Period End');
 
   return html`
     <form method="post">
@@ -97,31 +93,20 @@ function ChangePlanPreview({ subId, plans, currentQuantity, trial }) {
       ${asksQuantity && html`
         <div class="qty">
           <label for="quantity">${t('Quantity')}</label>
-          <input id="quantity" name="quantity" type="number" min="1" step="1" value=${qty}
+          <input id="quantity" class="form-control" name="quantity" type="number" min="1" step="1" value=${qty}
                  onInput=${(e) => setQty(e.currentTarget.value)} />
         </div>`}
-      <fieldset class="when">
-        <legend>${t('When')}</legend>
-        <label class="opt">
-          <input type="radio" name="timing" value="Now" checked=${timing === 'Now'} onChange=${() => setTiming('Now')} />
-          <span class="opt-name">${t('Now')}</span>
-        </label>
-        <label class="opt">
-          <input type="radio" name="timing" value="At Period End" checked=${timing === 'At Period End'} onChange=${() => setTiming('At Period End')} />
-          <span class="opt-name">${trial ? t('When the trial ends') : t('At the end of the current period')}</span>
-        </label>
-      </fieldset>
-      ${preview ? html`<div class="preview">${line(preview)}</div>` : ''}
-      <button type="submit">${timing === 'Now' ? t('Switch plan') : t('Schedule the change')}</button>
-      <p class="note">${timing === 'Now'
-        ? t('The change takes effect now — the amount above is charged or credited immediately.')
-        : t('You can keep your current plan until then from your subscription page.')}</p>
+      ${preview ? html`<div class="preview">${previewText(preview)}</div>` : ''}
+      <button type="submit">${later ? t('Schedule the change') : t('Switch plan')}</button>
+      <p class="note">${later
+        ? t('A plan that costs less starts when the period you have paid for ends. You can keep your current plan until then from your subscription page.')
+        : t('A plan that costs more starts now — the amount above is charged immediately.')}</p>
     </form>`;
 }
 
 registry.component('ChangePlanPreview', ChangePlanPreview);
 
-function ChangeLineForm({ subId, lineId, period, products, quantity, quantityEditable, note, detailUrl }) {
+function ChangeLineForm({ subId, lineId, period, products, quantity, quantityEditable, note, detailUrl, scheduled }) {
   const current = (products || []).find((p) => p.current);
   const [productId, setProductId] = useState(current ? current.id : null);
   const [qty, setQty] = useState(quantity);
@@ -129,7 +114,9 @@ function ChangeLineForm({ subId, lineId, period, products, quantity, quantityEdi
   const [busy, setBusy] = useState(false);
   const [declined, setDeclined] = useState(null);
   const base = `/portal/subscriptions/${subId}/lines/${lineId}/change`;
-  const changed = (current && productId !== current.id) || Number(qty) !== Number(quantity);
+  const moved = (current && productId !== current.id) || Number(qty) !== Number(quantity);
+  // With a change waiting for the period to end, keeping the line as it is calls it off.
+  const changed = moved || !!scheduled;
 
   function body() {
     const data = new FormData();
@@ -149,7 +136,7 @@ function ChangeLineForm({ subId, lineId, period, products, quantity, quantityEdi
   }
 
   useEffect(() => {
-    if (!changed) {
+    if (!moved) {
       setPreview(null);
       return undefined;
     }
@@ -163,8 +150,10 @@ function ChangeLineForm({ subId, lineId, period, products, quantity, quantityEdi
 
   async function submit(e) {
     e.preventDefault();
-    if (busy || !changed || !preview || preview.error) return;
-    const message = preview.note
+    if (busy || !changed || (moved && (!preview || preview.error))) return;
+    const message = !moved
+      ? t('Keep this line as it is? The change waiting for the end of the period is called off.')
+      : preview.note
       ? t('{charge} {note}', { charge: previewText(preview), note: preview.note })
       : previewText(preview);
     if (!(await confirm({ title: t('Change line'), message, confirmLabel: t('Change') }))) return;
@@ -208,7 +197,7 @@ function ChangeLineForm({ subId, lineId, period, products, quantity, quantityEdi
       ${quantityEditable && html`
         <div class="qty">
           <label for="quantity">${t('Quantity')}</label>
-          <input id="quantity" name="quantity" type="number" min="1" step="1" value=${qty}
+          <input id="quantity" class="form-control" name="quantity" type="number" min="1" step="1" value=${qty}
                  onInput=${(e) => setQty(e.currentTarget.value)} />
         </div>`}
       ${preview && (preview.error
@@ -216,7 +205,7 @@ function ChangeLineForm({ subId, lineId, period, products, quantity, quantityEdi
         : html`<div class="preview">${previewText(preview)}${preview.note ? html`<p class="note">${preview.note}</p>` : ''}</div>`)}
       ${declined && html`
         <div class="declined" role="alert">${declined.message} <a href=${declined.card_url}>${t('Update Payment Method')}</a></div>`}
-      <button type="submit" disabled=${busy || !changed || !preview || !!preview.error} aria-busy=${busy ? 'true' : 'false'}>${t('Change')}</button>
+      <button type="submit" disabled=${busy || !changed || (moved && (!preview || !!preview.error))} aria-busy=${busy ? 'true' : 'false'}>${moved ? t('Change') : t('Keep As It Is')}</button>
     </form>`;
 }
 
