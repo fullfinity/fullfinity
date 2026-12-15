@@ -1589,7 +1589,7 @@ async def mention_tokens_become_chips(env):
     import re
 
     from fullfinity.engine.base import elevate, get_model
-    from fullfinity.modules.core.models.collaborate import mention_chip
+    from fullfinity.modules.core.mentions import mention_chip
 
     token = re.compile(r"@\[(\d+)\]")
     with elevate():

@@ -10,7 +10,10 @@ Run with:
     ./fullfinity-server -c config.yaml test --module ai -k tools
 """
 
+from unittest import mock
+
 from fullfinity.engine.base import UserError, get_model
+from fullfinity.engine.context import env_ctx
 from fullfinity.engine.testing import TestCase
 
 from fullfinity.engine.assistant.tools import (
@@ -279,6 +282,56 @@ class TestFindingCapability(TestCase):
     async def test_a_topic_of_only_short_words_asks_for_nothing(self):
         """Searching on "a" and "is" would match every app there is."""
         self.assertEqual(await find_capability("is a of"), {"apps": [], "settings": []})
+
+
+class TestSettingValues(TestCase):
+    """A setting's value is often the answer to "why isn't this happening" — read as the
+    person asking, under the settings form's own gate, never elevated past it."""
+
+    def _setting(self, found, label):
+        return next(entry for entry in found["settings"] if entry["setting"] == label)
+
+    async def test_a_global_setting_comes_with_its_value(self):
+        found = await find_capability("session timeout")
+        entry = self._setting(found, "Session Timeout (minutes)")
+        self.assertEqual(entry["value"], 480)
+        self.assertNotIn("for_company", entry)
+
+    async def test_a_company_scoped_setting_is_read_for_the_company_and_says_which(self):
+        async with self.act_as_role("core_internal"):
+            env = env_ctx.get()
+            company_id = env.company_id
+            name = {c["id"]: c["name"] for c in env.allowed_companies}[company_id]
+        await get_model("CompanyConfig").set_value("brand_color", "#123456", company_id)
+        async with self.act_as_role("core_internal"):
+            entry = self._setting(await find_capability("brand color", company_id=company_id), "Brand Color")
+        self.assertEqual(entry["value"], "#123456")
+        self.assertEqual(entry["for_company"], name)
+
+    async def test_a_company_the_person_cannot_access_is_refused_not_swapped(self):
+        with self.assertRaises(UserError):
+            await find_capability("brand color", company_id=987654321)
+
+    async def test_a_relational_setting_is_named_not_numbered(self):
+        """Unset, the layout setting resolves — and what is reported is what the system uses."""
+        entry = self._setting(await find_capability("report layout"), "Report Layout")
+        layout = await get_model("ReportTemplate").filter(identifier="company_standard_layout").first()
+        self.assertEqual(entry["value"], layout.display_name)
+
+    async def test_a_setting_outside_the_person_s_groups_is_named_never_valued(self):
+        field = get_model("Configuration")._fields["session_timeout"]
+        with mock.patch.object(field, "groups", ("core_admin",)):
+            async with self.act_as_role("core_internal"):
+                entry = self._setting(await find_capability("session timeout"), "Session Timeout (minutes)")
+        self.assertNotIn("value", entry)
+        self.assertIn("value_hidden", entry)
+        self.assertNotIn("480", entry["value_hidden"])
+
+    async def test_a_secret_is_never_read(self):
+        field = get_model("Configuration")._fields["session_timeout"]
+        with mock.patch.object(field, "masked", True):
+            entry = self._setting(await find_capability("session timeout"), "Session Timeout (minutes)")
+        self.assertEqual(set(entry), {"setting", "about", "value_hidden"})
 
 
 class TestOpeningOneRecord(TestCase):

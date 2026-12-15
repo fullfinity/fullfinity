@@ -207,20 +207,29 @@ class FinancialDocumentStripeTax(Model):
 
     async def _stripe_tax_record_credit(self, integration):
         """Reverse, at Stripe, what this credit note refunds of the invoices it cites."""
-        await self.fetch_related("lines", "currency")
+        await self.fetch_related("lines", "lines__reversed_line", "currency")
         currency = self.currency.name
         lines = [line for line in self.lines if line.display_type == "Product" and line.subtotal]
         Line = get_model("FinancialDocumentLine")
-        linked = [line for line in lines if line.stripe_tax_line_item]
+
+        def sold_as(line):
+            # The Stripe line this credit line refunds: its own (copied when the credit note was
+            # raised from the invoice), else that of the invoice line it reverses — a
+            # subscription's proration credit names the line it gives back (#416).
+            if line.stripe_tax_line_item:
+                return line.stripe_tax_line_item
+            return line.reversed_line.stripe_tax_line_item if line.reversed_line else None
+
+        linked = [line for line in lines if sold_as(line)]
         originals = {}
         if linked:
             for source in await Line.filter(
-                stripe_tax_line_item__in=[line.stripe_tax_line_item for line in linked],
+                stripe_tax_line_item__in=[sold_as(line) for line in linked],
                 financial_document__type="Customer Invoice",
                 financial_document__stripe_tax_state="Reported",
             ).prefetch_related("financial_document").all():
                 originals[source.stripe_tax_line_item] = source.financial_document
-        unlinked = [line for line in lines if line.stripe_tax_line_item not in originals]
+        unlinked = [line for line in lines if sold_as(line) not in originals]
         cited = await self._stripe_tax_cited_invoices()
 
         reversals = []  # (invoice, line_items or None, flat_amount or None)
@@ -235,12 +244,15 @@ class FinancialDocumentStripeTax(Model):
         else:
             by_invoice = {}
             for line in linked:
-                invoice = originals[line.stripe_tax_line_item]
+                invoice = originals[sold_as(line)]
                 tax = abs(line.total - line.subtotal)
-                if line.stripe_tax_line_tax is not None:
-                    tax = min(tax, abs(line.stripe_tax_line_tax))
+                recorded = line.stripe_tax_line_tax
+                if recorded is None and line.reversed_line is not None:
+                    recorded = line.reversed_line.stripe_tax_line_tax
+                if recorded is not None:
+                    tax = min(tax, abs(recorded))
                 by_invoice.setdefault(invoice.id, (invoice, []))[1].append({
-                    "original_line_item": line.stripe_tax_line_item,
+                    "original_line_item": sold_as(line),
                     "reference": str(line.id),
                     "amount": -to_minor(abs(line.subtotal), currency),
                     "amount_tax": -to_minor(tax, currency),

@@ -222,3 +222,28 @@ class TestLineConflicts(TestCase):
             await self._save({"email": "mine@example.com"}, {"email": "orig@example.com"})
         row = await get_model("Contact").filter(id=self.child_id).first()
         self.assertEqual("mine@example.com", row.email)
+
+
+class TestConflictKeyDates(TestCase):
+    """A line's Date compares as a calendar day. A freshly read value is a `date`, the client's
+    base and payload are text; the Datetime path crashed on a `date` (no `.tzinfo`) and never
+    matched it to its own text, so editing any line that carries a date failed to save."""
+
+    async def test_a_date_and_its_text_are_the_same_day(self):
+        from datetime import date
+        from fullfinity.engine.api.api import _conflict_key
+
+        self.assertEqual(_conflict_key(date(2026, 12, 15), "Date"), _conflict_key("2026-12-15", "Date"))
+        self.assertNotEqual(_conflict_key(date(2026, 12, 15), "Date"), _conflict_key("2026-12-16", "Date"))
+        # A `date` reaching the key with no field type (a caller that does not pass one).
+        self.assertEqual("2026-12-15", _conflict_key(date(2026, 12, 15)))
+        self.assertIsNone(_conflict_key(None, "Date"))
+
+    async def test_datetimes_still_compare_at_the_second(self):
+        from datetime import datetime
+        from fullfinity.engine.api.api import _conflict_key
+
+        self.assertEqual(
+            _conflict_key(datetime(2026, 12, 15, 9, 30, 0, 123456), "Datetime"),
+            _conflict_key("2026-12-15T09:30:00Z", "Datetime"),
+        )

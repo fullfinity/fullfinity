@@ -13,6 +13,17 @@ class FkSubscriptionBilledLineTax(Model):
     tax = ManyToOne("Tax", related_name="subscription_billed_line_taxes", on_delete="CASCADE")
 
 
+class FkSubscriptionBilledLineInvoiceLine(Model):
+    """Junction table for the invoice lines that billed a subscription line this period."""
+
+    _verbose_name = "Billed Subscription Line Invoice Line"
+
+    billed_line = ManyToOne("SubscriptionBilledLine", related_name="billed_line_invoice_lines",
+                            on_delete="CASCADE")
+    invoice_line = ManyToOne("FinancialDocumentLine", related_name="subscription_billed_line_links",
+                             on_delete="CASCADE")
+
+
 class SubscriptionBilledLine(Model):
     """What one subscription line was billed at for the current period — the baseline a
     mid-period change is prorated against, line by line.
@@ -81,6 +92,17 @@ class SubscriptionBilledLine(Model):
         description="Taxes",
     )
     subtotal = Monetary(description="Subtotal", currency_field="currency")
+    # Which invoice lines billed this line for the current period: the period invoice's line,
+    # then each proration invoice line charged for it since. A credit for the line gives back
+    # from these (`Subscription._credit_pieces`), so a credit note names the invoice that
+    # billed what it credits — not whichever invoice of the subscription happens to be newest.
+    billed_by = ManyToMany(
+        "FinancialDocumentLine",
+        through="FkSubscriptionBilledLineInvoiceLine",
+        through_fields=("billed_line", "invoice_line"),
+        related_name="subscription_billed_lines",
+        description="Billed By",
+    )
 
     currency = ManyToOne(
         "Currency",

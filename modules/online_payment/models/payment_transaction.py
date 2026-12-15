@@ -50,6 +50,12 @@ _FORWARD_FROM = {
                              "Partially Refunded", "Returned"}),
     "Refunded": frozenset({"Refunded"}),
     "Returned": frozenset({"Returned"}),
+    # A decline is an answer. Only a later outcome replaces it — a second card succeeding in the
+    # same checkout, a hold, a bank debit settling, a cancellation — never a `pending`: providers
+    # send events that say nothing about the outcome after it (Stripe's `payment_intent.created`
+    # came after the `payment_failed` it preceded), and a declined off-session charge put back to
+    # Pending read as possibly paid, so the subscription's retries stopped charging it (#417).
+    "Failed": frozenset({"Failed", "Authorized", "Settling", "Captured", "Cancelled"}),
 }
 
 # The states in which a transaction's money has been recorded — its Payment posted (or, for

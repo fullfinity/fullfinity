@@ -20,7 +20,7 @@ class TestMentionFormat(TestCase):
     async def test_a_chip_mentions_its_user_and_only_them(self):
         """The name a chip SHOWS is not a second, typed mention: "@Ana Ruiz" must not also
         reach a colleague whose one-word name is "Ana"."""
-        from fullfinity.modules.core.models.collaborate import parse_mentions, mention_chip
+        from fullfinity.modules.core.mentions import parse_mentions, mention_chip
 
         ana_ruiz = await self._user("Ana Ruiz")
         await self._user("Ana")
@@ -31,7 +31,7 @@ class TestMentionFormat(TestCase):
         self.assertEqual([c.id for c in await parse_mentions(body)], [ana_ruiz.contact.id])
 
     async def test_the_old_token_still_mentions(self):
-        from fullfinity.modules.core.models.collaborate import parse_mentions
+        from fullfinity.modules.core.mentions import parse_mentions
 
         user = await self._user("Token Person")
         await user.fetch_related("contact")

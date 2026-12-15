@@ -2,10 +2,17 @@
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """Knowledge base — slug generation, published-only search/suggest, helpful counters."""
 
+import random
+import string
 import uuid
 
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model
+
+
+def _word():
+    """A word no other article contains — letters only, as a search word is."""
+    return "".join(random.choices(string.ascii_lowercase, k=10))
 
 
 class KnowledgeBase(TestCase):
@@ -72,6 +79,64 @@ class TestSearchIndex(KnowledgeBase):
         self.assertEqual(row["category"], category.name)
         self.assertEqual(row["app"], f"widgets-{tag}")
         self.assertEqual(row["url"], f"/help/article/{shown.slug}")
+
+
+class TestHelpSearch(KnowledgeBase):
+    """`/help/search.json` — the one search the in-app Help panel and the assistant share."""
+
+    async def _search(self, **params):
+        from fullfinity.enterprise.helpdesk_knowledge.routes.knowledge import KnowledgeController
+
+        return await KnowledgeController().search_json(_VoteRequest("192.0.2.1"), **params)
+
+    async def test_every_word_must_match_somewhere_not_the_whole_phrase(self):
+        tag = _word()
+        await self._article(f"Issuing a {tag} note", summary="Reverse an invoice", company=None)
+        found = await self._search(q=f"{tag} invoice")
+        self.assertEqual([a["title"] for a in found["articles"]], [f"Issuing a {tag} note"])
+        self.assertEqual((await self._search(q=f"{tag} payroll"))["articles"], [])
+
+    async def test_a_title_match_ranks_above_a_mention_in_the_body(self):
+        tag = _word()
+        await self._article("Body mention", content=f"<p>Mentions {tag} once.</p>", company=None, sequence=1)
+        await self._article(f"All about {tag}", company=None, sequence=99)
+        titles = [a["title"] for a in (await self._search(q=tag))["articles"]]
+        self.assertEqual(titles, [f"All about {tag}", "Body mention"])
+
+    async def test_the_open_app_ranks_first_and_is_marked(self):
+        tag = _word()
+        category = (await get_model("KbCategory").create(name=f"Payroll{tag}"))[0]
+        await self._article(f"Other {tag}", company=None, sequence=1)
+        await self._article(f"Mine {tag}", category=category.id, company=None, sequence=99)
+        found = (await self._search(q=tag, app=f"payroll{tag}_menu"))["articles"]
+        self.assertEqual(found[0]["title"], f"Mine {tag}")
+        self.assertTrue(found[0]["in_app"])
+        self.assertFalse(found[1]["in_app"])
+
+    async def test_text_keeps_the_on_screen_labels_and_caps_the_result(self):
+        tag = _word()
+        await self._article(
+            f"Credit {tag}",
+            company=None,
+            content=(
+                "<p>Open the invoice.</p><ol><li>Choose <strong>Create Credit Note</strong>.</li>"
+                "<li>Press <strong>Post</strong> &amp; send.</li></ol>"
+                '<p><img src="/x.png" alt="menu"></p>'
+            ),
+        )
+        for _ in range(6):
+            await self._article(f"More {tag}", company=None)
+        found = await self._search(q=tag, text=1)
+        self.assertEqual(len(found["articles"]), 5)
+        text = next(a["text"] for a in found["articles"] if a["title"] == f"Credit {tag}")
+        self.assertEqual(text, "Open the invoice.\n\n- Choose **Create Credit Note**.\n- Press **Post** & send.")
+        self.assertNotIn("text", (await self._search(q=tag))["articles"][0])
+        self.assertTrue(found["release"])
+
+    async def test_drafts_are_never_found(self):
+        tag = _word()
+        await self._article(f"Draft {tag}", published=False, company=None)
+        self.assertEqual((await self._search(q=tag))["articles"], [])
 
 
 class _VoteRequest:

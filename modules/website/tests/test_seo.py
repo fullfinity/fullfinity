@@ -11,8 +11,22 @@ Run with:
     ./fullfinity-server -c config.yaml -db testdb test --module website -k test_seo
 """
 
+from unittest.mock import patch
+
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model
+
+
+class _Site:
+    """What `Website.page_title` reads off a site: its name and its default title."""
+
+    def __init__(self, name, default_meta_title=None):
+        self.name = name
+        self.default_meta_title = default_meta_title
+
+    def translated(self, field):
+        assert field == "default_meta_title", field
+        return self.default_meta_title
 
 
 class TestPageSEO(TestCase):
@@ -157,10 +171,11 @@ class TestAutomaticPageTitle(TestCase):
     customer's site after us. The home page shipped titled "Home".
     """
 
-    def _title(self, *args, **kwargs):
-        from fullfinity.modules.website._seo import automatic_page_title
+    def _title(self, page_name, site, site_default_title=None, **kwargs):
+        return get_model("Website").page_title(_Site(site, site_default_title), page_name, **kwargs)
 
-        return automatic_page_title(*args, **kwargs)
+    def test_a_page_with_no_website_is_titled_by_itself(self):
+        self.assertEqual(get_model("Website").page_title(None, "Pricing", is_home=False), "Pricing")
 
     def test_an_ordinary_page_is_named_after_itself_and_the_site(self):
         self.assertEqual(self._title("Pricing", "Acme", is_home=False), "Pricing | Acme")
@@ -212,7 +227,7 @@ class TestPageTitleComposition(TestCase):
         from fullfinity.modules.website.routes.web_website import WebControllerWebsite
 
         return WebControllerWebsite()._page_title(
-            page, {"seo_site_name": site, "_site_default_title": default_title})
+            page, {"seo_site_name": site, "_seo_website": _Site(site, default_title)})
 
     def _route_page(self, name, **kwargs):
         from fullfinity.modules.core.routes.web import DynamicPage
@@ -265,3 +280,17 @@ class TestPageTitleComposition(TestCase):
             name="Title Shape Probe", slug="title-shape-probe", website=site.id))[0]
         self.assertEqual(self._compose(builder_page), "Title Shape Probe | Acme")
         self.assertEqual(self._compose(self._route_page("Title Shape Probe")), "Title Shape Probe | Acme")
+
+    async def test_the_render_and_the_editors_placeholder_ask_one_method(self):
+        """A module changes the title pattern by overriding `Website.page_title` — and that has
+        to reach BOTH the tab title and the "automatic" placeholder in the page's SEO panel.
+        When the composition was a function, only the render's controller could be overridden,
+        so the panel went on showing a title no page carried."""
+        site = await get_model("Website").filter(active=True).order_by("id ASC").first()
+        page = (await get_model("WebPage").create(
+            name="Override Probe", slug="override-probe", website=site.id))[0]
+        Website = get_model("Website")
+        with patch.object(Website, "page_title", lambda *args, **kwargs: "Overridden"):
+            payload = await page.builder_payload()
+            self.assertEqual(payload["seo_placeholders"]["meta_title"], "Overridden")
+            self.assertEqual(self._compose(page), "Overridden")

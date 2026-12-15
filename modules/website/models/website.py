@@ -2,30 +2,8 @@
 from fullfinity.engine.base import *
 from fullfinity.modules.core.timezones import TIMEZONE_CHOICES
 from fullfinity.modules.website._section_settings import sample_settings
-
-
-def collect_text_values(target: dict, obj):
-    """Add every translatable string found in `obj` to `target`, keyed by itself.
-
-    Walks strings, dicts and lists, so a section's whole `settings_data` blob can be handed
-    over without knowing its shape. Skips anything that is plainly not prose — URLs, colours,
-    CSS values, and fragments with no letters in them — because a translator asked to render
-    "#f5f5f5" in French will happily invent something.
-
-    Module-level so the content modules that extend `Website._collect_translatable_strings`
-    can reuse the same judgement rather than each writing their own filter.
-    """
-    if isinstance(obj, str):
-        text = obj.strip()
-        if len(text) >= 2 and any(c.isalpha() for c in text):
-            if not text.startswith(("http", "#", ".", "rgb", "var(", "/")):
-                target[text] = text
-    elif isinstance(obj, dict):
-        for value in obj.values():
-            collect_text_values(target, value)
-    elif isinstance(obj, list):
-        for item in obj:
-            collect_text_values(target, item)
+from fullfinity.modules.website._seo import SEPARATOR, without_site_suffix
+from fullfinity.modules.website.translatable_text import collect_text_values
 
 
 class FkWebsiteLanguage(Model):
@@ -852,6 +830,44 @@ class Website(Model):
                 "select_mode": True,
             },
         )
+
+    def page_title(cls, website, page_name, *, is_home, section=None, typed_title=None) -> str:
+        """The title a page on ``website`` carries in browser tabs, search results and social
+        cards, when nobody has replaced it outright.
+
+        - The home page is the site: its own typed title, else the website's default title,
+          else the site's name.
+        - Any other page ENDS in the site name, always: "Page name | Site name", or
+          "Page name | Section | Site name" when it sits inside an app's section (an article in
+          the Help Center, a lesson in its course). A title someone typed (``typed_title``)
+          replaces the page name and section, not the site name — and one that already ends in
+          the site name, by whatever separator, is normalised rather than branded twice.
+
+        **The one answer, and the seam to change it.** The page render (the web controller's
+        `_page_title`) and every SEO panel's placeholder ask this, so the title a visitor's tab
+        shows and the "automatic" title an editor sees are the same string. A module that wants
+        another pattern overrides this method (``__inherit__ = "Website"``, then ``super()``) and
+        both follow — overriding the controller alone would leave the panels showing the old
+        pattern. Written against ``cls`` with the website passed in, because a page can render
+        with no website at all; ``website`` may be None.
+
+        Typed titles were once used exactly as written, so a site's tabs ended in its name only
+        where the writer remembered to add it, each with its own separator ("— Site", "| Site",
+        none). And every untitled page once took the website's default title whole — one title
+        for every page — which on a new install was "Fullfinity - Modern Business Software",
+        titling the customer's site after us.
+        """
+        website_name = (website.name if website else None) or None
+        if is_home:
+            site_default_title = (
+                website.translated("default_meta_title") if website and website.default_meta_title else None
+            )
+            return typed_title or site_default_title or website_name or page_name or ""
+        if typed_title:
+            parts = [without_site_suffix(typed_title.strip(), website_name), website_name]
+        else:
+            parts = [page_name, section if section != page_name else None, website_name]
+        return SEPARATOR.join(p for p in parts if p)
 
     async def _collect_translatable_strings(self) -> dict:
         """Every English string this site DISPLAYS, keyed by itself.

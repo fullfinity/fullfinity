@@ -18,7 +18,7 @@ from fullfinity.engine.Q import Q
 
 from fullfinity.engine.assistant import extract, resolve, resolve_all
 
-from fullfinity.enterprise.ai.services.client import get_client
+from fullfinity.enterprise.ai.services.client import get_provider
 
 # Only what is actually printed on a bill. Our own document number, state, journal and
 # totals are ours to set or compute — putting them in the schema invites invention.
@@ -64,7 +64,7 @@ async def read_bill(attachment, create_vendor: bool = True):
 
     try:
         result = await extract(
-            await get_client(),
+            await get_provider(),
             attachment,
             "FinancialDocument",
             HEADER_FIELDS,

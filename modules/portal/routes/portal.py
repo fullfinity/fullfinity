@@ -1419,8 +1419,10 @@ class PortalController(Controller):
             if not link or not hmac.compare_digest(link.access_token or "", payment_token):
                 raise AccessError("Invalid or expired payment link.")
 
-            is_valid, reason = await link.is_valid()
-            if not is_valid:
+            # Reading, not paying: a link used up by its payment still opens the document the
+            # payer returns to (paying again through it is refused where payments start).
+            opens, reason = await link.opens_document()
+            if not opens:
                 raise AccessError(reason)
 
             # The link's document, spelled the way the payment flow spells it: an invoice link

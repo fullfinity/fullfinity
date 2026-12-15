@@ -1,5 +1,9 @@
-# The API key on the Integration form. Without this the integration is a description and
-# an Enable button with nowhere to put the credential it needs.
+# The AI settings on the Integration form. Without these the integration is a description and
+# an Enable button with nowhere to put the provider, key and model it needs.
+#
+# Stacked under the description like every other integration's credentials (the column is
+# capped at a readable measure), in the order they are decided: which service, then how to
+# reach it.
 - data_type: UiView
   name: AI Integration Form Extension
   identifier: ai_integration_form_extension
@@ -15,17 +19,64 @@
       position: after
       value:
         type: field
-        name: ai_api_key
+        name: ai_provider
         properties:
-          widget: PasswordInput
-          hint: Create one at console.anthropic.com — Settings → API keys. Calls are made from this server and billed to your own Anthropic account.
+          # Three short, mutually exclusive choices read as "pick one" in a single line.
+          widget: SegmentedControl
           # Gated on the record's OWN identifier, not `module__identifier`: an M2O
           # serializes as {id, display_name}, so the related record's identifier never
           # reaches the client and a dotted clause reads false. See the base view.
           visible: Q(identifier='ai') & Q(state__neq='Not Installed')
-    # Whether the key works, asked while the admin is looking at it — not discovered the first
-    # time someone drops in a bill. Shown once a key can be stored; the key itself is Encrypted
-    # and never reaches the browser, so the method says so when none is set.
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: ai_provider
+      position: after
+      value:
+        type: field
+        name: ai_api_key
+        properties:
+          widget: PasswordInput
+          visible: Q(identifier='ai') & Q(state__neq='Not Installed')
+    # Azure names a resource and the deployments in it; Anthropic's and OpenAI's addresses are
+    # fixed, and the models are ours to choose, so neither offers a field for them. The resource
+    # is a NAME, never a URL — a typed address would be a way to send the key, and this server's
+    # requests, somewhere else.
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: ai_api_key
+      position: after
+      value:
+        type: field
+        name: ai_azure_resource
+        properties:
+          placeholder: contoso-ai
+          visible: Q(identifier='ai') & Q(state__neq='Not Installed') & Q(ai_provider='Azure OpenAI')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: ai_azure_resource
+      position: after
+      value:
+        type: field
+        name: ai_azure_deployment
+        properties:
+          visible: Q(identifier='ai') & Q(state__neq='Not Installed') & Q(ai_provider='Azure OpenAI')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: ai_azure_deployment
+      position: after
+      value:
+        type: field
+        name: ai_azure_fast_deployment
+        properties:
+          placeholder: The main deployment
+          visible: Q(identifier='ai') & Q(state__neq='Not Installed') & Q(ai_provider='Azure OpenAI')
+    # Whether the settings work, asked while the admin is looking at them — not discovered the
+    # first time someone drops in a bill. Shown once settings can be stored; the key itself is
+    # Encrypted and never reaches the browser, so the method says so when none is set.
     - action: add
       target:
         anchor: sync_now
@@ -34,7 +85,7 @@
         type: actionButton
         anchor: action_test_ai_key
         properties:
-          label: Test API Key
+          label: Test Connection
           icon: PlugZap
           method: action_test_ai_key
           visible: Q(identifier='ai') & Q(state__neq='Not Installed')

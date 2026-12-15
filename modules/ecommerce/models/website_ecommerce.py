@@ -132,7 +132,7 @@ class WebsiteEcommerce(Model):
         if not self.shop_enabled:
             return strings
 
-        from fullfinity.modules.website.models.website import collect_text_values
+        from fullfinity.modules.website.translatable_text import collect_text_values
 
         Product = get_model("Product")
         for product in await Product.filter(

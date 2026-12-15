@@ -213,6 +213,31 @@ class TestPortalRouteSecurity(TestCase):
             with self.assertRaises(AccessError):
                 await controller.portal_payment_link_access(_Request({}), "invoices", invoice.id)
 
+    async def test_a_payment_link_used_by_its_payment_still_opens_its_document(self):
+        """The payer's return from the gateway lands on the link's document; the payment that
+        brought them there must not have closed it. Expired and cancelled links stay shut."""
+        (invoice,) = await self._invoices()
+        link = await self._payment_link(financial_document=invoice.id, max_uses=1)
+        with elevate():
+            await link.mark_used()
+        self.assertEqual(link.state, "Used")
+        self.assertFalse((await link.is_valid())[0])
+        controller = self._controller()
+
+        async with self.act_as_role("core_public"):
+            context = await controller.portal_payment_link_access(
+                _Request({"payment_token": link.access_token}), "invoices", invoice.id
+            )
+        self.assertEqual(context["doc"].id, invoice.id)
+
+        for state in ("Expired", "Cancelled"):
+            closed = await self._payment_link(financial_document=invoice.id, state=state)
+            async with self.act_as_role("core_public"):
+                with self.assertRaises(AccessError):
+                    await controller.portal_payment_link_access(
+                        _Request({"payment_token": closed.access_token}), "invoices", invoice.id
+                    )
+
     async def test_payment_link_is_bound_to_its_own_document(self):
         """Binding is checked whoever is asking — run as an admin, whose own ACL would let
         any of these records open, so only the binding can refuse them."""

@@ -447,7 +447,7 @@ class WebController(Controller):
         Asked at RENDER time (by `_render_page`), so a route that renames its page after
         building the context (a help article, once the article is read) still gets it right.
         Core has no website and so no site name: a page's own title, else its name. The
-        website module overrides this with the site's composition (`_seo.automatic_page_title`).
+        website module overrides this to ask `Website.page_title`, the site's composition.
         No route writes ``meta_title`` into the context itself — pinned by
         ``core/tests/test_page_title_composed_once.py``.
         """

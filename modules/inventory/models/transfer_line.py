@@ -168,6 +168,30 @@ class TransferLine(Model):
         suffix_field="uom",
         hint="Actually processed quantity",
     )
+    # A tick for "picked as planned", so a partial pick is typed only where it differs: a
+    # line taken in full is one click instead of retyping its quantity into Qty Done.
+    #
+    # Not a flag of its own. It READS Qty Done (ticked once the line's pick quantity is
+    # done) and its setter WRITES Qty Done, so "how much was picked" keeps one answer: a
+    # stored flag could be ticked over 0 done, or left clear over a full quantity, and
+    # validation would have to choose which one to believe.
+    picked = Boolean(
+        default=False,
+        calculate="compute_picked",
+        setter="set_picked",
+        store=False,
+        description="Picked",
+        hint="Tick when this line was picked in full: it fills Qty Done with the line's "
+        "quantity. Clear it to set Qty Done back to zero.",
+    )
+    # Whether there is anything to tick: the same rule Mark All Done uses (`pick_quantity`).
+    can_pick = Boolean(
+        default=False,
+        readonly=True,
+        calculate="compute_picked",
+        store=False,
+        description="Can Be Picked",
+    )
     uom = ManyToOne(
         "UoM",
         related_name="transfer_lines",
@@ -685,6 +709,44 @@ class TransferLine(Model):
                 continue
             seen.add(transfer.id)
             await transfer._mark_started()
+
+    def pick_quantity(self, transfer):
+        """How much ticking this line as picked records: its planned quantity, or 0 when
+        there is nothing it may move yet.
+
+        On a transfer that reserves stock, a line whose stock is not held is demand still
+        waiting, not a pick: filling it in would ship goods that are not there, and it
+        would fail at the move. Everywhere else (a receipt, a return, a type reserving
+        nothing) every line is the pick list. Mark All Done fills lines by the same rule.
+        """
+        if self._holds_reserved_stock(transfer) and not self.reservation_id:
+            return 0.0
+        return self.planned_qty
+
+    @Model.calculate("done_qty", "planned_qty", "reservation", "transfer")
+    async def compute_picked(self):
+        await self.fetch_related("transfer__transfer_type")
+        for record in self:
+            transfer = record.transfer
+            target = record.pick_quantity(transfer) if transfer and transfer.transfer_type else 0.0
+            record.can_pick = target > 0
+            record.picked = target > 0 and record.done_qty + 1e-9 >= target
+
+    async def set_picked(self):
+        """Ticking fills Qty Done with the pick quantity; clearing the tick empties it.
+
+        Clearing empties only a line that WAS picked in full: a short pick (3 of 5) is not
+        ticked, so a stray "not picked" must not wipe the quantity someone typed.
+        """
+        await self.fetch_related("transfer__transfer_type")
+        for record in self:
+            target = record.pick_quantity(record.transfer)
+            if record.picked:
+                if target <= 0:
+                    raise UserError(t("This line has no stock reserved yet, so there is nothing to pick."))
+                record.done_qty = target
+            elif record.done_qty + 1e-9 >= target > 0:
+                record.done_qty = 0.0
 
     @Model.calculate("planned_qty", "done_qty")
     async def compute_remaining_qty(self):

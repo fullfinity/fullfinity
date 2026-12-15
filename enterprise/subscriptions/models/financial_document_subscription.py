@@ -18,6 +18,22 @@ class FinancialDocumentSubscription(Model):
         on_delete="SET NULL",
         clone=False,
     )
+    # Raised by the subscription for a mid-period change (`Subscription._mint_proration_document`).
+    # Its credit is the subscription's to place — on the invoice the change bills, as the change's
+    # preview promised — not on the invoice its lines reverse (`_settle_against_reversed`).
+    subscription_proration = Boolean(
+        default=False, readonly=True, clone=False, description="Subscription Proration",
+        hint="Raised for a change to the subscription during its period.",
+    )
+
+    async def _settle_against_reversed(self):
+        """A proration credit names the invoice lines it gives back (for its citation and Stripe
+        Tax), but is not their settlement: the subscription sets it against what the change bills
+        (`Subscription._pay_from_credit`). Setting it against an unpaid earlier invoice instead
+        would charge the card more now than the preview showed (#416)."""
+        if self.subscription_proration:
+            return None
+        return await super()._settle_against_reversed()
 
     async def update(cls, records, **vals):
         """A subscription in dunning is back in good standing the moment its invoices are paid.

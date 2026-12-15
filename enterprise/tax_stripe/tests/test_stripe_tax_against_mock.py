@@ -241,6 +241,27 @@ class StripeTaxAgainstMockTest(TestCase):
             "amount": "-5000", "amount_tax": "-518",
         }])
 
+    async def test_a_credit_line_reverses_the_sale_of_the_line_it_names(self):
+        """A credit note written rather than copied (a subscription's proration credit) names
+        the invoice line it gives back (`reversed_line`); it is reversed against THAT sale, not
+        another invoice of the customer's (#416)."""
+        older = await self._post(await self._invoice(self.seattle, 100.0, 50.0))
+        newer = await self._post(await self._invoice(self.seattle, 12.5))
+        credit = await self._invoice(self.seattle, 20.0, doc_type="Credit Note")
+        original_line = next(line for line in older.lines if line.unit_price == 50.0)
+        with as_company(self.company.id):
+            await get_model("FinancialDocumentLine").filter(financial_document=credit.id).update(
+                reversed_line=original_line.id)
+        credit = await self._post(credit)
+
+        self.assertEqual(credit.stripe_tax_state, "Reported", credit.stripe_tax_message)
+        sent = self._last("/create_reversal")["body"]
+        self.assertEqual(sent["original_transaction"], older.stripe_tax_transaction)
+        self.assertNotEqual(sent["original_transaction"], newer.stripe_tax_transaction)
+        [item] = sent["line_items"]
+        self.assertEqual((item["original_line_item"], item["amount"]),
+                         (original_line.stripe_tax_line_item, "-2000"))
+
     async def test_cancelling_a_recorded_invoice_reverses_it(self):
         invoice = await self._post(await self._invoice(self.seattle, 100.0))
         with as_company(self.company.id):

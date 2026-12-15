@@ -1688,6 +1688,25 @@ function injectUiStyles() {
       box-shadow: 0 20px 25px -5px rgba(0,0,0,.1), 0 8px 10px -6px rgba(0,0,0,.1); }
     /* A shadow does not show on a near-black page; a hairline does. */
     :root[data-theme="dark"] .ff-modal { border: 1px solid var(--theme-border, #2d2d2d); }
+    /* Lightbox — a picture, full screen. Dark in either scheme on purpose: a photo or a
+       screenshot is judged against black, the way every image viewer shows one, so these
+       colours are fixed rather than the theme's. The frame takes no clicks, so everything
+       around the picture is the backdrop and closes it. */
+    .ff-lightbox { padding: 4dvh 4vw; }
+    .ff-lightbox .ff-lightbox-overlay { background: rgba(0, 0, 0, 0.92); cursor: zoom-out; }
+    .ff-lightbox .ff-lightbox-frame { flex: 1 1 auto; width: 100%; height: 100%; max-height: none;
+      overflow: visible; align-items: center; justify-content: center; background: none;
+      border: 0; border-radius: 0; box-shadow: none; pointer-events: none; }
+    .ff-lightbox-image { display: block; max-width: 100%; max-height: 100%; object-fit: contain;
+      pointer-events: auto; cursor: default; }
+    .ff-lightbox .ff-lightbox-close { position: fixed; top: 1rem; inset-inline-end: 1rem;
+      width: 2.5rem; height: 2.5rem; border-radius: 50%; pointer-events: auto; color: #fff;
+      background: rgba(255, 255, 255, 0.15); border: 1px solid rgba(255, 255, 255, 0.3); }
+    .ff-lightbox .ff-lightbox-close:hover { background: rgba(255, 255, 255, 0.25); color: #fff; }
+    /* A picture fades in and out where it is; the dialog's slide would carry the ✕ with it. */
+    .ff-modal-root.ff-lightbox[data-state="open"] .ff-lightbox-frame { animation: ff-modal-fade 200ms ease; }
+    .ff-modal-root.ff-lightbox[data-state="closing"] .ff-lightbox-frame { animation: ff-modal-fade 150ms ease reverse forwards; }
+    [data-lightbox] img:not(a img):not(button img), img[data-lightbox] { cursor: zoom-in; }
     .ff-modal > form { display: flex; flex-direction: column; min-height: 0; margin: 0; }
     .ff-modal-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center;
       justify-content: space-between; gap: 1rem; box-sizing: border-box; min-height: 60px;
@@ -2131,6 +2150,108 @@ function Modal({
 }
 
 // ============================================================================
+// lightbox — one picture, full screen
+// ============================================================================
+// The product page's main picture and every screenshot in a help article open this way:
+//
+//   lightbox.open({ src: '/…/full.webp', alt: 'Nimbus Ergo Chair' });
+//
+//   <div data-lightbox> … any <img> inside opens full screen on click or Enter … </div>
+//   <img data-lightbox data-lightbox-src="/…/original.png" …>   (a larger file than the shown one)
+//
+// It is a dialog on the modal stack above, so Escape, the backdrop, ✕, the focus it gives back
+// and the page-scroll lock are the modal's own and behave exactly as every other dialog does.
+// The image is fetched only when opened. A picture inside a link or a button is left alone:
+// the click belongs to the link.
+let lightboxRoot = null;
+
+function lightboxElement() {
+  if (lightboxRoot && lightboxRoot.isConnected) return lightboxRoot;
+  injectUiStyles();
+  const root = document.createElement('div');
+  root.className = 'ff-modal-root ff-lightbox';
+  root.hidden = true;
+  root.innerHTML = '<div class="ff-modal-overlay ff-lightbox-overlay" data-ff-modal-dismiss></div>'
+    + '<div class="ff-modal ff-lightbox-frame" role="dialog" aria-modal="true" tabindex="-1">'
+    + '<img class="ff-lightbox-image" alt="">'
+    + '<button type="button" class="ff-modal-close ff-lightbox-close" data-ff-modal-dismiss></button>'
+    + '</div>';
+  // Text, not markup: a translation can never inject anything.
+  root.querySelector('.ff-lightbox-close').setAttribute('aria-label', t('Close'));
+  document.body.appendChild(root);
+  lightboxRoot = root;
+  return root;
+}
+
+/**
+ * Show one picture full screen.
+ * @param {Object} picture
+ * @param {string} picture.src - The address to show: the largest one worth fetching.
+ * @param {string} [picture.alt] - Read out as the dialog's name.
+ */
+function lightboxOpen({ src, alt = '' } = {}) {
+  if (!src || typeof document === 'undefined') return;
+  const root = lightboxElement();
+  const img = root.querySelector('.ff-lightbox-image');
+  img.src = src;
+  img.alt = alt;
+  root.querySelector('.ff-lightbox-frame').setAttribute('aria-label', alt || t('Image'));
+  modalOpen(root);
+}
+
+function lightboxClose() {
+  if (lightboxRoot) modalClose(lightboxRoot);
+}
+
+const lightbox = { open: lightboxOpen, close: lightboxClose };
+
+// The picture a click or key on `target` would open, or null.
+function lightboxPicture(target) {
+  const img = target && target.closest ? target.closest('img') : null;
+  if (!img || !img.closest('[data-lightbox]')) return null;
+  if (img.closest('a[href], button, .ff-lightbox')) return null;
+  return img;
+}
+
+function openLightboxPicture(img) {
+  lightboxOpen({ src: img.dataset.lightboxSrc || img.currentSrc || img.src, alt: img.alt || '' });
+}
+
+// A picture has to be reachable by keyboard to be opened by one; these are the pictures on the
+// page when it loads (a server-rendered article). An island that draws pictures later opens
+// them with `lightbox.open` from its own handler.
+function markLightboxPictures(scope) {
+  const pictures = scope.querySelectorAll('[data-lightbox] img, img[data-lightbox]');
+  if (pictures.length) injectUiStyles();   // the zoom-in cursor, before anything is opened
+  pictures.forEach((img) => {
+    if (!lightboxPicture(img) || img.hasAttribute('tabindex')) return;
+    img.setAttribute('tabindex', '0');
+    img.setAttribute('role', 'button');
+    img.setAttribute('aria-label', img.alt ? t('Enlarge image: {name}', { name: img.alt }) : t('Enlarge image'));
+  });
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    const img = lightboxPicture(event.target);
+    if (!img) return;
+    event.preventDefault();
+    openLightboxPicture(img);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const img = event.target instanceof HTMLImageElement ? lightboxPicture(event.target) : null;
+    if (!img) return;
+    event.preventDefault();
+    openLightboxPicture(img);
+  });
+  const markAll = () => markLightboxPictures(document);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', markAll);
+  else markAll();
+}
+
+// ============================================================================
 // confirm — ask before doing something that cannot be taken back
 // ============================================================================
 // The browser's own `window.confirm` cannot say what is at stake in the page's words or
@@ -2523,6 +2644,7 @@ window.fullfinity = {
   confirm: confirmDialog,
   Modal,
   modal,
+  lightbox,
   Skeleton,
   SkeletonText,
 
@@ -2582,6 +2704,7 @@ export {
   confirmDialog as confirm,
   Modal,
   modal,
+  lightbox,
   Skeleton,
   SkeletonText,
   mountAll,

@@ -254,6 +254,17 @@ class PaymentLink(Model):
 
         return True, ""
 
+    async def opens_document(self) -> tuple[bool, str]:
+        """Whether the link still opens its document for READING, and why not.
+
+        Wider than `is_valid`, which answers whether the link can still be PAID. A link whose
+        payments are all made is Used, and the payer's return lands on that same document: it
+        stays readable so they see the payment confirmed, while paying through it again stays
+        refused. Expired and cancelled links open nothing."""
+        if self.state == "Used":
+            return True, ""
+        return await self.is_valid()
+
     async def mark_used(self):
         """Increment use count and update state if max reached."""
         self.use_count = (self.use_count) + 1

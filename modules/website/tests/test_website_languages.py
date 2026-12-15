@@ -138,7 +138,7 @@ class TestWebsiteLanguageHarvest(TestCase):
     """What the translator is ASKED to translate has to match what the templates render."""
 
     async def test_menu_labels_are_collected(self):
-        from fullfinity.modules.website.models.website import collect_text_values
+        from fullfinity.modules.website.translatable_text import collect_text_values
 
         strings = {}
         collect_text_values(strings, "Our Products")
@@ -148,7 +148,7 @@ class TestWebsiteLanguageHarvest(TestCase):
 
     async def test_non_prose_is_left_alone(self):
         """A translator handed "#f5f5f5" will cheerfully invent something."""
-        from fullfinity.modules.website.models.website import collect_text_values
+        from fullfinity.modules.website.translatable_text import collect_text_values
 
         strings = {}
         for junk in ("#f5f5f5", "https://example.com", "var(--theme-primary)", "rgb(1,2,3)", "/shop", "42"):
@@ -157,7 +157,7 @@ class TestWebsiteLanguageHarvest(TestCase):
         self.assertEqual(strings, {})
 
     async def test_nested_settings_blobs_are_walked(self):
-        from fullfinity.modules.website.models.website import collect_text_values
+        from fullfinity.modules.website.translatable_text import collect_text_values
 
         strings = {}
         collect_text_values(

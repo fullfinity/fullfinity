@@ -205,3 +205,23 @@ class TestALateEventCannotUndoACapture(OnlinePaymentTestBase):
             self.assertEqual(txn.state, "Captured", stale)
         await txn.process_gateway_response(status="refunded", gateway_reference="gw_late")
         self.assertEqual((await Txn.filter(id=txn.id).first()).state, "Refunded")
+
+    async def test_a_late_event_after_a_decline_leaves_it_declined(self):
+        """Stripe sent `payment_intent.created` after `payment_intent.payment_failed`: the
+        declined renewal charge went back to Pending and read as possibly paid (#417)."""
+        Txn = get_model("PaymentTransaction")
+        invoice = await self.create_posted_invoice(amount=40.0)
+        txn = (await Txn.create(
+            integration=self.integration_enabled.id, financial_document=invoice.id,
+            amount=40.0, currency=self.usd.id, company=self.company.id, is_off_session=True,
+            contact=self.customer.id, state="Pending", gateway_reference="pi_declined",
+        ))[0]
+        await txn.process_gateway_response(status="failed", gateway_reference="pi_declined",
+                                           error_message="Your card was declined.")
+        await txn.process_gateway_response(status="pending", gateway_reference="pi_declined",
+                                           gateway_status="payment_intent.created")
+        txn = await Txn.filter(id=txn.id).first()
+        self.assertEqual((txn.state, txn.error_message), ("Failed", "Your card was declined."))
+        # A later success still lands: a second card in the same checkout.
+        await txn.process_gateway_response(status="captured", gateway_reference="pi_declined")
+        self.assertEqual((await Txn.filter(id=txn.id).first()).state, "Captured")

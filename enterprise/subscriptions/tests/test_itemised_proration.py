@@ -77,6 +77,16 @@ class ItemisedProrationBase(SubscriptionTestBase):
     async def _apply(self, sub):
         return await (await get_model("Subscription").filter(id=sub.id).first()).apply_changes()
 
+    async def _period_invoice(self, sub):
+        return await get_model("FinancialDocument").filter(
+            subscription=sub.id, type="Customer Invoice", reference=sub.code,
+        ).prefetch_related("lines").order_by("id DESC").first()
+
+    async def _credit_lines(self, outcome):
+        note = await get_model("FinancialDocument").filter(id=outcome["credit_note"].id).prefetch_related(
+            "lines", "lines__reversed_line").first()
+        return note, sorted(note.lines, key=lambda l: l.id)
+
 
 class TestItemisedProration(ItemisedProrationBase):
     async def test_more_units_are_billed_as_those_units_with_their_product_and_tax(self):
@@ -145,6 +155,11 @@ class TestItemisedProration(ItemisedProrationBase):
         note = await get_model("FinancialDocument").filter(id=outcome["credit_note"].id).first()
         self.assertAlmostEqual(inv.total_amount, 22.0)
         self.assertAlmostEqual(note.total_amount, 11.0)
+        # The credit names the storage line the period invoice billed (still unpaid: auto-charge
+        # is off), but is used on what the change bills, as its preview said — not on that
+        # invoice.
+        period = await self._period_invoice(sub)
+        self.assertAlmostEqual(period.total_due, period.total_amount)
         self.assertAlmostEqual(inv.total_due, 11.0)          # the credit was used
         self.assertEqual(note.payment_status, "Paid")
 
@@ -233,6 +248,93 @@ class TestCreditIsUsedNotOwed(ItemisedProrationBase):
         inv = await get_model("FinancialDocument").filter(id=inv.id).first()
         self.assertAlmostEqual(inv.total_amount, 66.0)       # 2 × 30, plus tax
         self.assertAlmostEqual(inv.total_due, 55.0)          # less the 11 credited
+
+
+class TestACreditNamesWhatBilledIt(ItemisedProrationBase):
+    """A proration credit gives back from the invoice lines that billed the line this period,
+    newest first, never more than each has left — so it corrects, and is reversed at Stripe
+    against, the sale that charged it (#416). Before, it named the subscription's newest
+    invoice, whatever that billed."""
+
+    async def test_a_credit_reverses_the_invoice_that_billed_it_not_the_newest(self):
+        sub = await self._active(qty=2, price=30.0)
+        await (await self._line(sub, self.variant)).update(quantity=3)      # billed by A
+        upgrade = (await self._apply(sub))["invoice"]
+        sub = await get_model("Subscription").filter(id=sub.id).prefetch_related("lines").first()
+        await get_model("SubscriptionLine").create(                        # billed by B
+            subscription=sub.id, product=self.storage.id, description="Extra storage",
+            charge_type="Recurring", quantity=10, unit_price=1.5)
+        storage = (await self._apply(sub))["invoice"]
+        sub = await get_model("Subscription").filter(id=sub.id).prefetch_related("lines").first()
+        await (await self._line(sub, self.variant)).update(quantity=2)
+
+        note, [line] = await self._credit_lines(await self._apply(sub))
+
+        upgrade = await get_model("FinancialDocument").filter(id=upgrade.id).prefetch_related("lines").first()
+        self.assertEqual(line.reversed_line_id, upgrade.lines[0].id)
+        self.assertEqual(note.source_document, upgrade.number)
+        self.assertNotIn(storage.number, note.source_document)
+        self.assertAlmostEqual(line.subtotal, 20.0)
+
+    async def test_a_credit_beyond_the_newest_invoice_is_split_exactly_across_those_that_billed_it(self):
+        sub = await self._active(qty=2, price=30.0)
+        period = await self._period_invoice(sub)
+        await (await self._line(sub, self.variant)).update(quantity=3)
+        upgrade = (await self._apply(sub))["invoice"]
+        sub = await get_model("Subscription").filter(id=sub.id).prefetch_related("lines").first()
+        await (await self._line(sub, self.variant)).update(quantity=1)      # 40 to give back
+
+        note, lines = await self._credit_lines(await self._apply(sub))
+
+        upgrade = await get_model("FinancialDocument").filter(id=upgrade.id).prefetch_related("lines").first()
+        self.assertEqual([l.reversed_line_id for l in lines], [upgrade.lines[0].id, period.lines[0].id])
+        self.assertEqual([round(l.subtotal, 2) for l in lines], [20.0, 20.0])
+        self.assertEqual(note.source_document, f"{upgrade.number}, {period.number}")
+        self.assertAlmostEqual(note.total_amount, 44.0)                    # 40, plus 10% tax
+
+    async def test_what_a_line_gave_back_is_not_given_back_again(self):
+        sub = await self._active(qty=2, price=30.0)
+        period = await self._period_invoice(sub)
+        await (await self._line(sub, self.variant)).update(quantity=3)
+        upgrade = (await self._apply(sub))["invoice"]
+        for quantity in (2, 1):
+            sub = await get_model("Subscription").filter(id=sub.id).prefetch_related("lines").first()
+            await (await self._line(sub, self.variant)).update(quantity=quantity)
+            _note, [line] = await self._credit_lines(await self._apply(sub))
+            upgrade = await get_model("FinancialDocument").filter(id=upgrade.id).prefetch_related("lines").first()
+            # The first 20 comes back from the upgrade; that spent, the next from the period invoice.
+            expected = upgrade.lines[0].id if quantity == 2 else period.lines[0].id
+            self.assertEqual(line.reversed_line_id, expected)
+            self.assertAlmostEqual(line.subtotal, 20.0)
+
+    async def test_a_credit_for_a_line_whose_invoices_were_not_recorded_still_names_one(self):
+        """A baseline written before invoices were recorded on it (until the next period
+        invoice): the credit reverses no line and names the subscription's newest invoice."""
+        sub = await self._active(storage_gb=10)
+        for row in await get_model("SubscriptionBilledLine").filter(subscription=sub.id).all():
+            await row.update(billed_by=[["clear"]])
+        newest = await self._period_invoice(sub)
+        await (await self._line(sub, self.storage)).delete()
+
+        note, [line] = await self._credit_lines(await self._apply(sub))
+
+        self.assertIsNone(line.reversed_line_id)
+        self.assertEqual(note.source_document, newest.number)
+
+    async def test_the_period_invoice_records_what_it_billed_and_a_change_carries_it(self):
+        sub = await self._active(qty=2, price=30.0, storage_gb=10)
+        period = await self._period_invoice(sub)
+        Billed = get_model("SubscriptionBilledLine")
+        rows = await Billed.filter(subscription=sub.id).prefetch_related("billed_by").all()
+        self.assertEqual(sorted(l.id for row in rows for l in row.billed_by),
+                         sorted(l.id for l in period.lines))
+        await (await self._line(sub, self.variant)).update(quantity=3)
+        upgrade = (await self._apply(sub))["invoice"]
+        upgrade = await get_model("FinancialDocument").filter(id=upgrade.id).prefetch_related("lines").first()
+        variant_line = await self._line(sub, self.variant)
+        row = await Billed.filter(subscription=sub.id, line=variant_line.id).prefetch_related("billed_by").first()
+        period_variant = next(l for l in period.lines if l.product_id == self.variant.id)
+        self.assertEqual(sorted(l.id for l in row.billed_by), sorted([period_variant.id, upgrade.lines[0].id]))
 
 
 class TestRecordWhatEachLineWasBilled(ItemisedProrationBase):

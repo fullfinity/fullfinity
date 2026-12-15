@@ -99,15 +99,12 @@ class TransferValidateWizard(Model):
         # a receipt has a reservation policy like any other type and never reserves against
         # it, so every one of its lines looked like demand still waiting and Mark All Done
         # filled none of them, turning a fully received delivery into a backorder.
-        lines = list(transfer.lines or [])
-        reserves = lines[0]._holds_reserved_stock(transfer) if lines else False
-
-        # Mark all lines as done
-        for line in lines:
-            if reserves and not line.reservation_id:
-                continue
-            if line.done_qty < line.planned_qty:
-                line.done_qty = line.planned_qty
+        # Which lines count, and for how much, is the line's own answer — the same one its
+        # Picked tick gives, so marking all done and ticking every line agree.
+        for line in transfer.lines or []:
+            target = line.pick_quantity(transfer)
+            if target > 0 and line.done_qty < target:
+                line.done_qty = target
                 await line.save()
 
         # Validate, carrying the backorder decision so action_validate does not

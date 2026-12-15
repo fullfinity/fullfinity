@@ -43,7 +43,6 @@ from fullfinity.engine.locale_format import (
     resolve_timezone,
 )
 from fullfinity.engine.theme_templates import active_theme_module
-from fullfinity.modules.website._seo import automatic_page_title
 from fullfinity.engine.jinja_filters import (
     date_filter_default,
     create_translate_function,
@@ -1250,11 +1249,9 @@ class WebControllerWebsite(Controller):
         # Site-wide SEO fallbacks: a page that sets no meta of its own inherits the
         # website's configured defaults, so every page ships a sensible title /
         # description / social image instead of a bare page name and no card.
-        # The title itself is composed by `_page_title`, from these two and the page.
-        context["_site_default_title"] = (
-            website_obj.translated("default_meta_title")
-            if website_obj and website_obj.default_meta_title else None
-        )
+        # The title itself is composed by `_page_title`, which hands this site to
+        # `Website.page_title` (its default title and name are read there).
+        context["_seo_website"] = website_obj
         if website_obj:
             if not context.get("meta_description") and website_obj.default_meta_description:
                 context["meta_description"] = website_obj.translated("default_meta_description")
@@ -1994,20 +1991,21 @@ class WebControllerWebsite(Controller):
             )
 
     def _page_title(self, page, render_context: dict) -> str:
-        """A page's title on a website, composed by `automatic_page_title`: "Page | Site",
+        """A page's title on a website, answered by `Website.page_title`: "Page | Site",
         "Page | Section | Site", "Typed title | Site", or the site's own title on the home
-        page. Builder pages and route-drawn pages go through this alike.
+        page. Builder pages and route-drawn pages go through this alike. A module that wants
+        another pattern overrides `Website.page_title`, not this, so the SEO panels' placeholder
+        changes with it.
         """
         if not page:
             return render_context.get("seo_site_name") or ""
         # A route-drawn page (core's `DynamicPage`) has no row, hence no id — and only it has
         # a section. It has no slug either, so without the id test it would read as home.
         is_route_page = page.id is None
-        return automatic_page_title(
+        return get_model("Website").page_title(
+            render_context.get("_seo_website"),
             page.name,
-            render_context.get("seo_site_name") or None,
             is_home=not is_route_page and not (page.slug or "").strip("/"),
-            site_default_title=render_context.get("_site_default_title"),
             section=page.section if is_route_page else None,
             typed_title=page.translated("meta_title") if page.meta_title else None,
         )

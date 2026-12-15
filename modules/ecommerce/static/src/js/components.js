@@ -31,6 +31,7 @@ import {
   api as coreApi,
   imageUrl,
   formatMoney,
+  lightbox,
   Skeleton
 } from '/core/static/src/js/framework.js';
 
@@ -1194,7 +1195,6 @@ registry.component('ProductGallery', function ProductGallery({ mainId, images = 
   // Each entry carries the renditions the gallery shows: `thumb` (filmstrip), `src`/`srcset`
   // (main slot), `full` (zoom overlay). Entry 0 is the picture the server drew.
   const [activeIndex, setActiveIndex] = useState(0);
-  const [zoomed, setZoomed] = useState(false);
   // Image pushed by the variant selector (AddToCart). Overrides the gallery selection until
   // the shopper clicks a thumbnail. Null → show the normal gallery image.
   const [variantSrc, setVariantSrc] = useState(null);
@@ -1235,57 +1235,26 @@ registry.component('ProductGallery', function ProductGallery({ mainId, images = 
     (next.decode ? next.decode() : Promise.resolve()).then(show, show);
   }, [activeImage && activeImage.src]);
 
-  // The main picture opens the zoom, by click or by keyboard.
+  // The main picture opens full screen, by click or by keyboard — the framework's lightbox, the
+  // same one a help article's screenshots open in. The source image is the one place it is
+  // warranted, and it is fetched only once someone has asked for it.
+  const activeRef = useRef(activeImage);
+  activeRef.current = activeImage;
   useEffect(() => {
     const box = mainId ? document.getElementById(mainId) : null;
     if (!box) return;
     box.setAttribute('role', 'button');
     box.setAttribute('tabindex', '0');
     box.setAttribute('aria-label', t('Enlarge image'));
-    const open = () => setZoomed(true);
+    const open = () => {
+      const shown = activeRef.current;
+      if (shown) lightbox.open({ src: shown.full || shown.src, alt: shown.alt || productName });
+    };
     const onKey = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
     box.addEventListener('click', open);
     box.addEventListener('keydown', onKey);
     return () => { box.removeEventListener('click', open); box.removeEventListener('keydown', onKey); };
   }, [mainId]);
-
-  // Mount overlay directly on document.body to escape any ancestor stacking context
-  useEffect(() => {
-    if (!zoomed || !activeImage) return;
-    const close = () => setZoomed(false);
-
-    const overlay = document.createElement('div');
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,0.92);display:flex;align-items:center;justify-content:center;cursor:zoom-out;';
-
-    const img = document.createElement('img');
-    // The one place the source image is genuinely warranted — and it is fetched only once
-    // someone has clicked to zoom, never as part of the page load.
-    img.src = activeImage.full || activeImage.src;
-    img.alt = activeImage.alt || productName;
-    img.style.cssText = 'width:90vw;height:90vh;object-fit:contain;cursor:default;';
-    img.onclick = (e) => e.stopPropagation();
-
-    const closeBtn = document.createElement('button');
-    closeBtn.style.cssText = 'position:absolute;top:1rem;right:1rem;background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);color:#fff;width:2.5rem;height:2.5rem;border-radius:50%;font-size:1.5rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;';
-    closeBtn.textContent = '×';
-    closeBtn.setAttribute('aria-label', t('Close'));
-    closeBtn.onclick = (e) => { e.stopPropagation(); close(); };
-
-    overlay.appendChild(img);
-    overlay.appendChild(closeBtn);
-    overlay.onclick = close;
-    document.body.appendChild(overlay);
-    document.body.style.overflow = 'hidden';
-
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
-    document.addEventListener('keydown', onKey);
-
-    return () => {
-      document.body.removeChild(overlay);
-      document.body.style.overflow = '';
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [zoomed]);
 
   if (images.length < 2) return null;
 

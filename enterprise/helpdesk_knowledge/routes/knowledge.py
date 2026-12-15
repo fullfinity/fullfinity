@@ -9,6 +9,8 @@ Routes
 - /help/article/<slug>          — a single article + "was this helpful?" + related.
 - /help/search?q=               — full-page search results.
 - /help/suggest?q=              — public JSON for the instant-search dropdown.
+- /help/search.json?q=          — public JSON search for clients elsewhere: the in-app Help
+                                  panel and the assistant (which asks for article text too).
 - /help/article/<id>/helpful    — public "was this helpful?" vote (JSON).
 - /api/help/suggest             — internal article suggestions (agent-side deflection).
 
@@ -26,7 +28,6 @@ no need for a stored slug column), while articles carry their own stable ``slug`
 """
 
 import os
-import re
 
 from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
@@ -56,12 +57,6 @@ help_jinja_env = install_translation_global(
         autoescape=True,
     )
 )
-
-
-def _slugify(text: str) -> str:
-    text = (text or "").lower().strip()
-    text = re.sub(r"[^a-z0-9]+", "-", text).strip("-")
-    return text or "category"
 
 
 class KnowledgeController(Controller):
@@ -155,7 +150,7 @@ class KnowledgeController(Controller):
         return await self._build_response(request, html_content, request_context)
 
     def _category_url(self, cat) -> str:
-        return f"/help/category/{_slugify(cat.name)}"
+        return f"/help/category/{cat.url_slug()}"
 
     async def _collections(self, company_id):
         """Published categories that have at least one published article visible to this
@@ -239,7 +234,7 @@ class KnowledgeController(Controller):
             KbCategory = get_model("KbCategory")
             target = None
             for cat in await KbCategory.filter().order_by("sequence ASC", "name ASC").all():
-                if _slugify(cat.name) == slug:
+                if cat.url_slug() == slug:
                     target = cat
                     break
             if not target:
@@ -373,10 +368,51 @@ class KnowledgeController(Controller):
                 for a in articles
             ]
 
+    @route("/help/search.json", methods=["GET"], auth="public")
+    async def search_json(self, request: Request, q: str = "", app: str = "", text: int = 0, limit: int = 30):
+        """The help center's search, for a client somewhere else — the in-app Help panel as the
+        user types, and the assistant answering "how do I…". One search for both, run HERE, so
+        the panel and the assistant can never offer different articles for the same words.
+
+        `app` ranks that app's articles first (see `KbArticle.search`); `in_app` says which
+        ones are. `text=1` adds each article's body as plain text with its on-screen labels
+        still marked (`article_text`) and caps the result at five — that is a reader who will
+        quote the article, not one choosing from a list. `release` is the version these
+        articles describe (help covers the latest release only), so a client on an older one
+        can say a screen may differ.
+
+        Public and cookie-less, scoped like every other help page: the website's company plus
+        shared articles.
+        """
+        from fullfinity import __version__
+
+        self._current_request = request
+        _, company_id = await self._resolve_company_scope()
+        with_text = bool(text)
+        limit = max(1, min(int(limit or 30), 5 if with_text else 30))
+        with elevate():
+            articles = await get_model("KbArticle").search(q, limit=limit, company_id=company_id, app=app)
+            KbArticle = get_model("KbArticle")
+            rows = []
+            for a in articles:
+                row = {
+                    "title": a.title,
+                    "description": a.summary or "",
+                    "category": a.category.name if a.category else "",
+                    "in_app": a.in_app(app),
+                    "url": f"/help/article/{a.slug}",
+                }
+                if with_text:
+                    row["text"] = KbArticle.article_text(a.content)
+                rows.append(row)
+        return {"release": __version__, "articles": rows}
+
     @route("/help/search-index.json", methods=["GET"], auth="public")
     async def search_index(self, request: Request):
-        """Every published article in one list, for a client that searches the help center
-        from elsewhere — the in-app Help panel fetches it once and filters as the user types.
+        """Every published article in one list, for the in-app Help panel of releases up to
+        0.13, which fetch it once and filter it themselves. Current releases ask
+        `/help/search.json` instead; this stays for the installs that have not updated yet
+        (and for Growth, which reads the article list from it).
 
         Public and cookie-less (the API's CORS policy lets any origin read it without
         credentials), and scoped like every other help page: the website's company plus
@@ -398,7 +434,7 @@ class KnowledgeController(Controller):
                     "title": a.title,
                     "description": a.summary or "",
                     "category": a.category.name if a.category else "",
-                    "app": _slugify(a.category.name) if a.category else "",
+                    "app": a.category.url_slug() if a.category else "",
                     "url": f"/help/article/{a.slug}",
                 }
                 for a in articles

@@ -128,6 +128,13 @@ class OrmFlags(Model):
     per_company_note = Char(
         max_length=64, company_scoped=True, description="Per Company Note"
     )
+    # Company-scoped WITH a default: a company that has no entry reads the default, as an
+    # ordinary field does — a number's implicit 0, a selection's declared choice.
+    per_company_level = Integer(company_scoped=True, description="Per Company Level")
+    per_company_mode = Selection(
+        ["Standard", "Express"], default="Standard", company_scoped=True,
+        description="Per Company Mode",
+    )
     # Derived from a company-scoped value, so it too is one company's answer.
     per_company_shout = Char(
         max_length=64, store=False, calculate="calc_per_company_shout",

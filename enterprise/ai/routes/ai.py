@@ -46,7 +46,7 @@ from fullfinity.engine.middleware import get_registry
 from fullfinity.engine.assistant import answer, answer_stream, draft_reply, summarize
 
 _db_manager = DatabaseManager()
-from ..services.client import get_client, is_enabled
+from ..services.client import get_provider, is_enabled
 
 
 async def _as_action(view_spec: dict) -> dict:
@@ -124,11 +124,11 @@ class AiController(Controller):
 
         task = body.get("task")
         if task == "summarize":
-            return {"text": await summarize(await get_client(), model, int(record_id))}
+            return {"text": await summarize(await get_provider(), model, int(record_id))}
         if task == "reply":
             return {
                 "text": await draft_reply(
-                    await get_client(), model, int(record_id), body.get("guidance") or ""
+                    await get_provider(), model, int(record_id), body.get("guidance") or ""
                 )
             }
         raise UserError(t("That is not something that can be done with a conversation."))
@@ -188,13 +188,13 @@ class AiController(Controller):
                     inner.user = await get_model("User").filter(id=user_id).first()
                     inner.active_company_ids = company_ids
 
-                    # Resolved in HERE, not outside: the credential is a company-scoped read,
-                    # so it needs this transaction's context and this request's company
+                    # Resolved in HERE, not outside: the settings are a company-scoped read,
+                    # so they need this transaction's context and this request's company
                     # selection — both of which are only set up on the line above.
-                    client = await get_client()
+                    provider = await get_provider()
 
                     async for event in answer_stream(
-                        client, question, context=context, history=history
+                        provider, question, context=context, history=history
                     ):
                         if event["type"] == "action" and event.get("action"):
                             # Resolving the view is a database read, so it belongs in here
@@ -267,7 +267,7 @@ class AiController(Controller):
             raise UserError(t("Ask a question first."))
 
         result = await answer(
-            await get_client(), question, context=body.get("context") or None
+            await get_provider(), question, context=body.get("context") or None
         )
 
         return {

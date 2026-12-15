@@ -48,7 +48,7 @@ class TestTheExtractorAcceptsWhatThisModuleAsksOfIt(TestCase):
         # Exactly the shape bill.py calls with. `bind` raises TypeError on a name `extract`
         # does not take, which is the failure that shipped.
         signature.bind(
-            client=object(),
+            provider=object(),
             attachment=object(),
             model_name="FinancialDocument",
             fields=HEADER_FIELDS,

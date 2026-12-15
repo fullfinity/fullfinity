@@ -209,7 +209,7 @@ class SaleOrderPromotions(Model):
         The product is resolved here, once for the page, so the engine never walks a
         relation per line.
         """
-        from .promotion import DiscountLine
+        from ._discount_line import DiscountLine
 
         await self.fetch_related(
             "lines",

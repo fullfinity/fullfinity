@@ -157,10 +157,27 @@ TOOLS = [
     _tool(
         "find_capability", "Find the right app",
         "Where a topic lives in this system: which apps cover it, whether they are installed, "
-        "and which settings govern it. Use it when a question is not about records — 'how do "
-        "we handle landed costs' may be answered by an app that has not been added yet, which "
-        "no amount of searching records will reveal.",
+        "which settings govern it and what each is set to (a setting this account may not see "
+        "is named with who can, never its value). Use it when a question is not about records "
+        "— 'how do we handle landed costs' may be answered by an app that has not been added "
+        "yet, and 'why can't I post this' by a lock date. Pass company_id for a question about "
+        "a record that has a company: settings differ per company.",
+        {"topic": {"type": "string"},
+         "company_id": {"type": "integer",
+                        "description": "The company of the record the question is about."}},
+        ["topic"],
+    ),
+    _tool(
+        "search_help", "Read the help center",
+        "The help center's articles on a topic, with their text: how to DO something in the "
+        "product, step by step, checked against its real screens. Use it for 'how do I…' "
+        "questions, with find_capability, and take the steps and the button and menu names "
+        "(marked **like this**) from the article rather than working them out from the "
+        "records. `topic` is a few English words naming the feature or action. Never put a "
+        "name, number, amount or email in it: the search runs on fullfinity.com.",
         {"topic": {"type": "string"}}, ["topic"],
+        {"readOnlyHint": True, "destructiveHint": False,
+         "idempotentHint": True, "openWorldHint": True},
     ),
     _tool(
         "list_actions", "List actions and documents",
@@ -233,6 +250,7 @@ DISPATCH = {
     "get_record": assistant_tools.get_record,
     "aggregate_records": reads.aggregate_records,
     "find_capability": assistant_tools.find_capability,
+    "search_help": assistant_tools.search_help,
     "list_actions": writes.list_actions,
     "render_report": writes.render_report,
     "create_record": writes.create_record,

@@ -111,3 +111,56 @@ class CompanyScopedReadsFollowTheCompanyInForce(TestCase):
                 record.per_company_shout
             self.assertIn("per_company_shout", str(caught.exception))
             self.assertEqual((await self._load(self.b)).per_company_shout, "FOR B")
+
+
+class CompanyScopedDefaults(TestCase):
+    """A company with no value stored reads the field's declared default — on the record and
+    in SQL alike. Every record that existed before a company-scoped field was added holds an
+    empty map, and these read as nothing: the AI provider (default Anthropic) read empty and
+    AI switched itself off."""
+
+    async def setUp(self):
+        sfx = uuid.uuid4().hex[:6]
+        currency = await get_model("Currency").filter(name="USD").first()
+        self.company = (await get_model("Company").create(name=f"CSD {sfx}", currency=currency.id))[0].id
+        Flags = get_model("OrmFlags")
+        self.record_id = (await Flags.create(name=f"CSD {sfx}"))[0].id
+        await Flags.flush("OrmFlags")
+        # As a record that predates the fields: nothing stored for any company.
+        await self.env.conn.execute(
+            f'UPDATE "{Flags._table_name}" SET per_company_level = \'{{}}\', '
+            f"per_company_mode = '{{}}', per_company_note = '{{}}' WHERE id = $1",
+            self.record_id,
+        )
+
+    async def _read(self):
+        with as_company(self.company):
+            return await get_model("OrmFlags").filter(id=self.record_id).first()
+
+    async def test_a_company_with_nothing_stored_reads_the_declared_default(self):
+        record = await self._read()
+        with as_company(self.company):
+            self.assertEqual(record.per_company_mode, "Standard")
+            self.assertEqual(record.per_company_level, 0)
+
+    async def test_a_filter_agrees_with_the_read(self):
+        Flags = get_model("OrmFlags")
+        with as_company(self.company):
+            self.assertTrue(await Flags.filter(id=self.record_id, per_company_mode="Standard").first())
+            self.assertTrue(await Flags.filter(id=self.record_id, per_company_level=0).first())
+            self.assertFalse(await Flags.filter(id=self.record_id, per_company_mode="Express").first())
+
+    async def test_a_field_without_a_default_still_reads_nothing(self):
+        record = await self._read()
+        with as_company(self.company):
+            self.assertFalse(record.per_company_note)
+            self.assertTrue(await get_model("OrmFlags").filter(id=self.record_id, per_company_note__isnull=True).first())
+
+    async def test_a_stored_value_wins_over_the_default(self):
+        with as_company(self.company):
+            record = await get_model("OrmFlags").filter(id=self.record_id).first()
+            await record.update(per_company_mode="Express")
+        record = await self._read()
+        with as_company(self.company):
+            self.assertEqual(record.per_company_mode, "Express")
+            self.assertTrue(await get_model("OrmFlags").filter(id=self.record_id, per_company_mode="Express").first())

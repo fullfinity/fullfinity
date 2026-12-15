@@ -658,6 +658,18 @@
       properties:
         readonly: true
         visible: Q(_parent.state__neq='Done') & (Q(_parent.transfer_type__move_type__eq='Receipt') | Q(_parent.is_return=True))
+    # One click for a line taken in full, so Qty Done is typed only where the pick fell
+    # short. It writes Qty Done (see TransferLine.picked) — not a second record of the pick.
+    # A line with nothing it may move yet (stock not held) has no tick to give.
+    - type: field
+      name: can_pick
+      properties: {visible: false}
+    - type: field
+      name: picked
+      properties:
+        not_applicable: Q(can_pick=False)
+        na_reason: No stock reserved yet
+        visible: Q(_parent.state__nin=['Draft','Done','Cancelled'])
     - type: field
       name: done_qty
       properties:

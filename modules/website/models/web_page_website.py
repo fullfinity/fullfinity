@@ -4,7 +4,6 @@ from fullfinity.engine.context import env_ctx
 from fullfinity.engine.field_translation import json_path, overlay_json
 from fullfinity.engine.jinja_filters import create_translate_function
 from fullfinity.modules.website._template_macros import compile_template
-from fullfinity.modules.website._seo import automatic_page_title
 from fullfinity.modules.website._section_data import _resolve_dotted_callable
 
 
@@ -244,15 +243,9 @@ class WebPageWebsite(Model):
                 "noindex": bool(self.seo_noindex),
             },
             # What the page emits when the overrides are empty — the same rule the render uses
-            # (see _seo.automatic_page_title), so the placeholder is what visitors will see.
+            # (`Website.page_title`), so the placeholder is what visitors will see.
             "seo_placeholders": {
-                "meta_title": automatic_page_title(
-                    self.name,
-                    website.name if website else None,
-                    is_home=slug.strip("/") == "",
-                    site_default_title=(website.translated("default_meta_title")
-                                        if website and website.default_meta_title else None),
-                ),
+                "meta_title": get_model("Website").page_title(website, self.name, is_home=slug.strip("/") == ""),
                 "meta_description": (website.translated("default_meta_description")
                                      if website and website.default_meta_description else ""),
             },

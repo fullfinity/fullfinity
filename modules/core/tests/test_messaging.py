@@ -172,7 +172,7 @@ class TestMentionParsing(TestCase):
 
     async def test_parse_mentions_at_username(self):
         """Test parsing @username mentions."""
-        from fullfinity.modules.core.models.collaborate import parse_mentions
+        from fullfinity.modules.core.mentions import parse_mentions
 
         admin = await self.ensure_admin_user()
         await admin.fetch_related("contact")

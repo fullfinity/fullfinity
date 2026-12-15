@@ -101,7 +101,7 @@ class PosSalePromotions(Model):
 
     async def discount_lines(self):
         """This sale's lines, in the words the discount engine speaks."""
-        from fullfinity.modules.promotions.models.promotion import DiscountLine
+        from fullfinity.modules.promotions.models._discount_line import DiscountLine
 
         await self.fetch_related(
             "lines",

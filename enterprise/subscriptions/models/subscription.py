@@ -16,6 +16,10 @@ from fullfinity.engine.logging import setup_logger
 
 from .recurring_plan import DAYS_PER_MONTH, _UNIT_DAYS
 
+# What `_proration_line` adds to a change beside the document line's own values: where it came
+# from and what it bills or gives back. Never written to the line.
+_PRORATION_KEYS = frozenset({"source", "gives_back", "bills", "replaces", "doc_line"})
+
 
 def _job_key(subscription_id):
     """Every background job about one subscription — billing, charging, dunning, closing,
@@ -1399,7 +1403,7 @@ class Subscription(Model):
         await self.fetch_related("recurring_plan", "company", "currency", "lines")
         mode = await get_model("Configuration").get_config("subscription_proration", self.company_id)
         billed = await get_model("SubscriptionBilledLine").filter(
-            subscription=self.id).prefetch_related("taxes").all()
+            subscription=self.id).prefetch_related("taxes", "billed_by").all()
         pairs, in_force = await self._match_billed_lines(billed, self.lines or [])
         old_net = sum(row.subtotal for row in billed)
         # The movement is measured from what was billed, not from `mrr`: the edited lines have
@@ -1408,14 +1412,28 @@ class Subscription(Model):
 
         outcome = {"invoice": None, "credit_note": None, "charge": None}
         span = await self._proration_span(mode)
+        replaced, charged = set(), {}
         if span:
             charges, credits = [], []
             for old, new in pairs:
                 for change in await self._proration_lines(old, new, span):
+                    if change["replaces"] and new is not None:
+                        replaced.add(new.id)
                     (charges if change.pop("increase") else credits).append(change)
             outcome = await self._settle_proration(charges, credits, span)
-
-        await self._rebaseline_billing(in_force)
+            for change in charges:
+                if change["bills"] is not None and change.get("doc_line"):
+                    charged.setdefault(change["bills"].id, []).append(change["doc_line"])
+        # What billed each line this period: what billed it before (unless it replaced a line
+        # taxed or booked otherwise), and the proration invoice line charged for it now.
+        billed_by = {}
+        for old, new in pairs:
+            if new is None:
+                continue
+            carried = ([] if old is None or new.id in replaced
+                       else [doc_line.id for doc_line in (old.billed_by or [])])
+            billed_by[new.id] = carried + charged.get(new.id, [])
+        await self._rebaseline_billing(in_force, billed_by=billed_by)
         await self.save()
         new_net = sum(line.subtotal for line in in_force)
         mrr_after = self._mrr_from_net(new_net)
@@ -1519,8 +1537,13 @@ class Subscription(Model):
             if same and math.isclose(old.quantity, new.quantity, abs_tol=1e-9):
                 return []
             if not alike:
-                return (await self._proration_lines(old, None, span)
-                        + await self._proration_lines(None, new, span))
+                # The old is credited and the new charged in full: what billed the old does not
+                # bill the new, which is taxed or booked otherwise.
+                changes = (await self._proration_lines(old, None, span)
+                           + await self._proration_lines(None, new, span))
+                for change in changes:
+                    change["replaces"] = True
+                return changes
             if same:
                 quantity = new.quantity - old.quantity
                 return [await self._proration_line(new, abs(quantity), new.unit_price, new.discount,
@@ -1579,6 +1602,11 @@ class Subscription(Model):
         return {
             "source": source,
             "increase": increase,
+            # Provenance, never written to the document line (`_PRORATION_KEYS`): the billed row
+            # a credit gives back from, and the line a charge bills.
+            "gives_back": old if not increase else None,
+            "bills": source if increase and source is not old else None,
+            "replaces": False,
             "product": source.product_id,
             "description": t("{line}: {change}, {period} ({days})",
                              line=source.description, change=what, period=period, days=days),
@@ -1618,15 +1646,28 @@ class Subscription(Model):
         if not journal:
             raise UserError(t("No billing journal is configured for subscriptions."))
         today = await company_today(self.company_id)
-        # A proration credit corrects the invoice that billed the period it gives back — stated
-        # with why, as a credit note must where the country requires it (InvoiceRegime).
+        # A proration credit corrects the invoices that billed what it gives back — stated with
+        # why, as a credit note must where the country requires it (InvoiceRegime). Each credited
+        # line names the invoice line it reverses (`_credit_pieces`), so the credit is reversed
+        # against the sale that charged it, at Stripe too.
         credit_details = {}
         if credit:
-            billed = await FinancialDocument.filter(
-                subscription=self.id, type="Customer Invoice", state="Posted",
-            ).order_by("date DESC", "id DESC").first()
+            changes = await self._credit_pieces(changes)
+            cited = []
+            for change in changes:
+                number = change.pop("cites", None)
+                if number and number not in cited:
+                    cited.append(number)
+            if not cited or any(not change.get("reversed_line") for change in changes):
+                # A line billed before the baseline recorded its invoices: the newest invoice
+                # of the subscription is the best answer there is.
+                billed = await FinancialDocument.filter(
+                    subscription=self.id, type="Customer Invoice", state="Posted",
+                ).order_by("date DESC", "id DESC").first()
+                if billed and billed.number not in cited:
+                    cited.append(billed.number)
             credit_details = {
-                "source_document": billed.number if billed else None,
+                "source_document": ", ".join(cited) or None,
                 "credit_reason": t("Proration of subscription {code}", code=self.code),
             }
         doc = await FinancialDocument.create(
@@ -1645,12 +1686,13 @@ class Subscription(Model):
             supply_end_date=span["end"] if span["end"] > span["start"] else None,
             reference=t("{code} proration", code=self.code),
             subscription=self.id,
+            subscription_proration=True,
             **credit_details,
         )
         cmds = []
         for change in changes:
             account = await self._resolve_line_account(change["source"])
-            vals = {k: v for k, v in change.items() if k != "source"}
+            vals = {k: v for k, v in change.items() if k not in _PRORATION_KEYS}
             vals["account"] = account.id if account else None
             cmds.append(["create", vals])
         await doc.update(lines=cmds)
@@ -1658,18 +1700,93 @@ class Subscription(Model):
         for doc_line, change in zip(sorted(doc.lines, key=lambda l: l.id), changes):
             tax_ids = await self._resolve_invoice_line_tax_ids(change["source"], doc)
             await doc_line.update(taxes=[["set", tax_ids]])
+            # The line a charge bills is now billed by this one too (`apply_changes`).
+            change["doc_line"] = doc_line.id
         if self.auto_post:
             await doc.post()
         return await FinancialDocument.filter(id=doc.id).prefetch_related("currency").first()
 
-    async def _rebaseline_billing(self, lines):
+    async def _credit_pieces(self, credits):
+        """`credits` as the lines a credit note writes: each given back from the invoice lines
+        that billed it this period (its billed row's `billed_by`), newest first, never more
+        than an invoice line has left to give back. A credit one invoice line covers stays one
+        line, reversing it; one that spans several is split, one line each (its amount as one
+        unit, exact to the cent — a reversal Stripe refuses for a cent over is a credit lost);
+        what no invoice line covers (billed before the baseline recorded its invoices) stays
+        a line of its own, reversing nothing. Each line carries `reversed_line` and, popped by
+        the caller, `cites`: the number of the invoice it corrects."""
+        FinancialDocumentLine = get_model("FinancialDocumentLine")
+        FinancialDocument = get_model("FinancialDocument")
+        given = {}   # invoice line id -> what lines of THIS note give back from it
+        pieces = []
+        for change in credits:
+            row = change["gives_back"]
+            amount = round_money(change["quantity"] * change["unit_price"]
+                                 * (1 - change["discount"] / 100.0), self.currency)
+            originals = []
+            if row is not None and amount > 0:
+                await row.fetch_related("billed_by")
+                ids = [doc_line.id for doc_line in (row.billed_by or [])]
+                if ids:
+                    found = list(await FinancialDocumentLine.filter(id__in=ids).all())
+                    docs = {doc.id: doc for doc in await FinancialDocument.filter(
+                        id__in=list({l.financial_document_id for l in found}),
+                        type="Customer Invoice", state="Posted").all()}
+                    # Newest first: the invoice that billed it last gives back first.
+                    originals = sorted(
+                        ((l, docs[l.financial_document_id]) for l in found if l.financial_document_id in docs),
+                        key=lambda pair: (pair[1].date, pair[1].id, pair[0].id), reverse=True)
+            credited = {}
+            if originals:
+                for done in await FinancialDocumentLine.filter(
+                    Q(reversed_line__in=[o.id for o, _doc in originals])
+                    & ~Q(financial_document__state="Cancelled")
+                ).all():
+                    credited[done.reversed_line_id] = credited.get(done.reversed_line_id, 0.0) + done.subtotal
+            remaining, split = amount, []
+            for original, doc in originals:
+                if money_is_zero(remaining, self.currency) or remaining <= 0:
+                    break
+                left = round_money(original.subtotal - credited.get(original.id, 0.0)
+                                   - given.get(original.id, 0.0), self.currency)
+                if left <= 0 or money_is_zero(left, self.currency):
+                    continue
+                take = min(left, remaining)
+                split.append((original, doc, take))
+                given[original.id] = round_money(given.get(original.id, 0.0) + take, self.currency)
+                remaining = round_money(remaining - take, self.currency)
+            if not split:
+                pieces.append({**change, "reversed_line": None, "cites": None})
+                continue
+            if len(split) == 1 and (remaining <= 0 or money_is_zero(remaining, self.currency)):
+                original, doc, _take = split[0]
+                pieces.append({**change, "reversed_line": original.id, "cites": doc.number})
+                continue
+            for original, doc, take in split:
+                pieces.append({**change, "quantity": 1.0, "unit_price": take, "discount": 0.0,
+                               "reversed_line": original.id, "cites": doc.number})
+            if remaining > 0 and not money_is_zero(remaining, self.currency):
+                pieces.append({**change, "quantity": 1.0, "unit_price": remaining, "discount": 0.0,
+                               "reversed_line": None, "cites": None})
+        return pieces
+
+    async def _rebaseline_billing(self, lines, billed_by=None):
         """Record `lines` as what this period is billed for: the baseline the next change is
         prorated against, line by line, and `billed_recurring_net`. The one writer of both —
         called when a period is billed, when a change is settled, and when a subscription not
-        yet billing (a trial, a paused one) changes."""
+        yet billing (a trial, a paused one) changes.
+
+        `billed_by` maps a line's id to the invoice lines that billed it this period. A line it
+        does not name keeps what its row recorded before: the period it is billed for has not
+        changed, only what else happened in it."""
         Billed = get_model("SubscriptionBilledLine")
         lines = list(lines)
+        billed_by = billed_by or {}
         with elevate():
+            previous = {}
+            for row in await Billed.filter(subscription=self.id).prefetch_related("billed_by").all():
+                if row.line_id:
+                    previous[row.line_id] = [doc_line.id for doc_line in (row.billed_by or [])]
             await Billed.filter(subscription=self.id).delete()
             if lines:
                 rows = []
@@ -1690,6 +1807,7 @@ class Subscription(Model):
                         "account": account.id if account else None,
                         "taxes": [["set", [tx.id for tx in (line.taxes or [])]]],
                         "subtotal": line.subtotal,
+                        "billed_by": [["set", list(billed_by.get(line.id, previous.get(line.id, [])))]],
                     })
                 await Billed.create(rows)
         self.billed_recurring_net = sum(line.subtotal for line in lines)
@@ -2809,7 +2927,14 @@ class Subscription(Model):
 
         self.last_invoice_date = as_of
         # What this period is billed for: the baseline a change during it is prorated against.
-        await self._rebaseline_billing([line for line in billable if line.charge_type == "Recurring"])
+        # In Advance this invoice bills the period about to run, so its lines are what a credit
+        # in that period gives back. In Arrears it billed the period just ended: nothing of the
+        # next one is billed yet.
+        billed_by = {sub_line.id: ([inv_line.id] if plan.billing_timing == "In Advance" else [])
+                     for inv_line, sub_line in zip(inv_lines, billable)
+                     if sub_line.charge_type == "Recurring"}
+        await self._rebaseline_billing([line for line in billable if line.charge_type == "Recurring"],
+                                       billed_by=billed_by)
         if not final:
             await self._roll_period()
         await self.save()

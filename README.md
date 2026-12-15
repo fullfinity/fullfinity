@@ -46,6 +46,29 @@ Nothing is sent from your server; you sign up yourself, there or in the create-d
 - **Works before you configure it.** Settings resolve to sensible defaults, so a fresh install
   is usable on day one.
 
+## Built to stay fast at scale
+
+- **Custom models are fast without hand-tuning.** Mark a field `searchable=` and it is indexed for
+  you. On a 500,000-record model, finding a record by its number takes about 1.5 ms and filtering
+  by customer about 1 ms, with no index written by anyone.
+- **Permissions don't slow you down.** Access rules and record rules are compiled into the query
+  itself. Turning them on changes list, read and write times by a few percent.
+- **No query per row.** Calculated fields are computed once for the whole page, and totals and
+  counts are grouped in the database, so a list costs the same few queries at 10 rows or 80.
+- **Async from the request down.** One slow call doesn't hold up a worker.
+
+| On 500,000 records | Time |
+|---|---|
+| Open a list page (80 rows) | ~13 ms |
+| Find a record by number | ~1.5 ms |
+| Filter by customer | ~1 ms |
+| Search a short word | ~40 ms |
+| Create 200 records | ~20 ms |
+| Update 200 records | ~3 ms |
+
+<sub>Measured on a 6-core desktop CPU (AMD Ryzen 5 5600GT), PostgreSQL on the same machine,
+median of 9 samples, with access rules enforced.</sub>
+
 ## What's in this repository
 
 The source of every Fullfinity app, so you can see exactly how each one is built and build your
@@ -64,7 +87,40 @@ container image the quickstart pulls, and the free tier runs with no license key
 ## Build on it
 
 Modules are folders of Python models, YAML views and YAML security rules. Put yours in
-`deploy/modules/` and it loads; that folder is already wired in. Or scaffold a fresh one:
+`deploy/modules/` and it loads; that folder is already wired in.
+
+Extend a core model from your own module (list the file in `models/__init__.py`). The field is
+created on install, with no migration file:
+
+```python
+# my_module/models/contact_loyalty.py
+from fullfinity.engine.base import *
+
+class ContactLoyalty(Model):
+    __inherit__ = "Contact"
+
+    loyalty_tier = Selection(choices=["Bronze", "Silver", "Gold"], default="Bronze")
+    member_number = Char(max_length=20, searchable=True)   # indexed and findable from every search box
+```
+
+Place it on the contact form by a stable anchor, not by position, so it survives upgrades:
+
+```yaml
+# my_module/views/contact_views.yaml
+- data_type: UiView
+  name: contact_form_view_loyalty
+  identifier: contact_form_view_loyalty
+  inherited_view: contact_form_view
+  model: Contact
+  arch:
+    operations:
+    - action: add
+      target: {anchor: contact_details}
+      position: inside
+      value: {type: field, name: loyalty_tier}
+```
+
+Scaffold a fresh module to start from:
 
 ```bash
 docker compose exec fullfinity fullfinity -c /app/config.yaml new my_module --path /app/modules

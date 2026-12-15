@@ -2,7 +2,6 @@
 from datetime import datetime
 
 from fullfinity.engine.base import *
-from fullfinity.modules.website._seo import automatic_page_title
 
 from ._helpers import slugify
 
@@ -158,7 +157,7 @@ class BlogPost(Model):
             # What the page emits when the overrides are empty — shown as placeholders so an
             # empty box reads as "automatic", not "missing".
             "seo_placeholders": {
-                "meta_title": automatic_page_title(self.title, website.name if website else None, is_home=False),
+                "meta_title": get_model("Website").page_title(website, self.title, is_home=False),
                 "meta_description": self.excerpt or "",
             },
             "labels": {

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
-from fullfinity.modules.website._seo import automatic_page_title
 
 from ._helpers import slugify
 
@@ -355,7 +354,7 @@ class ProductEcommerce(Model):
             # What the page emits when the overrides are empty — shown as placeholders so an
             # empty box reads as "automatic", not "missing".
             "seo_placeholders": {
-                "meta_title": automatic_page_title(self.name, website.name if website else None, is_home=False),
+                "meta_title": Website.page_title(website, self.name, is_home=False),
                 "meta_description": self.website_short_description or "",
             },
             "labels": {"name": t("Product Name"), "slug_placeholder": "my-product"},

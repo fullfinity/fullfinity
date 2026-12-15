@@ -50,6 +50,8 @@
   .hc-search-btn { border: 0; background: var(--hc-accent); color: var(--hc-accent-fg);
                    border-radius: 999px; padding: 11px 22px; font-weight: 600; cursor: pointer; font-size: 15px; }
   .hc-search-btn:hover { filter: brightness(.94); }
+  /* The button's icon stands in for its word on a phone; .hc-search-field .bi would mute it. */
+  .hc-search-btn .bi { display: none; color: inherit; font-size: 16px; }
   /* instant-search dropdown */
   .hc-suggest { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 40;
                 background: var(--hc-surface); border: 1px solid var(--hc-border);
@@ -160,7 +162,8 @@
   @media (max-width: 640px) {
     .hc-hero { padding: 48px 16px 56px; }
     .hc-search-btn span { display: none; }
-    .hc-search-btn { padding: 11px 14px; }
+    .hc-search-btn .bi { display: block; }
+    .hc-search-btn { padding: 11px 14px; line-height: 1; }
   }
 </style>
 {% endmacro %}
@@ -173,8 +176,8 @@
     <input class="hc-search-input" type="search" name="q" autocomplete="off"
            placeholder="{{ placeholder or t('Search for answers…') }}" value="{{ query }}"
            aria-label="{{ t('Search the help center') }}">
-    {#- Named on the button: on a phone the text span is display:none, which also removes it from the accessible name. -#}
-    <button class="hc-search-btn" type="submit" aria-label="{{ t('Search') }}"><span>{{ t('Search') }}</span></button>
+    {#- Named on the button: on a phone the text span is display:none (an arrow shows instead), which also removes it from the accessible name. -#}
+    <button class="hc-search-btn" type="submit" aria-label="{{ t('Search') }}"><span>{{ t('Search') }}</span><i class="bi bi-arrow-right" aria-hidden="true"></i></button>
   </div>
   <div class="hc-suggest" data-help-suggest role="listbox"></div>
 </form>

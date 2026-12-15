@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
-"""Enabling AI requires a key, and the view gate follows the integration.
+"""Enabling AI requires complete settings, and the view gate follows the integration.
 
 Two failures this pins, both of which shipped:
 
@@ -27,7 +27,9 @@ class TestEnableRequiresAKey(TestCase):
         if integration is None:
             integration = (await Integration.create(
                 name="AI", identifier="ai", integration_category="AI"))[0]
-        reset = {"enabled": False, "ai_api_key": None}
+        reset = {"enabled": False, "ai_api_key": None, "ai_provider": "Anthropic",
+                 "ai_azure_resource": None, "ai_azure_deployment": None,
+                 "ai_azure_fast_deployment": None}
         reset.update(vals)
         await integration.update(**reset)
         return integration
@@ -39,6 +41,40 @@ class TestEnableRequiresAKey(TestCase):
 
     async def test_enabling_with_a_key_works(self):
         integration = await self._integration(ai_api_key="sk-ant-test")
+        await integration.enable_integration()
+        self.assertTrue(integration.enabled)
+
+    async def test_openai_needs_a_key_too(self):
+        integration = await self._integration(ai_provider="OpenAI")
+        with self.assertRaises(UserError) as caught:
+            await integration.enable_integration()
+        self.assertIn("OpenAI API key", str(caught.exception))
+
+    async def test_azure_needs_its_resource(self):
+        integration = await self._integration(ai_provider="Azure OpenAI", ai_api_key="az-key",
+                                               ai_azure_deployment="answers")
+        with self.assertRaises(UserError) as caught:
+            await integration.enable_integration()
+        self.assertIn("resource", str(caught.exception))
+
+    async def test_azure_needs_a_deployment(self):
+        integration = await self._integration(ai_provider="Azure OpenAI", ai_api_key="az-key",
+                                               ai_azure_resource="contoso-ai")
+        with self.assertRaises(UserError) as caught:
+            await integration.enable_integration()
+        self.assertIn("deployment", str(caught.exception))
+
+    async def test_azure_needs_a_key(self):
+        integration = await self._integration(ai_provider="Azure OpenAI",
+                                               ai_azure_resource="contoso-ai",
+                                               ai_azure_deployment="answers")
+        with self.assertRaises(UserError):
+            await integration.enable_integration()
+
+    async def test_complete_azure_settings_enable(self):
+        integration = await self._integration(ai_provider="Azure OpenAI", ai_api_key="az-key",
+                                               ai_azure_resource="contoso-ai",
+                                               ai_azure_deployment="answers")
         await integration.enable_integration()
         self.assertTrue(integration.enabled)
 
@@ -54,7 +90,9 @@ class TestGateMirror(TestCase):
         if integration is None:
             integration = (await Integration.create(
                 name="AI", identifier="ai", integration_category="AI"))[0]
-        reset = {"enabled": False, "ai_api_key": None}
+        reset = {"enabled": False, "ai_api_key": None, "ai_provider": "Anthropic",
+                 "ai_azure_resource": None, "ai_azure_deployment": None,
+                 "ai_azure_fast_deployment": None}
         reset.update(vals)
         await integration.update(**reset)
         return integration
@@ -69,6 +107,13 @@ class TestGateMirror(TestCase):
         integration = await self._integration(ai_api_key="sk-ant-test")
         await integration.enable_integration()
         await integration.disable_integration()
+        self.assertFalse(await self._usable())
+
+    async def test_switching_to_an_unfinished_provider_clears_it(self):
+        """A provider changed after enabling is a setting the `update` hook has to see too."""
+        integration = await self._integration(ai_api_key="sk-ant-test")
+        await integration.enable_integration()
+        await integration.update(ai_provider="Azure OpenAI")
         self.assertFalse(await self._usable())
 
     async def test_clearing_the_key_clears_it(self):

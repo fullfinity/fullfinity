@@ -1,28 +1,31 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
-"""Where the Anthropic credential comes from, and whether AI is set up at all.
+"""Where the AI settings come from, and whether AI is set up at all.
 
 This is the app's half of the seam. The assistant itself — the loop, the tools, extraction,
-matching, the schema builder — is engine machinery: it works over whatever models a database
-happens to have and knows nothing about invoicing, helpdesk or anything else, so it belongs
-beside the ORM rather than inside an app. What is genuinely app-shaped is the CREDENTIAL: it
-lives on an `Integration` record this module defines, is company-scoped, and is edited on a form
-this module contributes. The engine is handed a client and never learns where it came from.
+matching, the schema builder, and the providers that speak to each AI service — is engine
+machinery: it works over whatever models a database happens to have and knows nothing about
+invoicing, helpdesk or anything else, so it belongs beside the ORM rather than inside an app.
+What is genuinely app-shaped is the CONFIGURATION: which provider, which key and (for Azure)
+which resource and deployments live on an `Integration` record this module defines,
+company-scoped, edited on a form this module contributes. The engine is handed a provider and never learns where it came
+from.
 
-Nothing else reads the key, so a second credential source (a hosted key for Cloud tenants) is a
+Nothing else reads these settings, so a second source (a hosted key for Cloud tenants) is a
 change to this file alone.
 """
-from fullfinity.engine.assistant.client import MODEL_FAST, as_user_error, build_client
+from fullfinity.engine.assistant.providers import build_provider, setup_problem
 from fullfinity.engine.base import *
+from fullfinity.engine.logging import logger
 from fullfinity.engine.Q import Q
 
 
 async def _integration():
     """The AI integration record, if this company has one enabled.
 
-    `enabled` and the key are `company_scoped`, so this resolves against the company in
+    `enabled` and the settings are `company_scoped`, so this resolves against the company in
     force — one company having AI on says nothing about another, and each bills its own
-    Anthropic account.
+    account with its own provider.
 
     Read elevated: it answers for every signed-in user (the profile every client loads asks
     it), and most staff may not read integrations. Read as them, it refused the whole profile
@@ -37,8 +40,24 @@ async def _integration():
         ).first()
 
 
+def configuration_problem(integration) -> str | None:
+    """What stops this integration's settings from working, or None when they are complete."""
+    return setup_problem(
+        integration.ai_provider, integration.ai_api_key, integration.ai_azure_resource,
+        integration.ai_azure_deployment,
+    )
+
+
+def provider_for(integration):
+    """The provider an integration record's settings describe."""
+    return build_provider(
+        integration.ai_provider, integration.ai_api_key, integration.ai_azure_resource,
+        integration.ai_azure_deployment, integration.ai_azure_fast_deployment,
+    )
+
+
 async def is_enabled() -> bool:
-    """True when AI is SET UP for this company: switched on, and holding a key.
+    """True when AI is SET UP for this company: switched on, and its settings complete.
 
     Every AI entry point consults this — the availability probe the top bar asks, the thread
     summariser, the ask endpoint, and the invoicing extractor — so it is the one place the answer
@@ -52,11 +71,11 @@ async def is_enabled() -> bool:
     runs, so a licence check here would be a second answer to a question already settled.
     """
     integration = await _integration()
-    return bool(integration and integration.ai_api_key)
+    return bool(integration and configuration_problem(integration) is None)
 
 
-async def get_client():
-    """An `AsyncAnthropic` bound to this company's key.
+async def get_provider():
+    """The provider this company's settings describe.
 
     Raises `UserError` (a toast, no traceback) when unconfigured — this is a setup
     problem an administrator can fix, not a bug.
@@ -64,49 +83,38 @@ async def get_client():
     integration = await _integration()
     if not integration:
         raise UserError(t("AI is not switched on. An administrator can enable it under Integrations."))
-    if not integration.ai_api_key:
-        raise UserError(t("No Anthropic API key is set. Add one under Integrations to use AI."))
-
-    return build_client(integration.ai_api_key)
+    return provider_for(integration)
 
 
-async def probe_key(api_key: str, client=None) -> dict:
-    """Validate a key with the cheapest possible call.
+async def probe(provider) -> dict:
+    """Ask the provider for the cheapest possible answer.
 
-    Behind the integration form's Test API Key button, so an admin finds out the key is
-    wrong while they are looking at the field, rather than the first time someone drags in a
-    document. Returns a `notify` action so the outcome is reportable either way.
-
-    `client` is for tests, which must not reach Anthropic; everything else passes the key.
+    Behind the integration form's Test Connection button, so an admin finds out the key, the
+    Azure deployment is wrong while they are looking at the fields, rather than the
+    first time someone drags in a document. Returns a `notify` action so the outcome is
+    reportable either way.
     """
-    from anthropic import APIError, RateLimitError
-
-    client = client or build_client(api_key)
     try:
-        await client.messages.create(
-            model=MODEL_FAST,
-            max_tokens=1,
-            messages=[{"role": "user", "content": "."}],
-        )
-    except APIError as e:
+        await provider.probe()
+    except UserError as e:
         # `reload: False` on every branch: a probe stores nothing, and the admin is
-        # typing the key when they press Test. Refetching the settings form would reset
-        # it to what is saved and throw the key they just entered away.
-        if isinstance(e, RateLimitError):
-            message = t("The key works, but your Anthropic account is currently rate limited.")
-        else:
-            # The same sentences every other AI surface uses — never Anthropic's own error
-            # body, which is written for a developer and can run to a paragraph of JSON.
-            said = as_user_error(e)
-            message = str(said) if isinstance(said, UserError) else t(
-                "Anthropic refused the test request. Check the key and the account at "
-                "console.anthropic.com."
-            )
-        return {"type": "notify", "color": "red", "message": message, "reload": False}
+        # looking at the fields when they press it. Refetching the form would reset it.
+        # The provider already said the failure in our words — never the service's own error
+        # body, which is written for a developer and can run to a paragraph of JSON.
+        return {"type": "notify", "color": "red", "message": str(e), "reload": False}
+    except Exception:
+        logger.exception("AI connection test failed")
+        return {
+            "type": "notify",
+            "color": "red",
+            "message": t("{provider} refused the test request. Check the settings and the "
+                         "account.", provider=provider.label),
+            "reload": False,
+        }
 
     return {
         "type": "notify",
         "color": "green",
-        "message": t("Your API key works."),
+        "message": t("Connected to {provider}.", provider=provider.label),
         "reload": False,
     }

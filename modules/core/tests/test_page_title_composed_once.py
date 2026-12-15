@@ -3,7 +3,7 @@
 
 The web controller's `_page_title(page, context)` answers it for every page: "Page | Site",
 "Page | Section | Site", or "Typed title | Site" for a title someone typed into the record's SEO
-settings (the website module's `automatic_page_title`). A route says only what its page IS — `name=`, `section=`,
+settings (the website module's `Website.page_title`). A route says only what its page IS — `name=`, `section=`,
 and `meta_title=` read from a record's own SEO field.
 
 Every route used to write the title itself, and nothing failed when one got it wrong: the

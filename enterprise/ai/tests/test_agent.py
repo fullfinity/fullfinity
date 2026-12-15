@@ -18,6 +18,7 @@ from fullfinity.engine.base import UserError, get_model
 from fullfinity.engine.testing import TestCase
 
 from fullfinity.engine.assistant import agent
+from fullfinity.engine.assistant.providers import AnthropicProvider
 
 
 def _usage(input_tokens=10, output_tokens=5, cache_read=0):
@@ -114,13 +115,16 @@ class AgentTestCase(TestCase):
 
     def _patch(self, responses):
         self._client = FakeClient(responses)
+        # The real Anthropic adapter over a fake SDK client: what is under test is the loop AND
+        # the requests the adapter builds from it.
+        self._provider = AnthropicProvider(self._client)
         return self._client
 
 
 class TestAnswering(AgentTestCase):
     async def test_a_prose_answer_comes_straight_back(self):
         self._patch([_response([_text_block("There are 12 open tickets.")])])
-        result = await agent.answer(self._client, "How many open tickets?")
+        result = await agent.answer(self._provider, "How many open tickets?")
         self.assertEqual(result["text"], "There are 12 open tickets.")
         self.assertIsNone(result["view"])
 
@@ -129,7 +133,7 @@ class TestAnswering(AgentTestCase):
             _response([_tool_block("list_models", {})], stop_reason="tool_use"),
             _response([_text_block("Contacts and bills, among others.")]),
         ])
-        result = await agent.answer(self._client, "What can I ask about?")
+        result = await agent.answer(self._provider, "What can I ask about?")
         self.assertEqual(result["text"], "Contacts and bills, among others.")
 
         # The second request carries the assistant turn and the tool result, in order.
@@ -147,7 +151,7 @@ class TestAnswering(AgentTestCase):
             ),
             _response([_text_block("Here they are.")]),
         ])
-        result = await agent.answer(self._client, "Show me the vendors")
+        result = await agent.answer(self._provider, "Show me the vendors")
         self.assertEqual(result["view"]["view_type"], "List")
         self.assertEqual(result["view"]["model"], "Contact")
 
@@ -164,7 +168,7 @@ class TestAnswering(AgentTestCase):
             ),
             _response([_text_block("Updated.")]),
         ])
-        result = await agent.answer(self._client, "Show vendors, actually as a board")
+        result = await agent.answer(self._provider, "Show vendors, actually as a board")
         self.assertEqual(result["view"]["view_type"], "Kanban")
 
 
@@ -182,7 +186,7 @@ class TestReasoningTravels(AgentTestCase):
             _response([self._thinking(), _tool_block("list_models", {})], stop_reason="tool_use"),
             _response([_text_block("Contacts and bills.")]),
         ])
-        await agent.answer(self._client, "What can I ask about?")
+        await agent.answer(self._provider, "What can I ask about?")
 
         assistant = client.requests[1]["messages"][1]
         self.assertEqual(assistant["role"], "assistant")
@@ -198,15 +202,15 @@ class TestReasoningTravels(AgentTestCase):
             _response([redacted, _tool_block("list_models", {})], stop_reason="tool_use"),
             _response([_text_block("ok")]),
         ])
-        await agent.answer(self._client, "anything")
+        await agent.answer(self._provider, "anything")
         sent = client.requests[1]["messages"][1]["content"][0]
         self.assertEqual(sent, {"type": "redacted_thinking", "data": "opaque"})
 
     async def test_the_closing_turn_keeps_its_reasoning_for_the_follow_up(self):
         self._patch([_response([self._thinking("sig-9"), _text_block("There are 12.")])])
-        events = [e async for e in agent.answer_stream(self._client, "How many?")]
+        events = [e async for e in agent.answer_stream(self._provider, "How many?")]
         done = [e for e in events if e["type"] == "done"][0]
-        closing = done["messages"][-1]
+        closing = done["messages"]["items"][-1]
         self.assertEqual(closing["role"], "assistant")
         self.assertEqual([b["type"] for b in closing["content"]], ["thinking", "text"])
         self.assertEqual(closing["content"][0]["signature"], "sig-9")
@@ -218,7 +222,7 @@ class TestCutOff(AgentTestCase):
 
     async def test_a_cut_off_answer_says_so(self):
         self._patch([_response([_text_block("The first half of")], stop_reason="max_tokens")])
-        result = await agent.answer(self._client, "Explain everything")
+        result = await agent.answer(self._provider, "Explain everything")
         self.assertIn("The first half of", result["text"])
         self.assertIn("cut off", result["text"])
 
@@ -238,7 +242,7 @@ class TestCutOff(AgentTestCase):
                 _response([_tool_block("query_records", {"model": "Contact"})],
                           stop_reason="max_tokens"),
             ])
-            result = await agent.answer(self._client, "anything")
+            result = await agent.answer(self._provider, "anything")
         finally:
             agent._DISPATCH["query_records"] = original
 
@@ -250,7 +254,7 @@ class TestCutOff(AgentTestCase):
         """The default model thinks on every turn and the ceiling covers thinking AND text —
         sized for the visible answer alone, it cut answers off mid-sentence."""
         client = self._patch([_response([_text_block("ok")])])
-        await agent.answer(self._client, "anything")
+        await agent.answer(self._provider, "anything")
         self.assertGreaterEqual(client.requests[0]["max_tokens"], 32000)
 
 
@@ -264,7 +268,7 @@ class TestToolErrors(AgentTestCase):
             ),
             _response([_text_block("Corrected.")]),
         ])
-        result = await agent.answer(self._client, "List contacts")
+        result = await agent.answer(self._provider, "List contacts")
         self.assertEqual(result["text"], "Corrected.")
 
         tool_result = client.requests[1]["messages"][2]["content"][0]
@@ -276,7 +280,7 @@ class TestToolErrors(AgentTestCase):
             _response([_tool_block("delete_everything", {})], stop_reason="tool_use"),
             _response([_text_block("I can't do that.")]),
         ])
-        await agent.answer(self._client, "Delete everything")
+        await agent.answer(self._provider, "Delete everything")
         self.assertTrue(client.requests[1]["messages"][2]["content"][0]["is_error"])
 
 
@@ -284,7 +288,7 @@ class TestLoopSafety(AgentTestCase):
     async def test_a_refusal_is_a_readable_error(self):
         self._patch([_response([], stop_reason="refusal")])
         with self.assertRaises(UserError):
-            await agent.answer(self._client, "something declined")
+            await agent.answer(self._provider, "something declined")
 
     async def test_the_loop_is_bounded(self):
         """Without a ceiling a confused assistant spends the customer's money in circles.
@@ -297,7 +301,7 @@ class TestLoopSafety(AgentTestCase):
             for i in range(agent._MAX_TURNS + 2)
         ]
         client = self._patch(forever)
-        result = await agent.answer(self._client, "go round in circles")
+        result = await agent.answer(self._provider, "go round in circles")
         self.assertLessEqual(len(client.requests), agent._MAX_TURNS)
         self.assertTrue(result["text"])
 
@@ -306,7 +310,7 @@ class TestGrounding(AgentTestCase):
     async def test_context_is_stated_not_applied_as_a_filter(self):
         """Looking at one bill must not stop you asking about all of them."""
         client = self._patch([_response([_text_block("ok")])])
-        await agent.answer(self._client, 
+        await agent.answer(self._provider, 
             "How many are overdue?", context={"model": "FinancialDocument", "record_id": 45}
         )
         opening = _sent_text(client.requests[0]["messages"][0])
@@ -320,7 +324,7 @@ class TestGrounding(AgentTestCase):
         someone looking straight at one.
         """
         client = self._patch([_response([_text_block("ok")])])
-        await agent.answer(self._client, 
+        await agent.answer(self._provider, 
             "Do we have any other invoices for this customer?",
             context={"model": "Contact", "record_id": 45, "label": "Customer"},
         )
@@ -339,7 +343,7 @@ class TestGrounding(AgentTestCase):
         """
         contact = await get_model("Contact").create(name="Acme Industries")
         client = self._patch([_response([_text_block("ok")])])
-        await agent.answer(self._client, 
+        await agent.answer(self._provider, 
             "Do we have any other invoices for this customer?",
             context={"model": "Contact", "record_id": contact.id, "label": "Customer"},
         )
@@ -353,7 +357,7 @@ class TestGrounding(AgentTestCase):
         the question comes back as "which customer?" instead of an answer.
         """
         client = self._patch([_response([_text_block("ok")])])
-        await agent.answer(self._client, 
+        await agent.answer(self._provider, 
             "Do we have any other invoices for this customer?",
             context={"model": "Contact", "record_id": 45, "label": "Customer"},
         )
@@ -364,7 +368,7 @@ class TestGrounding(AgentTestCase):
     async def test_an_unnameable_record_costs_the_name_and_nothing_else(self):
         """A record that is gone, or not theirs, must not take the question down with it."""
         client = self._patch([_response([_text_block("ok")])])
-        await agent.answer(self._client, 
+        await agent.answer(self._provider, 
             "How many are overdue?",
             context={"model": "NoSuchModelHere", "record_id": 9, "label": "Thing"},
         )
@@ -374,7 +378,7 @@ class TestGrounding(AgentTestCase):
 
     async def test_no_context_sends_the_question_alone(self):
         client = self._patch([_response([_text_block("ok")])])
-        await agent.answer(self._client, "How many are overdue?")
+        await agent.answer(self._provider, "How many are overdue?")
         self.assertEqual(_sent_text(client.requests[0]["messages"][0]), "How many are overdue?")
 
 
@@ -383,7 +387,7 @@ class TestCaching(AgentTestCase):
         """The tool schemas and system text are most of each request; uncached they are
         paid in full on every question."""
         client = self._patch([_response([_text_block("ok")])])
-        await agent.answer(self._client, "anything")
+        await agent.answer(self._provider, "anything")
         system = client.requests[0]["system"]
         self.assertEqual(system[0]["cache_control"], {"type": "ephemeral"})
 
@@ -395,7 +399,7 @@ class TestCaching(AgentTestCase):
             _response([_tool_block("list_models", {})], stop_reason="tool_use"),
             _response([_text_block("done")]),
         ])
-        await agent.answer(self._client, "what exists?")
+        await agent.answer(self._provider, "what exists?")
 
         for request in client.requests:
             self.assertEqual(
@@ -407,7 +411,7 @@ class TestCaching(AgentTestCase):
         """It is a detail of how we bill one request. Handed back to the client it would
         return with the next question and spend one of the four breakpoints available."""
         self._patch([_response([_text_block("ok")])])
-        done = [e async for e in agent.answer_stream(self._client, "anything") if e["type"] == "done"][0]
+        done = [e async for e in agent.answer_stream(self._provider, "anything") if e["type"] == "done"][0]
         self.assertNotIn("cache_control", json.dumps(done["messages"]))
 
     async def test_usage_accumulates_across_turns(self):
@@ -417,7 +421,7 @@ class TestCaching(AgentTestCase):
                       usage=_usage(100, 20)),
             _response([_text_block("done")], usage=_usage(150, 30)),
         ])
-        result = await agent.answer(self._client, "what exists?")
+        result = await agent.answer(self._provider, "what exists?")
         self.assertEqual(result["usage"]["input_tokens"], 250)
         self.assertEqual(result["usage"]["output_tokens"], 50)
 
@@ -426,7 +430,7 @@ class TestStreaming(AgentTestCase):
     """The event stream is what the panel renders, so its shape is the contract."""
 
     async def _events(self, question="anything", **kwargs):
-        return [event async for event in agent.answer_stream(self._client, question, **kwargs)]
+        return [event async for event in agent.answer_stream(self._provider, question, **kwargs)]
 
     async def test_text_arrives_as_deltas_before_the_turn_ends(self):
         """The point of streaming: readable while it arrives, not after."""
@@ -436,6 +440,16 @@ class TestStreaming(AgentTestCase):
         self.assertGreater(len(deltas), 1)
         self.assertEqual("".join(deltas).strip(), "There are 12 open tickets.")
 
+    async def test_text_from_each_turn_starts_its_own_paragraph(self):
+        """Text before a tool call and the answer after it are separate paragraphs, so a
+        heading that opens the answer is still a heading."""
+        self._patch([
+            _response([_text_block("Let me look."), _tool_block("list_models", {})], stop_reason="tool_use"),
+            _response([_text_block("## Answer")]),
+        ])
+        text = "".join(e["delta"] for e in await self._events() if e["type"] == "text")
+        self.assertIn("look. \n\n## Answer", text)
+
     async def test_a_tool_call_narrates_what_it_is_doing(self):
         """Several seconds of silence cannot be told apart from a hang."""
         self._patch([
@@ -444,6 +458,25 @@ class TestStreaming(AgentTestCase):
         ])
         labels = [e["label"] for e in await self._events() if e["type"] == "tool"]
         self.assertEqual(labels, ["Searching your records"])
+
+    async def test_help_articles_read_arrive_as_the_answer_s_only_links(self):
+        """The panel draws a link only to an article the tool returned."""
+        from unittest import mock
+
+        async def search_help(topic):
+            return {"articles": [{"title": "Credit notes", "url": "https://help.test/a", "text": "…"}]}
+
+        self._patch([
+            _response([_tool_block("search_help", {"topic": "credit note"})], stop_reason="tool_use"),
+            _response([_text_block("See [Credit notes](https://help.test/a).")]),
+        ])
+        with mock.patch.dict(agent._DISPATCH, {"search_help": search_help}):
+            events = await self._events()
+        self.assertEqual(
+            [e["sources"] for e in events if e["type"] == "sources"],
+            [[{"title": "Credit notes", "url": "https://help.test/a"}]],
+        )
+        self.assertIn("Reading the help center", [e["label"] for e in events if e["type"] == "tool"])
 
     async def test_the_composed_view_arrives_as_an_action_event(self):
         self._patch([
@@ -461,8 +494,8 @@ class TestStreaming(AgentTestCase):
         """Without it a follow-up is a fresh question and "only Acme's" means nothing."""
         self._patch([_response([_text_block("ok")])])
         done = [e for e in await self._events("first question") if e["type"] == "done"][0]
-        self.assertTrue(done["messages"])
-        self.assertEqual(done["messages"][0]["role"], "user")
+        self.assertTrue(done["messages"]["items"])
+        self.assertEqual(done["messages"]["items"][0]["role"], "user")
 
     async def test_the_conversation_survives_a_json_round_trip(self):
         """It goes to the client and comes back, so anything in it that JSON cannot carry
@@ -478,20 +511,36 @@ class TestStreaming(AgentTestCase):
 
         carried = json.loads(json.dumps(done["messages"]))
         self.assertEqual(carried, done["messages"])
-        assistant = [m for m in carried if m["role"] == "assistant"][0]
+        assistant = [m for m in carried["items"] if m["role"] == "assistant"][0]
         self.assertEqual(assistant["content"][0]["type"], "tool_use")
         self.assertEqual(assistant["content"][0]["name"], "list_models")
 
     async def test_history_makes_the_next_question_a_follow_up(self):
         client = self._patch([_response([_text_block("ok")])])
-        history = [
+        history = self._provider.carry([
             {"role": "user", "content": "unpaid bills over 5000"},
             {"role": "assistant", "content": "Here they are."},
-        ]
+        ])
         await self._events("only Acme's", history=history)
         sent = client.requests[0]["messages"]
         self.assertEqual(_sent_text(sent[0]), "unpaid bills over 5000")
         self.assertEqual(_sent_text(sent[-1]), "only Acme's")
+
+    async def test_a_conversation_another_provider_wrote_is_refused(self):
+        """One service's history is not another's input: Anthropic's reasoning carries a
+        signature only Anthropic verifies, OpenAI's is encrypted to the organization that made
+        it. An admin switching provider mid-conversation gets a sentence, not a 400."""
+        client = self._patch([_response([_text_block("ok")])])
+        history = {"provider": "OpenAI:gpt-6.3-astra", "items": [{"role": "user", "content": "hi"}]}
+        with self.assertRaises(UserError) as caught:
+            await self._events("and then?", history=history)
+        self.assertIn("new conversation", str(caught.exception))
+        self.assertEqual(client.requests, [], "the other provider's history was sent on")
+
+    async def test_the_conversation_says_who_wrote_it(self):
+        self._patch([_response([_text_block("ok")])])
+        done = [e for e in await self._events() if e["type"] == "done"][0]
+        self.assertEqual(done["messages"]["provider"], f"Anthropic:{self._provider.model_for()}")
 
     async def test_no_action_event_when_nothing_was_composed(self):
         """A prose answer must not navigate the person somewhere they didn't ask to go."""
@@ -516,7 +565,7 @@ class TestToolFailures(AgentTestCase):
                           stop_reason="tool_use"),
                 _response([_text_block("Counted them a different way.")]),
             ])
-            result = await agent.answer(self._client, "How many are uninvoiced?")
+            result = await agent.answer(self._provider, "How many are uninvoiced?")
         finally:
             agent._DISPATCH["query_records"] = original
 
@@ -542,11 +591,12 @@ class TestVendorFailures(AgentTestCase):
                 raise error
 
         self._client = Raising()
+        self._provider = AnthropicProvider(self._client)
 
     async def _message_for(self, error):
         self._raising(error)
         with self.assertRaises(UserError) as caught:
-            await agent.answer(self._client, "anything")
+            await agent.answer(self._provider, "anything")
         return str(caught.exception)
 
     async def test_an_empty_account_says_so(self):
@@ -628,7 +678,7 @@ class TestVendorFailures(AgentTestCase):
         """Dressing every failure as a billing problem would hide the ones that are ours."""
         self._raising(ValueError("something genuinely broken"))
         with self.assertRaises(ValueError):
-            await agent.answer(self._client, "anything")
+            await agent.answer(self._provider, "anything")
 
 
 class TestRunningOutOfSteps(AgentTestCase):
@@ -647,7 +697,7 @@ class TestRunningOutOfSteps(AgentTestCase):
         forever.append(_response([_text_block("Roughly 40,000, but I could not check one warehouse.")]))
         client = self._patch(forever)
 
-        result = await agent.answer(self._client, "what is our inventory worth?")
+        result = await agent.answer(self._provider, "what is our inventory worth?")
         self.assertIn("40,000", result["text"])
 
     async def test_the_last_turn_cannot_call_a_tool(self):
@@ -659,7 +709,7 @@ class TestRunningOutOfSteps(AgentTestCase):
         ]
         forever.append(_response([_text_block("Here is what I found.")]))
         client = self._patch(forever)
-        await agent.answer(self._client, "anything")
+        await agent.answer(self._provider, "anything")
 
         self.assertEqual(client.requests[-1]["tool_choice"], {"type": "none"})
         self.assertNotEqual(client.requests[0]["tool_choice"], {"type": "none"})
@@ -671,6 +721,6 @@ class TestRunningOutOfSteps(AgentTestCase):
         ]
         forever.append(_response([_text_block("ok")]))
         client = self._patch(forever)
-        await agent.answer(self._client, "anything")
+        await agent.answer(self._provider, "anything")
 
         self.assertIn("out of look-up steps", _sent_text(client.requests[-1]["messages"][-1]))
