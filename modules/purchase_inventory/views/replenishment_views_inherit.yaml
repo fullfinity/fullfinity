@@ -1,0 +1,106 @@
+# The Replenishment screen: the vendor a Buy row orders from, and grouping by vendor so the
+# rows one vendor supplies can be ordered together.
+- data_type: UiView
+  name: Replenishment List (Purchase)
+  identifier: replenishment_need_list_view_purchase_ext
+  type: List
+  model: ReplenishmentNeed
+  inherited_view: replenishment_need_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: replenish_method
+      position: after
+      value:
+        type: field
+        name: vendor
+- data_type: UiView
+  name: Replenishment Form (Purchase)
+  identifier: replenishment_need_form_view_purchase_ext
+  type: Form
+  model: ReplenishmentNeed
+  inherited_view: replenishment_need_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: ordering
+        field: replenish_method
+      position: after
+      value:
+        type: field
+        name: vendor
+        properties:
+          visible: Q(replenish_method='Buy')
+- data_type: UiView
+  name: Replenishment Search (Purchase)
+  identifier: replenishment_need_search_view_purchase_ext
+  type: Search
+  model: ReplenishmentNeed
+  inherited_view: replenishment_need_search_view
+  arch:
+    operations:
+    - action: add
+      target:
+        root: true
+      position: last
+      value:
+        type: group
+        identifier: group_vendor
+        name: vendor
+        description: Vendor
+- data_type: WindowAction
+  name: Replenishment
+  identifier: purchase_replenishment_action
+  model: ReplenishmentNeed
+  help_icon: ShoppingCart
+  help_message: >-
+    What to buy, by when, and why: the products that will run short within their vendor's
+    lead time. Group by vendor to order one vendor's products together.
+  modes: List, Form
+  search_view: replenishment_need_search_view
+  global_filter: Q(replenish_method='Buy')
+  action_ctx:
+    on_open: ReplenishmentNeed.refresh_on_open
+  views:
+  - - set
+    - - replenishment_need_list_view
+      - replenishment_need_form_view
+- data_type: UiMenu
+  name: Replenishment
+  identifier: purchase_replenishment_menu
+  action: purchase_replenishment_action
+  sequence: 25
+  parent: purchase_menu
+# The Why list: open the purchase order behind a line, for whoever may read one.
+- data_type: UiView
+  name: Replenishment Document List (Purchase)
+  identifier: replenishment_need_line_list_view_purchase_ext
+  type: List
+  model: ReplenishmentNeedLine
+  inherited_view: replenishment_need_line_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: open_document
+      position: after
+      value:
+        type: inlineButton
+        anchor: open_purchase_order
+        properties:
+          icon: ExternalLink
+          label: Open
+          method: action_open_document
+          visible: Q(purchase_order__isnull=False)
+          groups: [purchase_user_group]
+    - action: add
+      target:
+        anchor: open_purchase_order
+      position: after
+      value:
+        type: field
+        name: purchase_order
+        properties:
+          visible: false

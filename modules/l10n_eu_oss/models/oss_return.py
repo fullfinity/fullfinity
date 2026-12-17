@@ -40,13 +40,13 @@ def _quarter_bounds(day):
     return first, following - timedelta(days=1)
 
 
-def _previous_quarter_start():
-    first, _end = _quarter_bounds(date.today())
+async def _previous_quarter_start():
+    first, _end = _quarter_bounds(await company_today())
     return _quarter_bounds(first - timedelta(days=1))[0]
 
 
-def _previous_quarter_end():
-    first, _end = _quarter_bounds(date.today())
+async def _previous_quarter_end():
+    first, _end = _quarter_bounds(await company_today())
     return first - timedelta(days=1)
 
 

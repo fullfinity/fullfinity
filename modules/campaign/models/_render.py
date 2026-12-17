@@ -370,19 +370,49 @@ _EDITOR_SCRIPT = """
 <script>
 (function(){
   function node(el){ while(el && !(el.getAttribute && el.getAttribute('data-block-index')!==null)) el=el.parentElement; return el; }
+  function blockAt(i){ return document.querySelector('[data-block-index="'+i+'"]'); }
+  function indexOf(el){ return parseInt(el.getAttribute('data-block-index'),10); }
   document.addEventListener('click', function(e){
     var el = node(e.target);
-    if(el){ e.preventDefault(); parent.postMessage({ff:'select', index: parseInt(el.getAttribute('data-block-index'),10)}, '*'); }
+    if(el){ e.preventDefault(); parent.postMessage({ff:'select', index: indexOf(el)}, '*'); }
   }, true);
+  // Scroll sync: while the reader scrolls, report the block under a line 30% down the viewport
+  // (at the very bottom, the last block in view, which may never reach that line) so the
+  // builder's list follows the preview. Only on scroll — never on load — and never for a scroll
+  // the builder asked for, or a reload would steal the selection back to the first block.
+  var quietUntil = 0, reported = null, timer = null;
+  function inView(){
+    var blocks = document.querySelectorAll('[data-block-index]'), h = window.innerHeight, pick = null;
+    var atBottom = window.scrollY + h >= document.documentElement.scrollHeight - 2;
+    for(var k=0;k<blocks.length;k++){
+      var r = blocks[k].getBoundingClientRect();
+      if(atBottom){ if(r.top < h && r.bottom > 0) pick = blocks[k]; }
+      else if(r.top <= h*0.3 && r.bottom > h*0.3){ pick = blocks[k]; break; }
+    }
+    return pick;
+  }
+  window.addEventListener('scroll', function(){
+    clearTimeout(timer);
+    timer = setTimeout(function(){
+      if(Date.now() < quietUntil) return;
+      var el = inView(); if(!el) return;
+      var i = indexOf(el);
+      if(i !== reported){ reported = i; parent.postMessage({ff:'in-view', index: i}, '*'); }
+    }, 80);
+  }, {passive:true});
   window.addEventListener('message', function(e){
     // Only the editor that frames this preview: any window holding a reference to the app can
     // post here, and `block-update` writes HTML.
     if(window.parent === window || e.source !== window.parent) return;
     var d = e.data || {};
-    if(d.ff==='block-update'){ var el=document.querySelector('[data-block-index="'+d.index+'"]'); if(el) el.innerHTML=d.html; }
+    if(d.ff==='block-update'){ var el=blockAt(d.index); if(el) el.innerHTML=d.html; }
     else if(d.ff==='select'){
       document.querySelectorAll('.ff-selected').forEach(function(x){ x.classList.remove('ff-selected'); });
-      var el=document.querySelector('[data-block-index="'+d.index+'"]'); if(el) el.classList.add('ff-selected');
+      var el=blockAt(d.index); if(el) el.classList.add('ff-selected');
+      if(el && d.scroll){
+        quietUntil = Date.now() + 1000; reported = d.index;
+        el.scrollIntoView({behavior: d.instant ? 'instant' : 'smooth', block: 'start'});
+      }
     }
   });
 })();

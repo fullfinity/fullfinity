@@ -374,6 +374,7 @@ class TestBuilderApi(TestCase):
         editor = await camp.render_builder_preview(arch, editor=True)
         self.assertIn('data-block-index="0"', editor["html"])
         self.assertIn("block-update", editor["html"])  # the message bridge script
+        self.assertIn("ff:'in-view'", editor["html"])  # scroll sync: the list follows the preview
 
         # A single block renders to its final HTML for postMessage patching (no reload).
         one = await camp.render_block_preview("email_block_text", {"body": "Hi {{ contact.name }}"})

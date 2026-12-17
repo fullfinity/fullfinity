@@ -176,6 +176,44 @@
               name: inventory_expiry_alert_user
               properties:
                 placeholder: Leave blank to alert every Inventory Manager
+        # A toggle that reveals the intervals it uses, so its own domain panel (F2), not a
+        # Features item.
+        - type: settingsPanel
+          anchor: inventory_cycle_counting
+          properties:
+            title: Cycle Counting
+          content:
+          - type: settingsRow
+            properties:
+              label: Cycle Counting
+              description: Count a few bins every day, chosen by what is due, instead of stopping for a full count
+            content:
+            - type: field
+              name: inventory_cycle_counting
+          - type: settingsRow
+            properties:
+              visible: Q(inventory_cycle_counting=True)
+              label: Top Products
+              description: Days between counts of the products that move the most value or are picked most
+            content:
+            - type: field
+              name: inventory_count_days_top
+          - type: settingsRow
+            properties:
+              visible: Q(inventory_cycle_counting=True)
+              label: Regular Products
+              description: Days between counts of the products in between
+            content:
+            - type: field
+              name: inventory_count_days_regular
+          - type: settingsRow
+            properties:
+              visible: Q(inventory_cycle_counting=True)
+              label: Slow Products
+              description: Days between counts of everything else
+            content:
+            - type: field
+              name: inventory_count_days_slow
         - type: settingsPanel
           anchor: inventory_setup
           properties:
@@ -196,6 +234,11 @@
               label: Routes
               description: Define custom fulfillment routes for products
               action: route_action
+          - type: settingsLink
+            properties:
+              label: Replenishment Rules
+              description: The minimum and maximum each product is kept between, and how it is reordered
+              action: replenishment_rule_action
               visible: Q(inventory_use_routes=True)
           - type: settingsLink
             properties:

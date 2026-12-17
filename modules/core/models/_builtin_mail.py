@@ -113,7 +113,11 @@ def _client():
 
 async def send_raw(raw: bytes, from_address: str, recipients: list):
     """Hand one finished MIME message to SES. Tagged with this workspace's database, so a bounce
-    or complaint about it comes back to the workspace that sent it."""
+    or complaint about it comes back to the workspace that sent it.
+
+    `from_address` is the message's whole From header — "Helplane <mail@helplane.fullfinity.cloud>"
+    — never the bare address: SES puts it on the message in place of the From line the message
+    carries, so the bare address sent every workspace's mail as "mail"."""
     env = env_ctx.get()
     kwargs = {
         "FromEmailAddress": from_address,

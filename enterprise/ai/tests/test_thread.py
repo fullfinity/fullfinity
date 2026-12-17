@@ -82,7 +82,7 @@ class TestThreadText(TestCase):
 class TestThreadRespectsRecordAccess(TestCase):
     """A thread is read only through a record the caller can open.
 
-    `Message`'s rule scopes chatter by MODEL; which ROWS of that model a person may read is
+    `Message`'s rule scopes record messages by MODEL; which ROWS of that model a person may read is
     decided by loading the record. Reading the thread straight from `Message` skipped that,
     so a person with any access to contacts could have another company's contact — internal
     notes included — summarised for them.

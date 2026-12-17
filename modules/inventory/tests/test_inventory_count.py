@@ -456,3 +456,140 @@ class TestLocationFreeze(InventoryCountTestBase):
 
         # Cancel to unfreeze
         await count.action_cancel()
+
+
+class TestStockMovingDuringCount(InventoryCountTestBase):
+    """A count is compared with stock at the moment each line is counted, not at Start.
+
+    The warehouse keeps working while an unfrozen count is under way. Compared with the
+    figure from Start, every pick or receipt in between was posted as a stock error: start
+    at 20, pick 5, count the 15 really there, and validation posted -5, leaving 10 on the
+    books against 15 on the shelf — with nothing raised.
+    """
+
+    async def setUp(self):
+        Location = get_model("Location")
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+        self.stock_location = await Location.create(name="IC Moving Stock", location_type="Storage")
+        self.product = await Product.create(name="IC Moving Product", track_inventory=True)
+        self.variant = await ProductVariant.filter(product=self.product).first()
+        await self._move(20, inbound=True)
+
+    async def _move(self, quantity, inbound):
+        TransferMove = get_model("TransferMove")
+        location = {"dest_location" if inbound else "source_location": self.stock_location}
+        await TransferMove.record(
+            product_variant=self.variant,
+            quantity=quantity,
+            move_type="Receipt" if inbound else "Delivery",
+            origin="TEST",
+            **location,
+        )
+
+    async def _on_hand(self):
+        rows = await get_model("StockLevel").filter(
+            location=self.stock_location, product_variant=self.variant,
+        ).all()
+        return sum(row.quantity for row in rows)
+
+    async def _started_count(self, **extra):
+        InventoryCount = get_model("InventoryCount")
+        count = await InventoryCount.create(
+            name="Moving Stock Count",
+            location=self.stock_location,
+            assigned_to=self.admin,
+            product_filter="Specific Products",
+            products=[["link", self.product.id]],
+            **extra,
+        )
+        count = count[0]
+        await count.action_start()
+        line = await get_model("InventoryCountLine").filter(
+            inventory_count=count, product_variant=self.variant,
+        ).first()
+        self.assertAlmostEqual(line.expected_qty, 20)
+        return count, line
+
+    async def _validate(self, count):
+        count = await get_model("InventoryCount").filter(id=count.id).first()
+        await count.action_validate()
+
+    async def test_pick_before_the_line_is_counted_is_not_an_error(self):
+        count, line = await self._started_count()
+        await self._move(5, inbound=False)
+        # Entered as a real counter would, against a count already frozen to users.
+        async with self.act_as_role("inventory_user_group"):
+            type(self).env.active_company_ids = [count.company_id]
+            await line.update(counted_qty=15)
+        self.assertAlmostEqual(line.expected_qty, 15)
+        self.assertIsNotNone(line.counted_at)
+        await self._validate(count)
+        self.assertAlmostEqual(await self._on_hand(), 15)
+
+    async def test_a_real_difference_is_still_posted(self):
+        count, line = await self._started_count()
+        await self._move(5, inbound=False)
+        await line.update(counted_qty=13)  # 15 should be there; 2 are missing
+        await self._validate(count)
+        self.assertAlmostEqual(await self._on_hand(), 13)
+
+    async def test_pick_after_the_line_is_counted_stays_on_the_books(self):
+        count, line = await self._started_count()
+        await line.update(counted_qty=20)
+        await self._move(5, inbound=False)
+        await self._validate(count)
+        self.assertAlmostEqual(await self._on_hand(), 15)
+
+    async def test_found_line_takes_current_stock_as_expected(self):
+        count, line = await self._started_count()
+        await self._move(5, inbound=False)
+        # A second line for the same product, as a scanner adds one: compared with stock now.
+        found = await get_model("InventoryCountLine").create(
+            inventory_count=count, product_variant=self.variant, counted_qty=0,
+        )
+        self.assertAlmostEqual(found[0].expected_qty, 15)
+
+    async def test_uncounted_line_is_compared_with_stock_at_validation(self):
+        count, line = await self._started_count()
+        await self._move(5, inbound=False)
+        await self._validate(count)  # nobody counted it: zero found
+        self.assertAlmostEqual(await self._on_hand(), 0)
+
+    async def test_prefilled_line_left_alone_confirms_the_system_figure(self):
+        count, line = await self._started_count(default_current_stock=True)
+        await self._move(5, inbound=False)
+        await self._validate(count)
+        self.assertAlmostEqual(await self._on_hand(), 15)
+
+    async def _import(self, count, rows):
+        """Upload a count sheet the way the Import wizard receives one."""
+        import base64
+
+        csv = "Identifier,Counted Qty\n" + "".join(f"{ident},{qty}\n" for ident, qty in rows)
+        payload = base64.b64encode(csv.encode()).decode()
+        wizard = await get_model("ImportCountLinesWizard").new({
+            "inventory_count": count.id,
+            "upload_file": f"count.csv;text/csv;base64,{payload}",
+        })
+        return await wizard.action_confirm()
+
+    async def test_an_untouched_imported_sheet_confirms_the_system_figure(self):
+        """The template pre-fills each line's Counted. A row handed back unchanged was not
+        counted: written, it marked the line counted at the import against today's stock
+        while still holding the Start figure — the pick in between posted as an error."""
+        count, line = await self._started_count(default_current_stock=True)
+        await self._move(5, inbound=False)
+        await self._import(count, [(line.identifier, line.counted_qty)])
+        line = await get_model("InventoryCountLine").filter(id=line.id).first()
+        self.assertIsNone(line.counted_at)
+        await self._validate(count)
+        self.assertAlmostEqual(await self._on_hand(), 15)
+
+    async def test_an_imported_count_is_compared_with_stock_at_the_import(self):
+        count, line = await self._started_count()
+        await self._move(5, inbound=False)
+        await self._import(count, [(line.identifier, 15)])
+        await self._move(3, inbound=False)  # after the count: real, stays on the books
+        await self._validate(count)
+        self.assertAlmostEqual(await self._on_hand(), 12)

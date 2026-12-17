@@ -11,9 +11,11 @@
     - type: field
       name: product
     # Blank means the pack applies to every variant — the normal case — so an empty
-    # cell here reads correctly on its own.
+    # cell here reads correctly on its own. Not shown at all where variants are off.
     - type: field
       name: product_variant
+      properties:
+        visible_setting: Q(product_use_variants=True)
     - type: field
       name: qty
     - type: field
@@ -59,6 +61,9 @@
           # Nothing to choose on a product without variants; blank already means
           # "every variant", which is the normal case.
           visible: Q(product_has_variants=True)
+          # A product's own flag can be set while the company has variants off (data
+          # imported or seeded that way); the setting decides whether variants exist here.
+          visible_setting: Q(product_use_variants=True)
       - type: field
         name: qty
         properties:
@@ -112,6 +117,9 @@
       name: product_variant
       properties:
         visible: Q(_parent.has_variants=True)
+        # The product's own flag is not enough: with variants off company-wide there is
+        # no variant to choose, whatever that flag says.
+        visible_setting: Q(product_use_variants=True)
     - type: field
       name: qty
     - type: field

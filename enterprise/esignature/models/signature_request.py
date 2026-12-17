@@ -5,7 +5,7 @@ import base64
 import hashlib
 import hmac
 import secrets
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
@@ -208,7 +208,7 @@ class SignatureRequest(Model):
         days = await get_model("Configuration").get_config(
             "esignature_default_expiration_days", self.company_id)
         if days and days > 0:
-            await self.update(expiration_date=date.today() + timedelta(days=days))
+            await self.update(expiration_date=await company_today(self.company_id) + timedelta(days=days))
 
     async def _refresh_document_meta(self):
         """Cache the source PDF's page count + hash (used by the editor and the cert).
@@ -749,9 +749,9 @@ class SignatureRequest(Model):
 
     async def cron_expire(cls):
         """Expire any sent-but-unfinished request past its expiration date."""
-        today = date.today()
+        # Each request is judged on its own company's day.
         stale = await cls.filter(
-            Q(state__in=["Sent", "Partially Signed"]) & Q(expiration_date__lt=today) & ~Q(expiration_date=None)
+            Q(state__in=["Sent", "Partially Signed"]) & Q(expiration_date__lt=D("today")) & ~Q(expiration_date=None)
         ).all()
         for req in stale:
             try:

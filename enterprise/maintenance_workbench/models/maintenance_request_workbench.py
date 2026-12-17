@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
@@ -270,7 +270,7 @@ class MaintenanceRequestWorkbench(Model):
             if value is not None:
                 Reading = get_model("EquipmentMeterReading")
                 await Reading.create(
-                    equipment=request.equipment_id, value=value, date=date.today(),
+                    equipment=request.equipment_id, value=value, date=await company_today(request.company_id),
                 )
 
         # 3. Repeated-capture rows (e.g. spare parts) + any imperative add-on extras — BEFORE

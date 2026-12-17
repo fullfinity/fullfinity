@@ -28,7 +28,7 @@ from jinja2 import Environment
 
 from fullfinity.engine.base import env_ctx, get_base_url, get_config, get_model, elevate
 from fullfinity.engine.controller import Controller
-from fullfinity.engine.module_registry import get_installed_modules, get_module_frontend_scripts
+from fullfinity.engine.module_registry import finish_public_page, get_installed_modules, get_module_frontend_scripts
 from fullfinity.engine.api.auth import authenticate_guest, get_cookie_settings
 from fullfinity.engine.jinja_filters import install_translation_global, untrusted_environment
 
@@ -565,6 +565,9 @@ class WebController(Controller):
             # Module JS files (loaded in dependency order)
             "module_js": module_js,
             "island_scripts": island_scripts,
+            # Which modules this page was composed for: `finish_public_page` reads their
+            # island placeholders when the page is done (engine/island_placeholders.py).
+            "_installed_modules": installed_modules,
             # Page info
             "page": page,
             "title": page.name,
@@ -655,6 +658,10 @@ class WebController(Controller):
             if render_context.get("path") == "login":
                 block_context["current_db"] = render_context.get("current_db_display")
                 block_context["login"] = await self._login_card(render_context)
+            elif render_context.get("path") == "signup":
+                # The page says signup is off instead of offering a form the server refuses.
+                block_context["signup_open"] = bool(
+                    await get_model("Configuration").get_config("allow_signup"))
 
             # Render the block (t() available for {{ t('…') }} in block content)
             return block_template.render(settings=block_context, t=render_context.get("t"))
@@ -678,6 +685,8 @@ class WebController(Controller):
             "siteName": render_context.get("company_name") or render_context.get("site_name") or "",
             "siteAddress": urlparse(base).netloc if base else "",
             "notice": await self._login_notice(),
+            # Offered only when self-registration is on (Settings -> Allow User Signup).
+            "signupUrl": "/signup" if await get_model("Configuration").get_config("allow_signup") else None,
         }
 
     async def _login_notice(self) -> dict | None:
@@ -805,7 +814,7 @@ class WebController(Controller):
             # The whole render context first, named values layered over it — see the website
             # controller's `_render_page`: a value set in the context must not depend on
             # someone also listing it here to reach the template.
-            return template.render(
+            html = template.render(
                 render_context,
                 t=render_context.get("t"),
                 navbar_actions=navbar_actions,
@@ -841,6 +850,7 @@ class WebController(Controller):
                 # so a figure they redraw matches the server's own `|money` on this page.
                 _locale=render_context.get("_locale"),
             )
+            return finish_public_page(html, render_context)
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Error rendering page '{page.slug}': {e}")
 

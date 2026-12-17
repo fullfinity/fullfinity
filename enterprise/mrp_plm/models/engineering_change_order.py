@@ -1,6 +1,5 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
-from datetime import date
 
 from fullfinity.engine.base import *
 
@@ -203,7 +202,10 @@ class EngineeringChangeOrder(Model):
                 version=src.version,
             ))
 
-        eff = self.effective_date or date.today()
+        # The company's day, not the server's: on a Cloud node that is UTC, a day off either
+        # side of midnight wherever the company is.
+        today = await company_today(self.company_id)
+        eff = self.effective_date or today
 
         lines = list(self.lines or [])
         # An ECO must change *something*, but line changes are not the only kind: an
@@ -275,45 +277,42 @@ class EngineeringChangeOrder(Model):
         # installed, action_apply is already blocked upstream at the execute endpoint
         # until the ECO is signed off, so elevate never runs on an ungated change.)
         with elevate():
-            # 1. Clone the BOM header into the next revision.
-            # No kind to carry across: a bill no longer declares what to DO with itself.
-            # Whether it explodes or builds is read from the product (`is_kit` is a related
-            # field off `product__is_kit`), and the revision points at that same product —
-            # so the new bill answers the question identically without copying anything.
-            new_boms = await Bom.create([{
-                "product": src.product_id,
-                "product_variant": src.product_variant_id,
-                "quantity": src.quantity,
-                "uom": src.uom_id,
-                "sequence": src.sequence,
-                "active": True,
-                "version": (src.version or 1) + 1,
-                "revision_state": "Active",
-                "effective_from": eff,
-                "previous_version": src.id,
-                "eco": self.id,
-            }])
-            new_bom = new_boms[0]
+            # 1. The revision IS the previous bill, duplicated: every field of the bill, its
+            #    operations and its lines comes across — the subcontractor and reference, an
+            #    operation's dependencies, alternative machines and work instructions, a line's
+            #    operation, cost share and variants — and only the changes below differ. It
+            #    used to be rebuilt from a list of fields, and each field missing from that
+            #    list (or added later by another module) started blank on the revision, on a
+            #    change that might only have altered one quantity. Duplicating also re-points
+            #    references between the copied parts (a line's operation, an operation's
+            #    Blocked By) at the copies; `copies` says which copy came from which original.
+            #    The revision fields are `clone=False` (a duplicate is no revision), so they
+            #    are written here.
+            copies = {}
+            new_bom = await src.clone(copies=copies)
+            await new_bom.update(
+                version=(src.version or 1) + 1,
+                revision_state="Active",
+                effective_from=eff,
+                previous_version=src.id,
+                eco=self.id,
+            )
 
-            # 2. Copy surviving operations (applying updates), then add new ones — first, so
-            #    the lines below can be pointed at the revision's own operations.
-            op_map = {}
-            for so in src.operations or []:
-                if so.id in removed_op_ids:
-                    continue
-                upd = updated_ops.get(so.id)
-                copied = await BomOperation.create([{
-                    "bom": new_bom.id,
-                    "name": (upd.operation_name if (upd and upd.operation_name) else so.name),
-                    "sequence": so.sequence,
-                    "work_center": (upd.work_center_id if (upd and upd.work_center_id) else so.work_center_id),
-                    "setup_time": so.setup_time,
-                    "duration_per_unit": (
-                        upd.duration_per_unit if (upd and upd.duration_per_unit is not None) else so.duration_per_unit
-                    ),
-                    "cleanup_time": so.cleanup_time,
-                }])
-                op_map[so.id] = copied[0].id
+            # 2. Operations: drop the removed ones (a line they fed keeps no operation),
+            #    apply updates, then add new ones.
+            removed_copies = [copies[("BomOperation", op_id)] for op_id in removed_op_ids]
+            if removed_copies:
+                await BomOperation.filter(id__in=removed_copies).delete()
+            for op_id, upd in updated_ops.items():
+                vals = {}
+                if upd.operation_name:
+                    vals["name"] = upd.operation_name
+                if upd.work_center_id:
+                    vals["work_center"] = upd.work_center_id
+                if upd.duration_per_unit is not None:
+                    vals["duration_per_unit"] = upd.duration_per_unit
+                if vals:
+                    await BomOperation.filter(id=copies[("BomOperation", op_id)]).update(**vals)
             for ao in added_ops:
                 await BomOperation.create([{
                     "bom": new_bom.id,
@@ -322,27 +321,12 @@ class EngineeringChangeOrder(Model):
                     "duration_per_unit": ao.duration_per_unit,
                 }])
 
-            # 3. Copy surviving lines (applying quantity updates), then add new ones. A line is
-            #    carried whole — which operation consumes it, whether it is a by-product and
-            #    its share of the cost, which variants it is for and what it matches on. A
-            #    revision that dropped any of them would build something else than the bill
-            #    it revises, with nothing on the change order saying so.
-            await src.fetch_related("lines", "lines__variant_values", "lines__matched_attributes")
-            for sl in src.lines or []:
-                if sl.id in removed_line_ids:
-                    continue
-                await BomLine.create([{
-                    "bom": new_bom.id,
-                    "component_variant": sl.component_variant_id,
-                    "quantity": updated_line_qty.get(sl.id, sl.quantity),
-                    "uom": sl.uom_id,
-                    "sequence": sl.sequence,
-                    "operation": op_map.get(sl.operation_id),
-                    "is_byproduct": sl.is_byproduct,
-                    "cost_share": sl.cost_share,
-                    "variant_values": [["link", [v.id for v in sl.variant_values or []]]],
-                    "matched_attributes": [["link", [a.id for a in sl.matched_attributes or []]]],
-                }])
+            # 3. Lines: drop the removed ones, apply quantity updates, then add new ones.
+            removed_copies = [copies[("BomLine", line_id)] for line_id in removed_line_ids]
+            if removed_copies:
+                await BomLine.filter(id__in=removed_copies).delete()
+            for line_id, qty in updated_line_qty.items():
+                await BomLine.filter(id=copies[("BomLine", line_id)]).update(quantity=qty)
             for variant_id, qty in added_components:
                 await BomLine.create([{
                     "bom": new_bom.id,
@@ -370,7 +354,7 @@ class EngineeringChangeOrder(Model):
             # today were built to a bill that is not due until next month. It keeps running
             # with its window closed at `eff` (on that day the higher revision wins), and the
             # daily `retire_lapsed_revisions` job supersedes and archives it once it lapses.
-            if eff > date.today():
+            if eff > today:
                 await src.update(effective_to=eff)
             else:
                 await src.update(revision_state="Superseded", effective_to=eff, active=False)

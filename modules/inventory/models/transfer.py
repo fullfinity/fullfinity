@@ -793,6 +793,15 @@ class Transfer(Model):
 
         return result
 
+    async def _queue_replenishment_refresh(self):
+        """Ask the Replenishment screen to re-project this transfer's products. Queued, so it
+        runs after this transaction commits — and not at all if it rolls back — which is why
+        the actions below can ask on the way in."""
+        variants = await get_model("TransferPlan").filter(transfer=self.id).values_list(
+            "product_variant", flat=True
+        ).all()
+        await get_model("ReplenishmentNeed").queue_refresh(variants)
+
     async def action_confirm(self):
         """Confirm the transfer and attempt to reserve stock.
 
@@ -804,6 +813,7 @@ class Transfer(Model):
            - Ready: stock is reserved (fully or partially)
            - Waiting: no stock available to reserve
         """
+        await self._queue_replenishment_refresh()
         if self.state != "Draft":
             raise UserError("Only draft transfers can be confirmed.")
 
@@ -1268,6 +1278,52 @@ class Transfer(Model):
         source = self.source_location
         return bool(source) and source.location_type in ("Storage", "Group", "Transit")
 
+    async def _reserves_stock(self):
+        """Whether this transfer holds stock for its demand — the one question that decides
+        what its operation rows mean.
+
+        On a transfer that reserves, a row IS a claim: it exists for stock held (or for what
+        someone has already picked), and demand nothing covers yet stays on its plan, which
+        reports it ("1.83/2 Dozens"). On one that does not — a receipt, a return coming in, a
+        type whose policy is None — nothing is ever held, so a row is simply the quantity to
+        handle and the rows carry the whole demand.
+        """
+        await self.fetch_related("transfer_type")
+        if self.transfer_type.move_type == "Receipt":
+            return False
+        # A return coming IN (from a customer location) has no stock to reserve. One going
+        # OUT of the company's stock — goods sent back to their vendor — draws on the shelf
+        # like any delivery, and reserves what it sends.
+        if self.is_return and not await self._return_draws_on_stock():
+            return False
+        return (self.transfer_type.reservation_policy or "Strict") != "None"
+
+    async def _plan_line_vals(self, plan, reserves=None):
+        """The operation rows a demand row starts with — written by confirmation and by the
+        rebuild after a plan is edited, so the two cannot answer differently.
+
+        * Transfer that does not reserve: rows for the whole demand.
+        * Transfer that reserves: rows only for the stock reserved now. Demand ("To Order")
+          that waits for its own supply, and a confirmation told not to reserve yet
+          (``skip_reservation``), get no rows — Reserve Stock, the nightly sweep or the
+          supply landing makes them when there is stock to hold.
+        """
+        if reserves is None:
+            reserves = await self._reserves_stock()
+        if not reserves:
+            return await self._unreserved_line_vals(plan)
+        # Dedicated demand ("To Order") is never served from the shelf: its supply is
+        # raised for it alone. Reserving here would hold stock the order will not use AND
+        # leave the full quantity to be procured — the same goods twice.
+        # `_execute_supply_procurement` procures its whole demand un-netted.
+        if self.ctx.get("skip_reservation") or await self._plan_is_dedicated(plan):
+            return []
+        # Always reserve what IS available, whatever the policy: holding the stock we can
+        # get is never wrong, and a Strict type must not fail confirmation just because the
+        # warehouse is short — it lands in Waiting instead, and
+        # _assert_reservation_policy_satisfied is what refuses to complete it.
+        return await plan._explode_vals(allow_partial=True)
+
     async def _explode_plans(self):
         """
         Explode transfer plans into transfer lines with reservations.
@@ -1281,13 +1337,7 @@ class Transfer(Model):
         """
         await self.fetch_related("transfer_type", "plans")
 
-        # A return coming IN (from a customer location) has no stock to reserve. One going OUT
-        # of the company's stock — goods sent back to their vendor — draws on the shelf like
-        # any delivery, and reserves what it sends (`_return_draws_on_stock`).
-        reservation_policy = (
-            "None" if self.is_return and not await self._return_draws_on_stock()
-            else (self.transfer_type.reservation_policy or "Strict")
-        )
+        reserves = await self._reserves_stock()
         shortfalls = []
         all_lines = []
         pending = []
@@ -1296,42 +1346,10 @@ class Transfer(Model):
         for plan in self.plans or []:
             if plan.quantity <= 0:
                 continue
-
-            # Dedicated demand ("To Order") is never served from the shelf: its supply is
-            # raised for it alone. Reserving here would hold stock the order will not use
-            # AND leave the full quantity to be procured — the same goods twice. So the
-            # plan takes the no-reservation path regardless of the type's policy, and
-            # `_execute_supply_procurement` procures its whole demand un-netted.
-            plan_policy = reservation_policy
-            if plan_policy != "None" and await self._plan_is_dedicated(plan):
-                plan_policy = "None"
-
-            if plan_policy == "None":
-                pending.extend(await self._unreserved_line_vals(plan))
-            elif self.ctx.get("skip_reservation"):
-                # skip_reservation context: create lines without reservations → lands in Waiting
-                await plan.fetch_related("product_variant", "uom", "lot", "owner", "source_location", "dest_location")
-                pending.append(dict(
-                    transfer=self,
-                    transfer_plan=plan,
-                    product_variant=plan.product_variant,
-                    planned_qty=plan.quantity,
-                    uom=plan.uom,
-                    lot=plan.lot,
-                    owner=plan.owner,
-                    description=plan.description,
-                    packaging=plan.packaging_id,
-                    packaging_qty=await plan.packs_for(await plan.get_qty_in_product_uom(plan.quantity)),
-                    source_location=plan.source_location or self.source_location,
-                    dest_location=plan.dest_location or self.dest_location,
-                ))
-            else:
-                # Always reserve what IS available, whatever the policy: holding the stock
-                # we can get is never wrong, and a Strict type must not fail confirmation
-                # just because the warehouse is short — it lands in Waiting instead, and
-                # _assert_reservation_policy_satisfied is what refuses to complete it.
-                # Reserved now, plan by plan; the lines are written below, all at once.
-                pending.extend(await plan._explode_vals(allow_partial=True))
+            pending.extend(await self._plan_line_vals(plan, reserves=reserves))
+            # The shortage report below is about stock that was LOOKED FOR and not found;
+            # a plan that did not try (To Order, reservation deferred) is not short of it.
+            if reserves and not self.ctx.get("skip_reservation") and not await self._plan_is_dedicated(plan):
                 reserved_plans.append(plan)
 
         # Every plan's lines in ONE create — one write and one allocation recompute for the
@@ -1536,169 +1554,106 @@ class Transfer(Model):
     async def _reserve_dedicated_lines(self, plan, cap=None):
         """Hold the stock a dedicated plan's own supply has just delivered.
 
-        Its lines already exist and already carry the whole demand, so there is nothing to
-        create and no shortfall to work from — what is missing is a CLAIM on the goods that
-        have now landed. Reserve-then-attach in one write per line, `reservation` and `lot`
-        together, so the line's own lot sync sees them in agreement and leaves the claim
-        alone (the same shape the loop below uses to fill a line).
+        A "To Order" plan has no operation rows while its goods are on order — there is
+        nothing held to pick. When they land, this reserves the plan's outstanding demand
+        and gives each reservation its row, exactly as a confirmation does for stock that
+        was already there.
 
         Without a peg from the receipt back to this demand, "the units raised for this
         order" can only be approximated — but this runs immediately after that receipt
-        validates, so what it holds is what just arrived. Returns how many lines were filled.
+        validates, so what it holds is what just arrived. Returns 1 when anything was
+        reserved for the plan, else 0 (the caller counts plans).
 
         ``cap`` (product UoM) holds at most that much — the units assigned to this order.
-        A line that is only partly covered keeps the covered part, and the rest of the
-        demand gets its own waiting row again, so the grid still carries the whole demand.
         """
         StockReservation = get_model("StockReservation")
         TransferLine = get_model("TransferLine")
 
-        await self.fetch_related("lines", "source_location")
-        await plan.fetch_related("product_variant", "uom", "owner", "source_location")
-        pending = [
-            line
-            for line in (self.lines or [])
-            if line.transfer_plan_id == plan.id and not line.reservation_id and (line.planned_qty) > 0
-        ]
-        if not pending:
+        await self.fetch_related("source_location", "dest_location")
+        await plan.fetch_related("product_variant", "uom", "lot", "owner", "source_location", "dest_location")
+        location = plan.source_location or self.source_location
+        if not location:
+            return 0
+        await plan.compute_line_totals()
+        # In the variant's UoM — the plan speaks its own (see the UoM boundary note on
+        # TransferPlan).
+        wanted = await plan.get_qty_in_product_uom(plan.unreserved_quantity)
+        if cap is not None:
+            wanted = min(wanted, cap)
+        if wanted <= 1e-9:
             return 0
 
-        filled = 0
-        remaining = cap
-        for line in pending:
-            if remaining is not None and remaining <= 0:
-                break
-            await line.fetch_related("product_variant", "uom", "lot", "owner", "source_location")
-            location = line.source_location or plan.source_location or self.source_location
-            if not location:
-                continue
-            # In the variant's UoM — the line speaks its own (see the UoM boundary note on
-            # TransferPlan).
-            wanted = await line.get_qty_in_product_uom(line.planned_qty)
-            if remaining is not None:
-                wanted = min(wanted, remaining)
-            reservations = []
-            if not line.lot:
-                # Take this order's OWN goods first, batch by batch. Without this the call
-                # below applies the location's removal strategy and hands a made-to-order
-                # pick the oldest lot on the shelf — the one thing "To Order" promises it
-                # will not do.
-                for pegged_lot in await self._pegged_supply_lots(plan):
-                    if wanted <= 0:
-                        break
-                    taken = await StockReservation.reserve_stock(
-                        product_variant=line.product_variant,
-                        location=location,
-                        quantity=wanted,
-                        lot=pegged_lot,
-                        owner=line.owner,
-                        origin_model="Transfer",
-                        origin_id=self.id,
-                        origin_line_model="TransferPlan",
-                        origin_line_id=plan.id,
-                        origin_reference=self.name,
-                        allow_partial=True,
-                        priority=self.priority,
-                    )
-                    reservations.extend(taken)
-                    wanted -= sum(r.quantity for r in taken)
-
-            # Whatever the peg could not cover — its goods gone, or none pegged at all —
-            # comes from the ordinary pool. A pick that cannot be served by its own supply
-            # still ships; which layers paid for it stays recorded on the layers.
-            if wanted > 0:
-                reservations.extend(
-                    await StockReservation.reserve_stock(
-                        product_variant=line.product_variant,
-                        location=location,
-                        quantity=wanted,
-                        lot=line.lot,
-                        owner=line.owner,
-                        origin_model="Transfer",
-                        origin_id=self.id,
-                        origin_line_model="TransferPlan",
-                        origin_line_id=plan.id,
-                        origin_reference=self.name,
-                        allow_partial=True,
-                        priority=self.priority,
-                    )
-                )
-            if not reservations:
-                # The supply is not on the shelf yet (a partial receipt, a different
-                # warehouse). The line keeps its quantity and stays unreserved, exactly as
-                # it was — this is a sweep, not a promise that stock is there.
-                continue
-            if remaining is not None:
-                remaining -= sum(r.quantity for r in reservations)
-
-            first = reservations[0]
-            await first.fetch_related("location", "lot")
-            await line.update(
-                planned_qty=await line.qty_from_product_uom(first.quantity),
-                lot=first.lot or line.lot,
-                source_location=first.location or location,
-                reservation=first,
+        def reserve(quantity, lot):
+            return StockReservation.reserve_stock(
+                product_variant=plan.product_variant,
+                location=location,
+                quantity=quantity,
+                lot=lot,
+                owner=plan.owner,
+                origin_model="Transfer",
+                origin_id=self.id,
+                origin_line_model="TransferPlan",
+                origin_line_id=plan.id,
+                origin_reference=self.name,
+                allow_partial=True,
+                priority=self.priority,
             )
-            filled += 1
-            # Stock spread across bins gets a line per bin, as an ordinary reservation does.
-            for extra in reservations[1:]:
-                await extra.fetch_related("location", "lot")
-                await TransferLine.create(
-                    transfer=self,
-                    transfer_plan=plan,
-                    product_variant=line.product_variant,
-                    planned_qty=await line.qty_from_product_uom(extra.quantity),
-                    uom=line.uom,
-                    lot=extra.lot or line.lot,
-                    owner=line.owner,
-                    description=line.description,
-                    packaging=line.packaging_id,
-                    packaging_qty=await line.packs_for(extra.quantity),
-                    source_location=extra.location,
-                    dest_location=line.dest_location_id,
-                    reservation=extra,
-                )
-        if filled:
-            # A line holds one reservation and carries its quantity, so a line the stock
-            # covered only partly now says less than it did. The rest of the demand still
-            # has to move: it gets its waiting row back instead of silently leaving the grid.
-            await self.fetch_related("lines")
-            await plan.compute_line_totals()
-            if plan.shortfall > 0:
-                await self._create_unreserved_lines(plan, quantity=plan.shortfall)
-                await self.fetch_related("lines")
-        return filled
 
-    async def _create_unreserved_lines(self, plan, quantity=None):
-        """Operation rows for demand that holds no stock — and their only maker.
+        reservations = []
+        if not plan.lot:
+            # Take this order's OWN goods first, batch by batch. Without this the pool below
+            # applies the location's removal strategy and hands a made-to-order pick the
+            # oldest lot on the shelf — the one thing "To Order" promises it will not do.
+            for pegged_lot in await self._pegged_supply_lots(plan):
+                if wanted <= 1e-9:
+                    break
+                taken = await reserve(wanted, pegged_lot)
+                reservations.extend(taken)
+                wanted -= sum(r.quantity for r in taken)
 
-        A receipt, a return, a `None`-policy type and a dedicated ("To Order") plan hold
-        nothing by their nature; an ordinary delivery holds nothing for the part of its
-        demand that stock could not cover. Either way the units still have to move, so they
-        still get a row, and the row reports that nothing is behind it.
+        # Whatever the peg could not cover — its goods gone, or none pegged at all — comes
+        # from the ordinary pool. A pick that cannot be served by its own supply still
+        # ships; which layers paid for it stays recorded on the layers.
+        if wanted > 1e-9:
+            reservations.extend(await reserve(wanted, plan.lot))
+        if not reservations:
+            # The supply is not on the shelf yet (a partial receipt, a different
+            # warehouse). Nothing to hold, so nothing to pick: the plan keeps reporting it.
+            return 0
 
-        Two ways in. With no `quantity` it makes the plan's WHOLE demand, and only if the
-        plan has no lines at all — the rebuild after Unreserve, which deletes every line and
-        (for a dedicated plan) leaves nothing else able to make them again. With a
-        `quantity` it makes exactly that much regardless of what else is there — the
-        remainder left over once reservation has taken what it could.
+        vals = []
+        for reservation in reservations:
+            await reservation.fetch_related("location", "lot")
+            vals.append(dict(
+                transfer=self,
+                transfer_plan=plan,
+                product_variant=plan.product_variant,
+                planned_qty=await plan.qty_from_product_uom(reservation.quantity),
+                uom=plan.uom,
+                lot=reservation.lot or plan.lot,
+                owner=plan.owner,
+                description=plan.description,
+                packaging=plan.packaging_id,
+                packaging_qty=await plan.packs_for(reservation.quantity),
+                source_location=reservation.location or location,
+                dest_location=plan.dest_location or self.dest_location,
+                reservation=reservation,
+            ))
+        await TransferLine.create(vals)
+        await self.fetch_related("lines")
+        return 1
 
-        Returns the lines created.
-        """
-        vals = await self._unreserved_line_vals(plan, quantity=quantity)
-        if not vals:
+    async def _unreserved_line_vals(self, plan):
+        """Operation rows for the whole demand of a plan on a transfer that does not reserve
+        (`_reserves_stock`) — a receipt, a return coming in, a `None`-policy type. Nothing is
+        held there, so a row is just the quantity to handle. Returned as values so
+        confirming a transfer creates every plan's rows in one call; nothing when the plan
+        already has rows."""
+
+        existing = [line for line in (self.lines or []) if line.transfer_plan_id == plan.id]
+        if existing:
             return []
-        return list(await get_model("TransferLine").create(vals))
-
-    async def _unreserved_line_vals(self, plan, quantity=None):
-        """The values of the lines `_create_unreserved_lines` writes, without writing them —
-        so confirming a transfer creates every plan's lines in one call."""
-
-        if quantity is None:
-            existing = [line for line in (self.lines or []) if line.transfer_plan_id == plan.id]
-            if existing:
-                return []
-            quantity = plan.quantity
+        quantity = plan.quantity
 
         await plan.fetch_related("uom")
         rounding = plan.uom.rounding if plan.uom else None
@@ -2237,11 +2192,9 @@ class Transfer(Model):
         if self.plans:
             await RecordList(self.plans).hydrate_calculated_fields(only_fields={"exploded_quantity", "shortfall", "reserved_quantity", "unreserved_quantity", "done_qty"})
 
-        # Dedicated ("To Order") plans are settled BEFORE the shortfall loop, because they
-        # never reach it: their lines carry the whole demand — unreserved, since at confirm
-        # the goods were still on order — so `shortfall` reads zero and the loop skips them.
-        # Which is why nothing ever reserved one, and why an Unreserve that deleted their
-        # lines was unrecoverable: both halves are here now.
+        # Dedicated ("To Order") plans are settled on their own terms: only their own supply
+        # landing (``supply_arrived``) or someone assigning them units (``caps``) reserves
+        # one — never the Reserve button or the sweep helping itself to free stock.
         dedicated_rebuilt = False
         for plan in self.plans or []:
             if (plan.quantity) <= 0 or not await self._plan_is_dedicated(plan):
@@ -2252,7 +2205,6 @@ class Transfer(Model):
                     dedicated_rebuilt = True
             elif supply_arrived:
                 newly_reserved += await self._reserve_dedicated_lines(plan)
-            elif await self._create_unreserved_lines(plan):
                 dedicated_rebuilt = True
         if dedicated_rebuilt:
             # The rebuild changed what the plans have been exploded into, and the loop below
@@ -2268,8 +2220,7 @@ class Transfer(Model):
             if caps is not None and plan.id not in caps:
                 continue
 
-            # Handled by the pass above, on its own terms — a dedicated plan's lines carry
-            # the whole demand unreserved, so it never has a shortfall to work from here.
+            # Handled by the pass above, on its own terms.
             if await self._plan_is_dedicated(plan):
                 continue
 
@@ -2315,82 +2266,57 @@ class Transfer(Model):
             if not reservations:
                 await self._note_lot_blocked_stock(plan, source_location, lot_blocked)
 
-            # This plan's rows that hold nothing and have had nothing picked. They ARE the
-            # demand this reservation just satisfied, so they are rebuilt from the answer
-            # rather than left beside it — one row was 1 unit awaiting stock, and reserving
-            # that unit added a second row instead of filling the first, showing two units
-            # for a demand of one.
+            # A row per reservation, as a confirmation makes them. What stays uncovered is
+            # not given a row: it remains on the plan, which reports it, and the next
+            # Reserve or sweep tries again.
             #
-            # Rebuilt, not filled in place: a reservation may cover only part of what a row
-            # was carrying, and a line holds at most one reservation — so 4 of 10 has to
-            # become a row of 4 and a row of 6, which no in-place edit of one row expresses.
-            # They carry nothing a user chose (a lot picked on one would have reserved it),
-            # so replacing them loses nothing.
-            waiting = [
-                line
-                for line in (self.lines or [])
-                if line.transfer_plan_id == plan.id
-                and not line.reservation_id
-                and not (line.done_qty)
-            ]
-
-            # Create lines for new reservations
+            # A row of this plan that holds nothing and has nothing picked — its lot was
+            # cleared, or it predates rows-for-held-stock — is the demand this reservation
+            # now covers. The first such row takes the first reservation, so the row the
+            # user was editing is the one that fills back in; any others give way rather
+            # than sitting beside the rows that hold the stock.
+            empty = []
+            if reservations:
+                empty = [
+                    line for line in (self.lines or [])
+                    if line.transfer_plan_id == plan.id and not line.reservation_id and not line.done_qty
+                ]
+                if len(empty) > 1:
+                    await TransferLine.delete(empty[1:])
             for reservation in reservations:
                 await reservation.fetch_related("stock_level", "lot", "location")
-                line_lot = reservation.lot or plan.lot
-                line_source_location = reservation.location or source_location
-
                 # Lines speak the plan's UoM; the reservation speaks the variant's.
                 line_qty = await plan.qty_from_product_uom(reservation.quantity)
-
-                if waiting:
-                    # Fill the row that was already waiting for this stock rather than
-                    # adding one beside it. The row is what the user has been looking at,
-                    # and a second one would show two units of work for one unit of demand.
+                line_lot = reservation.lot or plan.lot
+                line_source = reservation.location or source_location
+                if empty:
                     # Lot and reservation land in the same write, so the line's own lot sync
                     # sees them in agreement and leaves this claim alone.
-                    await waiting.pop(0).update(
+                    await empty.pop(0).update(
                         planned_qty=line_qty,
                         lot=line_lot,
-                        source_location=line_source_location,
+                        source_location=line_source,
                         reservation=reservation,
                     )
-                else:
-                    await TransferLine.create(
-                        transfer=self,
-                        transfer_plan=plan,
-                        product_variant=plan.product_variant,
-                        planned_qty=line_qty,
-                        uom=plan.uom,
-                        lot=line_lot,
-                        owner=plan.owner,
-                        description=plan.description,
-                        packaging=plan.packaging_id,
-                        packaging_qty=await plan.packs_for(reservation.quantity),
-                        source_location=line_source_location,
-                        dest_location=plan.dest_location or plan.transfer.dest_location,
-                        reservation=reservation,
-                    )
+                    empty = []
+                    continue
+                await TransferLine.create(
+                    transfer=self,
+                    transfer_plan=plan,
+                    product_variant=plan.product_variant,
+                    planned_qty=line_qty,
+                    uom=plan.uom,
+                    lot=line_lot,
+                    owner=plan.owner,
+                    description=plan.description,
+                    packaging=plan.packaging_id,
+                    packaging_qty=await plan.packs_for(reservation.quantity),
+                    source_location=line_source,
+                    dest_location=plan.dest_location or plan.transfer.dest_location,
+                    reservation=reservation,
+                )
             if reservations:
                 newly_reserved += 1
-                # Whatever is STILL unreserved keeps a row, so the grid goes on covering the
-                # whole demand — the rule `TransferPlan.explode` follows. Any waiting rows
-                # left over are collapsed into one carrying that balance: reserving 4 of a
-                # 10-unit row leaves 6 to wait, not a second empty 10.
-                await self.fetch_related("lines")
-                await plan.compute_line_totals()
-                outstanding = plan.unreserved_quantity
-                if waiting:
-                    keep, extra = waiting[0], waiting[1:]
-                    if extra:
-                        await TransferLine.delete(extra)
-                    if outstanding > 0:
-                        await keep.update(planned_qty=outstanding)
-                    else:
-                        await TransferLine.delete([keep])
-                    await self.fetch_related("lines")
-                else:
-                    await self._create_unreserved_lines(plan, quantity=outstanding)
 
         # Update state based on reservations
         await self._check_availability()
@@ -2638,17 +2564,13 @@ class Transfer(Model):
         return candidates[0]
 
     async def action_unreserve_stock(self):
-        """Release the stock this transfer holds — and keep its operation rows.
+        """Release the stock this transfer holds.
 
-        It used to DELETE every line, which was how "nothing is reserved" got said back
-        when a line only existed for stock that had been secured. Rows now exist for the
-        whole demand whether or not stock is behind them, so deleting them said something
-        else entirely: the same transfer showed one row reading 0/1 after confirmation and
-        no rows at all after Unreserve, for the identical state. It also threw away the only
-        rows a dedicated plan would ever get, leaving the transfer unpickable for good.
-
-        So the claim goes and the work stays. The screen after Unreserve is the screen after
-        confirmation with no stock, because it is the same situation.
+        A row on a transfer that reserves is a claim on stock, so with the claims gone the
+        rows go too — the demand stays on the plans, which now report nothing reserved,
+        and the screen is the one a confirmation shows when no stock was found: the same
+        situation. A row where something was already picked is the picker's record and
+        stays, holding nothing.
         """
         if self.state not in ["Waiting", "Ready"]:
             raise UserError("Can only unreserve stock for waiting or ready transfers.")
@@ -2665,14 +2587,17 @@ class Transfer(Model):
         # Release all reservations for this transfer
         await StockReservation.release_for_document("Transfer", self.id)
 
-        # The rows stay; what they were holding does not. The lot goes with the claim — it
-        # named the stock that particular reservation had secured, and that stock is back on
-        # the shelf for anyone. `reservation=None` first and in the same write, so the line's
-        # own lot sync sees the two already in agreement and does not try to re-reserve.
         lines = await TransferLine.filter(transfer=self).all()
+        if await self._reserves_stock():
+            unpicked = [line for line in lines if not line.done_qty]
+            if unpicked:
+                await TransferLine.delete(unpicked)
+            lines = [line for line in lines if line.done_qty]
+        # What stays holds nothing. Its lot stays: on a picked row it names what was picked,
+        # and on a transfer that does not reserve it was the user's own choice.
         for line in lines:
-            if line.reservation_id or line.lot_id:
-                await line.update(reservation=None, lot=None)
+            if line.reservation_id:
+                await line.update(reservation=None)
 
         # Set state to Waiting (no reservations) — the full demand is now a shortfall,
         # so the Reserve button should reappear.
@@ -2826,47 +2751,55 @@ class Transfer(Model):
         if await self._return_is_capped():
             await self._assert_return_within_original(await self._moved_by_key())
 
-        # Consume reservations for validated quantities
-        await self._consume_reservations()
+        # Everything from here is this validation's own consequence — reservations consumed,
+        # moves, stock levels, cost layers and the ledger, putaway rules, the backorder, the
+        # chained transfers and route triggers — the same trusted cascade confirming
+        # elevates. The guards above, and the write that marks it Done, stay ACL-plain.
+        # Without it the Picker role, which the barcode scanner is built for and which holds
+        # only the transfer itself, could not receive or ship anything.
+        with elevate():
+            # Consume reservations for validated quantities
+            await self._consume_reservations()
 
-        # Record moves (creates TransferMove, updates StockLevels, CostLayers, StockLedger).
-        # The date is on the record from here on, so whatever prices the moves (a purchase's
-        # exchange rate) reads the day the goods arrived.
-        self.effective_date = when
-        # Stock-level writes refresh the reorder flags of what they touch; for a transfer
-        # that is once for all its moves, not after each one.
-        StockLevel = get_model("StockLevel")
-        reorder_token = StockLevel.hold_reorder_refresh()
-        try:
-            await self._record_moves(when)
-        except BaseException:
-            await StockLevel.release_reorder_refresh(reorder_token, refresh=False)
-            raise
-        await StockLevel.release_reorder_refresh(reorder_token)
+            # Record moves (creates TransferMove, updates StockLevels, CostLayers, StockLedger).
+            # The date is on the record from here on, so whatever prices the moves (a purchase's
+            # exchange rate) reads the day the goods arrived.
+            self.effective_date = when
+            # Stock-level writes refresh the reorder flags of what they touch; for a transfer
+            # that is once for all its moves, not after each one.
+            StockLevel = get_model("StockLevel")
+            reorder_token = StockLevel.hold_reorder_refresh()
+            try:
+                await self._record_moves(when)
+            except BaseException:
+                await StockLevel.release_reorder_refresh(reorder_token, refresh=False)
+                raise
+            await StockLevel.release_reorder_refresh(reorder_token)
 
-        # Create the backorder unless the policy forbids it or the user declined.
-        # "Always" ignores any create_backorder decision; "Ask" honours it (default
-        # True for the skip_validate_wizard / programmatic path).
-        created_backorder = False
-        if is_partial and policy != "Never":
-            create_bo = True if policy == "Always" else self.ctx.get("create_backorder", True)
-            if create_bo:
-                await self._create_backorder()
-                created_backorder = True
-        if is_partial and not created_backorder:
-            # The balance is dropped, not carried — so is what was held for it. Without this
-            # a Done transfer kept those units reserved forever: "No Backorder", a Never
-            # policy (dropship) and a manufacturing order's component pick all left stock
-            # looking spoken for by a document that would never move it. (The backorder
-            # path releases the same reservations before re-reserving them for its copy.)
-            await get_model("StockReservation").release_for_document("Transfer", self.id)
+            # Create the backorder unless the policy forbids it or the user declined.
+            # "Always" ignores any create_backorder decision; "Ask" honours it (default
+            # True for the skip_validate_wizard / programmatic path).
+            created_backorder = False
+            if is_partial and policy != "Never":
+                create_bo = True if policy == "Always" else self.ctx.get("create_backorder", True)
+                if create_bo:
+                    await self._create_backorder()
+                    created_backorder = True
+            if is_partial and not created_backorder:
+                # The balance is dropped, not carried — so is what was held for it. Without this
+                # a Done transfer kept those units reserved forever: "No Backorder", a Never
+                # policy (dropship) and a manufacturing order's component pick all left stock
+                # looking spoken for by a document that would never move it. (The backorder
+                # path releases the same reservations before re-reserving them for its copy.)
+                await get_model("StockReservation").release_for_document("Transfer", self.id)
 
-        # Update chain transfers
-        await self._update_chain_transfers()
+            # Update chain transfers
+            await self._update_chain_transfers()
 
-        # Check for Push-trigger route steps (automatic downstream transfers)
-        await self._check_route_triggers("Push")
+            # Check for Push-trigger route steps (automatic downstream transfers)
+            await self._check_route_triggers("Push")
 
+        # Marking it Done is the user's own act, and stays under their rights.
         self.state = "Done"
         self.effective_date = when
         await self.save()
@@ -3207,10 +3140,8 @@ class Transfer(Model):
         So it must ask exactly what `TransferValidateWizard.action_mark_all_done` asks —
         `_holds_reserved_stock`, of the LINE — because the two answers differ:
 
-        * A transfer that reserves has its unreserved demand SKIPPED by Mark All Done (it
-          will not tell a warehouse to ship goods it does not have), so what is not held is
-          the remainder. Every unit has a row now, so counting rows would always say
-          "nothing outstanding".
+        * A transfer that reserves has rows only for stock held, and Mark All Done ships
+          those; what is not held is the remainder.
         * A transfer that reserves nothing — a receipt, a return, a `None`-policy type —
           has every line filled, and the only remainder is demand with no line at all.
           Asking what is HELD there called a fully-received receipt partial: nothing on it
@@ -3219,8 +3150,7 @@ class Transfer(Model):
           and found none outstanding — but the user was told otherwise.)
         """
         await self.fetch_related("plans", "lines", "transfer_type")
-        lines = list(self.lines or [])
-        reserves = lines[0]._holds_reserved_stock(self) if lines else False
+        reserves = await self._reserves_stock()
         # One query for every plan, not one per plan: `compute_line_totals` derives all three
         # values for a whole recordset in a single aggregate, which is the entire reason it is
         # written that way. Called row-by-row it issued one round trip per line.
@@ -3927,6 +3857,7 @@ class Transfer(Model):
         Transfers in 'In Progress' state cannot be cancelled because they may have
         partially processed stock moves that cannot be cleanly rolled back.
         """
+        await self._queue_replenishment_refresh()
         if self.state == "Cancelled":
             return  # Idempotent: the cascades below can reach the same leg twice.
         if self.state == "Done":
@@ -4229,6 +4160,7 @@ class Transfer(Model):
 
     async def action_draft(self):
         """Reset to draft."""
+        await self._queue_replenishment_refresh()
         if self.state not in ["Cancelled"]:
             raise UserError("Only cancelled transfers can be reset to draft.")
 

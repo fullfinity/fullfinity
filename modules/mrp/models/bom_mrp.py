@@ -41,6 +41,15 @@ class BomMrp(Model):
         clone=True,
     )
 
+    async def _rescale_for_unit(self, per_new):
+        """An operation's Duration per Unit is per one unit OF THE BILL, so a bill moved from
+        Units to Dozens takes twelve times as long per unit — its setup and cleanup, once per
+        run, are unchanged."""
+        await super()._rescale_for_unit(per_new)
+        for operation in await get_model("BomOperation").filter(bom=self.id).all():
+            if operation.duration_per_unit:
+                await operation.update(duration_per_unit=operation.duration_per_unit * per_new)
+
     async def find_production_bom(cls, product, product_variant=None, **kwargs):
         """The BoM this product is MADE from — in-house or by a subcontractor.
 

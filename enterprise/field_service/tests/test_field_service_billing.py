@@ -10,7 +10,7 @@
 """
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.base import get_model, get_user_company, UserError
+from fullfinity.engine.base import company_today, get_model, get_user_company, UserError
 
 
 class TestFieldServiceBilling(TestCase):
@@ -72,6 +72,19 @@ class TestFieldServiceBilling(TestCase):
         self.assertEqual(len(product_lines), 1)
         self.assertAlmostEqual(product_lines[0].discount, 25.0, places=2)
         self.assertAlmostEqual(product_lines[0].subtotal, 75.0, places=2)
+
+    async def test_the_invoice_is_dated_the_companys_day(self):
+        """The invoice carries the job's company's date, not the server's — `move_clock`
+        moves only the company's clock, so a server-date read shows as a mismatch."""
+        order = await self._order()
+        await self._line(order)
+        order = await self._done(order)
+        with self.move_clock(days=40):
+            expected = await company_today(order.company_id)
+            await order.action_create_invoice()
+        ids = await order._invoice_ids()
+        invoice = await get_model("FinancialDocument").filter(id=list(ids)[0]).first()
+        self.assertEqual(invoice.date, expected)
 
     async def test_second_create_invoice_does_not_bill_a_draft_again(self):
         order = await self._order()

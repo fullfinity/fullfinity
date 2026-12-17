@@ -474,14 +474,17 @@ class OnlinePaymentController(Controller):
                     "Transaction %s: could not record the %s the gateway confirmed; "
                     "left for the webhook or reconciliation", txn_ref, status)
                 status = "pending"
-        elif status == "failed":
+        elif status in ("failed", "cancelled"):
             # The gateway's own answer, but reached through the payer's browser: it may end
             # an attempt still in flight, and must not reverse one already recorded — that
-            # is the webhook's and the sweep's to do.
+            # is the webhook's and the sweep's to do. A cancellation is recorded here as a
+            # decline is: left to the webhook alone, a late event from before it could leave
+            # the attempt Pending with nothing to put it right (fullfinity/fullfinity#453).
             if not await transaction.record_payer_abandoned(
-                status="failed", error_message=result.get("error_message"), raw_response=params,
+                status=status, error_message=result.get("error_message"), raw_response=params,
             ):
-                status = "pending"
+                # Already recorded: the webhook got there first, and its answer stands.
+                status = "cancelled" if transaction.state == "Cancelled" else "pending"
 
         # Report what actually happened. Every non-settling status used to read as
         # "success", so a declined card and a still-unconfirmed intent both sent the
@@ -491,6 +494,7 @@ class OnlinePaymentController(Controller):
             "authorized": "authorized" if holding else "pending",
             "settling": "submitted",
             "failed": "failed",
+            "cancelled": "cancelled",
             "unverified": "unverified",
         }.get(status, "pending")
 
@@ -515,6 +519,11 @@ class OnlinePaymentController(Controller):
                 result.get("error_message") or t("The payment could not be processed."),
                 "red",
             ),
+            "cancelled": (
+                t("Payment Cancelled"),
+                t("The payment was cancelled. Nothing was charged."),
+                "orange",
+            ),
             "unverified": (
                 t("Payment Not Confirmed"),
                 t("We could not confirm this payment with the payment provider. If you were "
@@ -538,6 +547,8 @@ class OnlinePaymentController(Controller):
 
         if outcome in ("failed", "unverified"):
             return self._payment_plain_page(t(title), msg, 400)
+        if outcome == "cancelled":
+            return self._payment_plain_page(t("Payment Cancelled"), t("Your payment was cancelled."))
         if outcome == "pending":
             return self._payment_plain_page(
                 t("Payment Pending"),

@@ -173,6 +173,26 @@ class DeferredCogsForwardTest(DeferredCogsBase):
         self.assertAlmostEqual(await self._balance(self.cogs), 30.0, places=2)
         self.assertAlmostEqual(await self._balance(self.deferred), 0.0, places=2)
 
+    async def test_recognition_on_delivery_is_dated_by_the_company_day(self):
+        """Cost recognized when the goods ship after the invoice is dated by the company's
+        day, not the server's — the moved clock is the company's only, so a server date would
+        not follow it and the cost would land in another period than the books show."""
+        from datetime import date
+
+        from fullfinity.engine.base import company_today
+
+        order = await self._order(qty=2, policy="Ordered Quantities")
+        await self._invoice(order)
+        with self.move_clock(days=3):
+            await self._deliver(order)
+            today = await company_today(self.company.id)
+        self.assertNotEqual(today, date.today())
+        entries = await get_model("JournalEntry").filter(
+            journal=self.inv_journal.id, reference__startswith="DCOGS-"
+        ).all()
+        self.assertTrue(entries)
+        self.assertEqual({entry.date for entry in entries}, {today})
+
     async def test_partial_invoice_recognizes_only_invoiced_portion(self):
         order = await self._order(qty=10, policy="Delivered Quantities")
         await self._deliver(order, qty=10)  # deliver all 10 → Deferred COGS 100

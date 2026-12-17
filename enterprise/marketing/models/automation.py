@@ -779,7 +779,7 @@ class Automation(Model):
                 "The step “{step}” needs an activity type and someone to assign it to.",
                 step=step.name or step.step_type,
             ))
-        from datetime import date, timedelta
+        from datetime import timedelta
         Activity = get_model("Activity")
         await Activity.create(
             name=step.activity_summary or (step.name or t("Follow up")),
@@ -787,7 +787,7 @@ class Automation(Model):
             assigned_to=step.assigned_to_id,
             model=(await self._target_model_name()),
             record=record.id,
-            deadline=date.today() + timedelta(days=step.activity_deadline_days),
+            deadline=await company_today(self.company_id) + timedelta(days=step.activity_deadline_days),
         )
 
     async def _create_lead(self, step, participant, record):

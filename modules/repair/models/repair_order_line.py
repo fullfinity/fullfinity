@@ -129,7 +129,7 @@ class RepairOrderLine(Model):
         description="Lot/Serial",
         on_delete="SET NULL",
         hint="Lot or serial of the part, for tracked products.",
-        filter="Q(product=product_variant__product)",
+        filter="Q(product__variants=product_variant)",
     )
 
     unit_price = Monetary(

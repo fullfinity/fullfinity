@@ -1,6 +1,5 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
-from datetime import date
 
 from fullfinity.engine.base import *
 
@@ -101,8 +100,10 @@ class BomPlm(Model):
         passed it is history, so it is retired exactly as an immediate apply retires it:
         Superseded, and archived out of the bill-of-materials list. Only a revision that a
         newer one replaced — an end date set by hand on a standalone bill is left alone."""
-        today = date.today()
-        ended = await cls.filter(active=True, revision_state="Active", effective_to__lt=today).all()
+        # Each bill is judged on its own company's day.
+        ended = await cls.filter(
+            Q(active=True) & Q(revision_state="Active") & Q(effective_to__lt=D("today"))
+        ).all()
         if not ended:
             return 0
         replaced = {
@@ -152,7 +153,7 @@ class BomPlm(Model):
 
         # Keep only revisions effective on the date; fall back to the pool if none
         # are, so resolution never returns nothing just because of effectivity.
-        check_date = on_date or date.today()
+        check_date = on_date or await company_today()
         effective = [b for b in pool if _bom_is_effective(b, check_date)]
         pool = effective or pool
 

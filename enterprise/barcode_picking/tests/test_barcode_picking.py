@@ -145,9 +145,49 @@ class TestUiAndValidate(BarcodePickingTestBase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["state"], "Done")
 
+    async def test_a_picker_validates_a_receipt(self):
+        """The Picker role is the scanner's own: scanning a receipt and validating it must
+        work for someone who holds nothing else. (Validation read the putaway rules as the
+        picker, who cannot see them, so a pure picker could not receive anything.)"""
+        transfer, variant, line = await self._transfer_with_line(barcode="20250023", planned=2)
+        async with self.act_as_role("barcode_picking_operator_group"):
+            await self.bp.scan(transfer.id, "20250023")
+            await self.bp.scan(transfer.id, "20250023")
+            result = await self.bp.ui_validate(transfer.id)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["state"], "Done")
+
+    async def test_a_picker_validates_a_delivery(self):
+        """...and ship: a delivery reserves stock and draws it down, all as the picker."""
+        delivery_type = await get_model("TransferType").filter(move_type="Delivery").first()
+        customer = await get_model("Location").filter(location_type="Customer").first()
+        if not (self.warehouse and delivery_type and customer):
+            self.skipTest("missing warehouse / delivery type / customer location fixture")
+        await self.warehouse.fetch_related("location_stock")
+        stock = self.warehouse.location_stock
+        product = await get_model("Product").create(name="Scan 20250024", track_inventory=True)
+        variant = await get_model("ProductVariant").filter(product=product.id).first()
+        await variant.update(barcode="20250024")
+        await get_model("StockLevel").create(product_variant=variant.id, location=stock.id, quantity=5)
+        transfer = await get_model("Transfer").create(
+            transfer_type=delivery_type.id, warehouse=self.warehouse.id,
+            source_location=stock.id, dest_location=customer.id,
+        )
+        await get_model("TransferPlan").create(transfer=transfer.id, product_variant=variant.id, quantity=2)
+        await transfer.action_confirm()
+
+        async with self.act_as_role("barcode_picking_operator_group"):
+            await self.bp.scan(transfer.id, "20250024")
+            await self.bp.scan(transfer.id, "20250024")
+            result = await self.bp.ui_validate(transfer.id)
+        self.assertEqual(result["state"], "Done")
+        level = await get_model("StockLevel").filter(product_variant=variant.id, location=stock.id).first()
+        self.assertAlmostEqual(level.quantity, 3.0, places=2)
+
     async def test_validate_stopped_by_a_step_is_not_reported_as_done(self):
-        """When validation answers with a screen instead of moving the goods (a quality
-        inspection at a control location), the scanner must not say "Transfer validated"."""
+        """When validation answers with a screen the scanner has no answer for, the scanner
+        must not say "Transfer validated". (A quality inspection has its own screen once the
+        quality bridge is installed — see barcode_picking_quality.)"""
         from fullfinity.engine.base import UserError
 
         transfer, variant, line = await self._transfer_with_line(barcode="20250022", planned=1)
@@ -156,7 +196,7 @@ class TestUiAndValidate(BarcodePickingTestBase):
         original = Transfer.action_validate
 
         async def gated(self_):
-            return {"type": "wizard", "model": "QualityCheckWizard", "title": "Quality Inspection"}
+            return {"type": "wizard", "model": "SomeOtherWizard", "title": "Some Step"}
 
         Transfer.action_validate = gated
         try:
@@ -351,9 +391,85 @@ class TestInventoryCount(BarcodePickingTestBase):
         self.assertEqual(res["line"]["counted_qty"], 1)
         self.assertEqual(res["line"]["expected_qty"], 0)
 
+    async def test_progress_counts_lines_someone_counted(self):
+        """A sheet pre-filled with current stock starts every line above zero; progress
+        counts the lines someone has counted, not the ones that hold a quantity."""
+        count, _, line = await self._count_with_line(barcode="20270064", expected=5)
+        # Pre-filled as Start does it: the expected figure given alongside, so not a count.
+        await line.update(counted_qty=5, expected_qty=5)
+        opened = await self.bp.ui_count(count.id)
+        self.assertEqual(opened["progress"]["lines_counted"], 0)
+        res = await self.bp.count_scan(count.id, "20270064")
+        self.assertTrue(res["ok"], res.get("message"))
+        self.assertEqual(res["progress"]["lines_counted"], 1)
+
     async def test_count_not_in_progress_rejected(self):
         count, _, _ = await self._count_with_line(barcode="20270063", state="Draft")
         res = await self.bp.count_scan(count.id, "20270063")
+        self.assertFalse(res["ok"])
+
+
+class TestCycleCountByScan(BarcodePickingTestBase):
+    """A cycle count on the scanner: scan the bin, then what is in it, counted blind."""
+
+    async def _cycle_count(self, barcode):
+        if not self.warehouse:
+            self.skipTest("missing warehouse fixture")
+        await self.warehouse.fetch_related("location_stock")
+        Location = get_model("Location")
+        self.bin = (await Location.create(
+            name=f"Bin {barcode}", parent=self.warehouse.location_stock.id,
+            location_type="Storage", barcode=f"LOC{barcode}",
+        ))[0]
+        product = await get_model("Product").create(name=f"Cycle {barcode}", track_inventory=True)
+        variant = await get_model("ProductVariant").filter(product=product.id).first()
+        await variant.update(barcode=barcode)
+        supplier = await Location.filter(location_type="Supplier").first()
+        await get_model("TransferMove").record(
+            product_variant=variant, quantity=4, source_location=supplier,
+            dest_location=self.bin, move_type="Receipt", unit_cost=1.0, origin="TEST",
+        )
+        count = (await get_model("InventoryCount").create(
+            name=f"Cycle {barcode}", location=self.warehouse.location_stock.id,
+            count_type="Cycle", bins=[["link", [self.bin.id]]], include_zero_stock=False,
+        ))[0]
+        await count.action_start()
+        return count, variant
+
+    async def test_scan_the_bin_then_count_blind(self):
+        count, variant = await self._cycle_count("20270071")
+        shown = await self.bp.ui_count(count.id)
+        self.assertTrue(shown["blind"])
+        self.assertIsNone(shown["lines"][0]["expected_qty"])
+
+        at = await self.bp.count_scan(count.id, f"LOC20270071")
+        self.assertTrue(at["ok"], at.get("message"))
+        self.assertEqual(at["bin"]["id"], self.bin.id)
+        res = await self.bp.count_scan(count.id, "20270071", bin_id=self.bin.id)
+        self.assertEqual((res["line"]["bin_id"], res["line"]["counted_qty"]), (self.bin.id, 1))
+        self.assertIsNone(res["line"]["expected_qty"])
+
+    async def test_a_mismatch_stays_on_the_count_and_the_recount_starts_from_zero(self):
+        count, variant = await self._cycle_count("20270072")
+        await self.bp.count_scan(count.id, "20270072", bin_id=self.bin.id)  # 1 of 4
+        outcome = await self.bp.ui_validate_count(count.id)
+        self.assertFalse(outcome["ok"])
+        self.assertEqual(outcome["state"], "In Progress")
+
+        res = await self.bp.count_scan(count.id, "20270072", bin_id=self.bin.id)
+        self.assertEqual(res["line"]["counted_qty"], 1)  # restarted, not 2
+        self.assertFalse(res["line"]["needs_recount"])
+
+        typed = await self.bp.count_set(count.id, res["line"]["id"], 4)
+        self.assertEqual(typed["line"]["counted_qty"], 4)
+        self.assertTrue((await self.bp.ui_validate_count(count.id))["ok"])
+
+    async def test_a_bin_off_the_count_is_refused(self):
+        count, _ = await self._cycle_count("20270073")
+        other = (await get_model("Location").create(
+            name="Elsewhere 20270073", location_type="Storage", barcode="LOCX20270073",
+        ))[0]
+        res = await self.bp.count_scan(count.id, "LOCX20270073")
         self.assertFalse(res["ok"])
 
 

@@ -1498,9 +1498,8 @@ class TestDedicatedDeliveryLifecycle(TestOnOrderBuyProcurement):
     """A "To Order" delivery has to survive Unreserve and be held when its supply lands.
 
     Its plan is deliberately never served from free stock, and that skip used to be the
-    ONLY thing `reserve_available_stock` did for it — so it could neither be rebuilt after
-    Unreserve deleted its lines, nor reserved when the goods it caused to be ordered
-    arrived. The Reservations tab promised the second in words ("will be reserved
+    ONLY thing `reserve_available_stock` did for it — so it was never reserved when the
+    goods it caused to be ordered arrived. The Reservations tab promised the second in words ("will be reserved
     automatically once the supply arrives — no action needed") while nothing implemented it.
     """
 
@@ -1543,19 +1542,18 @@ class TestDedicatedDeliveryLifecycle(TestOnOrderBuyProcurement):
     async def _lines(self, transfer):
         return await get_model("TransferLine").filter(transfer=transfer.id).all()
 
-    async def test_confirm_creates_an_unreserved_line_and_stays_waiting(self):
-        """The baseline, and the screen that started this: a To Order delivery gets its
-        operation row, holds nothing, and must say so.
+    async def test_confirm_holds_nothing_and_stays_waiting(self):
+        """The baseline: a To Order delivery holds nothing at confirm, so it has no rows to
+        pick, keeps its demand, and says it is waiting.
 
         It used to read READY over a row holding nothing, because coverage was counted from
         rows rather than from reservations."""
         await self._stock(50)
         transfer = await self._dedicated_delivery(10)
 
-        lines = await self._lines(transfer)
-        self.assertEqual(len(lines), 1)
-        self.assertAlmostEqual(lines[0].planned_qty, 10, places=2)
-        self.assertIsNone(lines[0].reservation_id, "free stock is not taken for a To Order plan")
+        self.assertEqual(await self._lines(transfer), [], "free stock is not taken for a To Order plan")
+        plan = await get_model("TransferPlan").filter(transfer=transfer.id).first()
+        self.assertAlmostEqual(plan.quantity, 10, places=2)
         self.assertEqual(transfer.state, "Waiting", "nothing is held, so it is not ready to pick")
         self.assertFalse(transfer.is_fully_reserved)
 
@@ -1566,40 +1564,34 @@ class TestDedicatedDeliveryLifecycle(TestOnOrderBuyProcurement):
 
         await transfer.reserve_available_stock()
 
-        lines = await self._lines(transfer)
-        self.assertEqual(len(lines), 1)
-        self.assertIsNone(lines[0].reservation_id)
+        self.assertEqual(await self._lines(transfer), [])
 
-    async def test_unreserve_keeps_the_row(self):
-        """Unreserve releases the claim and leaves the work. On a dedicated plan there was
-        never a claim to release, so the row simply stays as it was."""
+    async def test_unreserve_keeps_the_demand(self):
+        """On a dedicated plan there was never a claim to release: Unreserve changes
+        nothing, and the demand still waits for its own supply."""
         await self._stock(50)
         transfer = await self._dedicated_delivery(10)
 
         await transfer.action_unreserve_stock()
 
-        lines = await self._lines(transfer)
-        self.assertEqual(len(lines), 1, "the demand still has to move, so it still has a row")
-        self.assertAlmostEqual(lines[0].planned_qty, 10, places=2)
-        self.assertIsNone(lines[0].reservation_id)
+        self.assertEqual(await self._lines(transfer), [])
+        plan = await get_model("TransferPlan").filter(transfer=transfer.id).first()
+        self.assertAlmostEqual(plan.quantity, 10, places=2)
 
-    async def test_reserve_rebuilds_lines_that_went_missing(self):
-        """The safety net. Unreserve no longer deletes rows, but transfers stranded by the
-        version that did — plans, no lines, nothing able to make them again for a dedicated
-        plan — must still be recoverable."""
-        TransferLine = get_model("TransferLine")
+    async def test_supply_landing_after_unreserve_is_still_held(self):
+        """Nothing about a dedicated plan depends on rows that may have gone: when its own
+        supply lands, it is reserved and given its rows from the demand."""
         await self._stock(50)
         transfer = await self._dedicated_delivery(10)
-        await TransferLine.delete(await self._lines(transfer))
-        self.assertEqual(len(await self._lines(transfer)), 0)
+        await transfer.action_unreserve_stock()
 
         transfer = await get_model("Transfer").filter(id=transfer.id).first()
-        await transfer.reserve_available_stock()
+        await transfer.reserve_available_stock(supply_arrived=True)
 
         lines = await self._lines(transfer)
-        self.assertEqual(len(lines), 1, "Reserve rebuilds the operation row")
+        self.assertEqual(len(lines), 1)
         self.assertAlmostEqual(lines[0].planned_qty, 10, places=2)
-        self.assertIsNone(lines[0].reservation_id, "rebuilt, still not served from free stock")
+        self.assertIsNotNone(lines[0].reservation_id)
 
     async def test_arriving_supply_reserves_the_waiting_delivery(self):
         """What the tab has always promised. `supply_arrived` is set by the release paths
@@ -1616,21 +1608,19 @@ class TestDedicatedDeliveryLifecycle(TestOnOrderBuyProcurement):
         self.assertAlmostEqual(line.reservation.quantity, 10, places=2)
         self.assertEqual(line.reservation.state, "Reserved")
 
-        # The badge follows the stock, not the row: the same row that read Waiting a moment
-        # ago now reads Ready, and nothing appeared or disappeared to say so.
+        # The badge follows the stock: what held nothing a moment ago now holds it all.
         transfer = await get_model("Transfer").filter(id=transfer.id).first()
         await transfer._check_availability()
         self.assertEqual(transfer.state, "Ready")
 
     async def test_arrival_holds_nothing_when_the_goods_are_not_there_yet(self):
-        """A partial receipt, or a sweep that fires early: the line keeps its quantity and
-        stays unreserved rather than shrinking to what happens to be on the shelf."""
+        """A partial receipt, or a sweep that fires early: nothing is on the shelf, so
+        nothing is held and no row appears — the demand keeps its full quantity."""
         transfer = await self._dedicated_delivery(10)
 
         await transfer.reserve_available_stock(supply_arrived=True)
 
-        lines = await self._lines(transfer)
-        self.assertEqual(len(lines), 1)
-        self.assertAlmostEqual(lines[0].planned_qty, 10, places=2)
-        self.assertIsNone(lines[0].reservation_id)
+        self.assertEqual(await self._lines(transfer), [])
+        plan = await get_model("TransferPlan").filter(transfer=transfer.id).first()
+        self.assertAlmostEqual(plan.quantity, 10, places=2)
 

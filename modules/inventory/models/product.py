@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 import math
+from collections import defaultdict
+from datetime import timedelta
 
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.action_builder import get_action
+from fullfinity.engine.currency_convert import amount_in
 
 from ._procurement import DEMAND_DRIVEN_TRIGGERS
 
@@ -33,6 +36,22 @@ class ProductInventory(Model):
         "It is never stocked itself — to stock a pre-assembled bundle, manufacture it "
         "instead. Give it a bill of materials to say what it contains.",
         store=True,
+    )
+
+    # Cycle counting. How often a product's stock is counted follows how much it matters:
+    # its value moved and how often it is picked. The group is CALCULATED
+    # (`classify_for_cycle_counting`), never typed, so it cannot go stale the way a hand-kept
+    # one does — and it is not on the product form: nothing there is the user's to fill in.
+    # Where it shows is where counting happens (each count line records it, and the
+    # overview's accuracy is split by it). Plain names, not the trade's "A/B/C classes".
+    count_group = Selection(
+        choices=["Top", "Regular", "Slow"],
+        default="Slow",
+        readonly=True,
+        description="Counting Group",
+        hint="Calculated weekly from the last 12 months, by the value shipped or consumed and "
+        "by how often the product is picked; a product takes the better of the two. Top "
+        "products are counted most often.",
     )
 
     bom_count = Integer(
@@ -810,7 +829,7 @@ class ProductInventory(Model):
                 continue
 
             # Use database aggregation for on-hand quantity
-            total_on_hand = await StockLevel.filter(product_variant__in=variant_ids).sum("quantity") or 0
+            total_on_hand = await StockLevel.physical(product_variant__in=variant_ids).sum("quantity") or 0
 
             # Query StockReservation directly (reserved_quantity is computed, not stored)
             reserved_total = (
@@ -1000,3 +1019,74 @@ class ProductInventory(Model):
             identifier="transfer_action",
             global_filter=f"Q(id__in={list(transfer_ids)})",
         )
+
+
+    async def classify_for_cycle_counting(cls):
+        """Put every stocked product in its counting group, from the last 12 months.
+
+        Two rankings, and a product takes the better group of the two:
+
+        - **Value** — stock leaving a shelf for a customer or for production, at the cost the
+          move carried. Expensive mistakes are found sooner.
+        - **Picks** — how many times it left a shelf. A product handled often is where
+          miscounts and misplacements happen, and this ranking needs no costs at all, so a
+          business that never entered them still gets a real one.
+
+        In each, the products making up the first 80% of the total are Top, the next 15%
+        Regular, the rest Slow — including products nothing consumed. Less than a year of
+        history is ranked on what there is. Each company's moves are in its own currency, so
+        values are put in one currency first; the ranking only needs them comparable.
+        """
+        if not await get_model("Configuration").get_config("inventory_cycle_counting"):
+            return
+        TransferMove = get_model("TransferMove")
+        since = utc_now() - timedelta(days=365)
+        with elevate():
+            rows = await TransferMove.filter(
+                move_date__gte=since,
+                location_from__location_type="Storage",
+                location_to__location_type__in=["Customer", "Production"],
+            ).order_by().annotate(value=Sum("total_cost"), picks=Count("id")).group_by(
+                "product_variant__product__id", "currency__id",
+            ).all()
+            by_currency = defaultdict(float)
+            for row in rows:
+                by_currency[row["currency__id"]] += abs(row["value"] or 0)
+            target = max(by_currency, key=by_currency.get) if by_currency else None
+            value, picks = defaultdict(float), defaultdict(int)
+            for row in rows:
+                product_id = row["product_variant__product__id"]
+                amount = abs(row["value"] or 0)
+                if row["currency__id"] != target and amount:
+                    amount = await amount_in(amount, row["currency__id"], target, required=False)
+                value[product_id] += amount or 0
+                picks[product_id] += row["picks"] or 0
+
+            def ranked(measure):
+                groups, running = {}, 0.0
+                total = sum(measure.values())
+                for product_id, amount in sorted(measure.items(), key=lambda item: (-item[1], item[0])):
+                    if amount <= 0 or not total:
+                        break
+                    share_before = running / total
+                    running += amount
+                    if share_before < 0.80:
+                        groups[product_id] = "Top"
+                    elif share_before < 0.95:
+                        groups[product_id] = "Regular"
+                return groups
+
+            order = ["Top", "Regular", "Slow"]
+            by_value, by_picks = ranked(value), ranked(picks)
+            members = {"Top": [], "Regular": []}
+            for product_id in set(by_value) | set(by_picks):
+                better = min(by_value.get(product_id, "Slow"), by_picks.get(product_id, "Slow"), key=order.index)
+                if better in members:
+                    members[better].append(product_id)
+            ranked_ids = members["Top"] + members["Regular"]
+            await cls.filter(
+                track_inventory=True, id__nin=ranked_ids or [0], count_group__neq="Slow",
+            ).update(count_group="Slow")
+            for name, ids in members.items():
+                if ids:
+                    await cls.filter(id__in=ids, count_group__neq=name).update(count_group=name)

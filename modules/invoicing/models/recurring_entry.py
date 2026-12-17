@@ -649,10 +649,9 @@ class RecurringEntry(Model):
         next run retries the same date instead of raising a duplicate draft beside the
         first; and it stops that schedule only, never the others.
         """
-        # Each schedule is due on its own company's day. Fetch everything due by the latest
-        # "today" anywhere (UTC + 1 day covers every zone), then hold each to its company's.
-        horizon = (utc_now() + timedelta(days=1)).date()
-        due = await cls.filter(Q(state="Active") & Q(next_date__lte=horizon)).all()
+        # Each schedule is due on its own company's day — `D("today")` judges every row on
+        # its company's calendar — and the loop below holds each to that same day.
+        due = await cls.filter(Q(state="Active") & Q(next_date__lte=D("today"))).all()
 
         for rec_id in [rec.id for rec in due]:
             # Generous bound on one run's catch-up — a daily schedule years behind.

@@ -19,8 +19,6 @@ The rates are shipped data (`data/eu_vat_rates.yaml`), sourced from the Commissi
 published table; a change in law ships as a new dated row.
 """
 
-from datetime import date
-
 from fullfinity.engine.base import *
 
 
@@ -96,8 +94,9 @@ class EuVatRate(Model):
             record.name = f"{country} {record.tier} {record.rate:g}%"
 
     async def rate_in_force(cls, country_id, tier, on=None):
-        """The row of `country_id`'s `tier` in force on `on` (today when omitted), or None."""
-        on = on or date.today()
+        """The row of `country_id`'s `tier` in force on `on` (the acted-for company's today when
+        omitted), or None."""
+        on = on or await company_today()
         return await (
             cls.filter(
                 Q(country=country_id) & Q(tier=tier) & Q(date_from__lte=on)

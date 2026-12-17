@@ -97,7 +97,7 @@ class TestNoteVisibilityGate(HelpdeskPortalBase):
         got the full thread, notes included. That made the portal render path show two
         different conversations depending on the reader, and the internal one was the
         customer's page with private material spliced into it. An agent who wants the notes
-        has the ticket's own chatter in the backend; what the portal URL shows is what the
+        has the ticket's own messages in the backend; what the portal URL shows is what the
         customer sees, which is also the only version safe to put on a screen the customer
         might be looking at.
         """

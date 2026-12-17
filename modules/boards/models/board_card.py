@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
-from datetime import date
 
 
 class BoardCard(Model):
@@ -72,8 +71,14 @@ class BoardCard(Model):
 
     @Model.calculate("due_date", "column", "column__is_done")
     async def compute_is_overdue(self):
-        today = date.today()
+        # Overdue by the board's company's day, not the server's.
+        await self.fetch_related("board")
+        todays = {}
         for record in self:
+            company_id = record.board.company_id if record.board else None
+            if company_id not in todays:
+                todays[company_id] = await company_today(company_id)
+            today = todays[company_id]
             done = bool(record.column and record.column.is_done)
             record.is_overdue = bool(record.due_date and record.due_date < today and not done)
 

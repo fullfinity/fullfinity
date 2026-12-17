@@ -214,6 +214,25 @@
   - - set
     - - replenishment_rule_list_view
       - replenishment_rule_form_view
+- depends: replenishment_views
+  data_type: WindowAction
+  name: Replenishment
+  identifier: replenishment_need_action
+  model: ReplenishmentNeed
+  help_icon: ShoppingCart
+  help_message: >-
+    What to order, by when, and why. A product appears here when it will run short within
+    its lead time — below its replenishment rule's minimum, or below zero when it has no rule.
+  modes: List, Form
+  search_view: replenishment_need_search_view
+  action_ctx:
+    # The rows follow every change as it happens; opening the screen settles anything that
+    # slipped past (a direct database write, a restore).
+    on_open: ReplenishmentNeed.refresh_on_open
+  views:
+  - - set
+    - - replenishment_need_list_view
+      - replenishment_need_form_view
 - depends: stock_ledger_views
   data_type: WindowAction
   name: Stock Ledger

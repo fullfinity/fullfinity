@@ -1,7 +1,6 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
-from datetime import date
 
 LINE_TYPES = ["Entity", "Elimination", "Adjustment", "NCI", "Equity Pickup", "CTA"]
 RATE_KINDS = ["Closing", "Average", "Historical", "-"]
@@ -10,7 +9,7 @@ RATE_KINDS = ["Closing", "Average", "Historical", "-"]
 async def _fiscal_year_start_today():
     """First day of the current fiscal year for the company acted for — the natural start of
     a consolidation period (`Configuration.fiscal_year`), never a 1 January of its own."""
-    start, _end = await get_model("Configuration").fiscal_year(date.today())
+    start, _end = await get_model("Configuration").fiscal_year(await company_today())
     return start
 
 class ConsolidationRun(Model):
@@ -57,7 +56,7 @@ class ConsolidationRun(Model):
                      hint="First day of the reporting period. P&L (income/expense) balances "
                      "are accumulated from this date through the period end.")
     date_to = Date(required=True, description="Period End / Closing Date",
-                   default=lambda self: date.today(),
+                   default=lambda self: company_today(),
                    hint="The closing/balance-sheet date. Asset and liability balances are taken "
                    "as of this date and translated at the closing rate.")
     state = Selection(

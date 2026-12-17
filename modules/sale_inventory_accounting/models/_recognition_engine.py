@@ -25,9 +25,7 @@ and posts only the signed delta at the current delivered unit cost. This makes i
 Inert unless the line's company has ``perpetual_inventory`` enabled.
 """
 
-from datetime import date
-
-from fullfinity.engine.base import as_company, elevate, get_model
+from fullfinity.engine.base import as_company, company_today, elevate, get_model
 from fullfinity.engine.currency_convert import amount_in
 from fullfinity.engine.utils import money_is_zero, round_money
 
@@ -136,7 +134,7 @@ async def recognize_sale_line(sale_line_id, entry_date=None):
         journal = await CostLayer._resolve_inventory_journal(company.id)
         ref = f"DCOGS-{sale_line.order.name}" if sale_line.order else f"DCOGS-SL{sale_line.id}"
         await CostLayer.post_inventory_entry(
-            company=company, journal=journal, date=entry_date or date.today(),
+            company=company, journal=journal, date=entry_date or await company_today(company),
             reference=ref, lines=lines, narration="Deferred COGS recognition",
             # The entry's link to the line it recognizes for: what the invoice's Cost of
             # Goods Sold button lists, and what makes the entry the sale's to change.

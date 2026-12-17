@@ -14,7 +14,7 @@ class RentalSwapWizardInventory(Model):
         related_name="rental_swaps_returned",
         description="Unit Coming Back",
         on_delete="SET NULL",
-        filter="Q(product=product_variant__product)",
+        filter="Q(product__variants=product_variant)",
         hint="The serial or lot number of the unit the customer hands back.",
     )
     lot_replacement = ManyToOne(
@@ -22,7 +22,7 @@ class RentalSwapWizardInventory(Model):
         related_name="rental_swaps_replacement",
         description="Replacement",
         on_delete="SET NULL",
-        filter="Q(product=product_variant__product)",
+        filter="Q(product__variants=product_variant)",
         hint="The serial or lot number of the unit going out in its place.",
     )
 

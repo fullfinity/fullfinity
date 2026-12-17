@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Request
 from fastapi.responses import Response
 
-from fullfinity.engine.base import client_ip, env_ctx, get_model
+from fullfinity.engine.base import client_ip, company_today, env_ctx, get_model
 from fullfinity.engine.controller import Controller, route
 from fullfinity.engine.logging import logger
 from fullfinity.engine.models import elevate
@@ -30,12 +30,12 @@ _VIEWS_PER_ADDRESS_PER_HOUR = 600
 _SCRATCH_TTL = 2 * 86400
 
 
-def _site_day(website):
-    """Today on the website's own clock."""
+async def _site_day(website):
+    """Today on the website's own clock — its company's day when its zone is unknown."""
     try:
         return utc_now().astimezone(ZoneInfo(zone_name(website.timezone))).date()
     except Exception:
-        return utc_now().date()
+        return await company_today(website.company_id)
 
 
 async def _visitor(store, website_id, day, request):
@@ -79,7 +79,7 @@ class WebControllerWebsiteTraffic(Controller):
         website = await self._get_website_for_request(request)
         if website is None:
             return nothing
-        day = _site_day(website)
+        day = await _site_day(website)
         first_page = bool(body.get("first"))
 
         store = env_ctx.get().valstore("website")

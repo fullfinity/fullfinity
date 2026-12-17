@@ -50,7 +50,11 @@
     47,
     59,
     60,
-    61
+    61,
+    62,
+    63,
+    64,
+    65
   ],
   "surface": {
     "BatchPickLine": {
@@ -645,6 +649,74 @@
         "type": "Monetary"
       }
     },
+    "CountRequest": {
+      "__module__": "inventory",
+      "__table__": "countrequest",
+      "company": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "Company",
+        "type": "ManyToOne"
+      },
+      "created_by": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "created_date": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Datetime"
+      },
+      "id": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "identifier": {
+        "max_length": 255,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Char"
+      },
+      "location": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "Location",
+        "type": "ManyToOne"
+      },
+      "product_variant": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "ProductVariant",
+        "type": "ManyToOne"
+      },
+      "reason": {
+        "choices": [
+          "Short Pick",
+          "Bin Emptied"
+        ],
+        "max_length": 11,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Selection"
+      },
+      "updated_by": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "updated_date": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Datetime"
+      }
+    },
     "FkBomLineAttribute": {
       "__module__": "inventory",
       "__table__": "fkbomlineattribute",
@@ -747,6 +819,58 @@
         "module": "inventory",
         "related_model": "ProductAttributeValue",
         "type": "ManyToOne"
+      }
+    },
+    "FkInventoryCountBin": {
+      "__module__": "inventory",
+      "__table__": "fkinventorycountbin",
+      "created_by": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "created_date": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Datetime"
+      },
+      "id": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "identifier": {
+        "max_length": 255,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Char"
+      },
+      "inventory_count": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "InventoryCount",
+        "type": "ManyToOne"
+      },
+      "location": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "Location",
+        "type": "ManyToOne"
+      },
+      "updated_by": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "updated_date": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Datetime"
       }
     },
     "FkInventoryCountCategory": {
@@ -1326,6 +1450,12 @@
         "related_model": "User",
         "type": "ManyToOne"
       },
+      "bins": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "Location",
+        "type": "ManyToMany"
+      },
       "categories": {
         "max_length": null,
         "module": "inventory",
@@ -1496,6 +1626,23 @@
     "InventoryCountLine": {
       "__module__": "inventory",
       "__table__": "inventorycountline",
+      "count_group": {
+        "choices": [
+          "Top",
+          "Regular",
+          "Slow"
+        ],
+        "max_length": 7,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Selection"
+      },
+      "counted_at": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Datetime"
+      },
       "counted_qty": {
         "max_length": null,
         "module": "inventory",
@@ -1520,6 +1667,12 @@
         "related_model": null,
         "type": "Float"
       },
+      "first_count": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Float"
+      },
       "id": {
         "max_length": null,
         "module": "inventory",
@@ -1538,11 +1691,29 @@
         "related_model": "InventoryCount",
         "type": "ManyToOne"
       },
+      "location": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "Location",
+        "type": "ManyToOne"
+      },
       "lot": {
         "max_length": null,
         "module": "inventory",
         "related_model": "Lot",
         "type": "ManyToOne"
+      },
+      "matched": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Boolean"
+      },
+      "needs_recount": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Boolean"
       },
       "owner": {
         "max_length": null,
@@ -1561,6 +1732,17 @@
         "module": "inventory",
         "related_model": "ProductVariant",
         "type": "ManyToOne"
+      },
+      "request_reason": {
+        "choices": [
+          "Short Pick",
+          "Bin Emptied",
+          "Negative Stock"
+        ],
+        "max_length": 14,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Selection"
       },
       "uom": {
         "max_length": null,
@@ -2609,6 +2791,17 @@
         "related_model": null,
         "type": "Integer"
       },
+      "count_group": {
+        "choices": [
+          "Top",
+          "Regular",
+          "Slow"
+        ],
+        "max_length": 7,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Selection"
+      },
       "delivery_route": {
         "max_length": null,
         "module": "inventory",
@@ -2836,6 +3029,295 @@
         "type": "Datetime"
       }
     },
+    "ReplenishmentNeed": {
+      "__module__": "inventory",
+      "__table__": "replenishmentneed",
+      "company": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "Company",
+        "type": "ManyToOne"
+      },
+      "created_by": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "created_date": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Datetime"
+      },
+      "demand_documents": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "first_short_document": {
+        "max_length": 255,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Char"
+      },
+      "id": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "identifier": {
+        "max_length": 255,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Char"
+      },
+      "incoming_qty": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Float"
+      },
+      "lead_days": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "lead_time_basis": {
+        "choices": [
+          "Replenishment Rule",
+          "Not Set",
+          "Manufacturing",
+          "Vendor"
+        ],
+        "max_length": 30,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Selection"
+      },
+      "location": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "Location",
+        "type": "ManyToOne"
+      },
+      "maximum_qty": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Float"
+      },
+      "minimum_qty": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Float"
+      },
+      "on_hand_qty": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Float"
+      },
+      "order_by_date": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Date"
+      },
+      "order_qty": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Float"
+      },
+      "outgoing_qty": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Float"
+      },
+      "product_variant": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "ProductVariant",
+        "type": "ManyToOne"
+      },
+      "projected_qty": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Float"
+      },
+      "replenish_method": {
+        "choices": [
+          "Transfer",
+          "Buy",
+          "Manufacture"
+        ],
+        "max_length": 20,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Selection"
+      },
+      "rule": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "ReplenishmentRule",
+        "type": "ManyToOne"
+      },
+      "short_on": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Date"
+      },
+      "signature": {
+        "max_length": 64,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Char"
+      },
+      "source_location": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "Location",
+        "type": "ManyToOne"
+      },
+      "suggested_qty": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Float"
+      },
+      "updated_by": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "updated_date": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Datetime"
+      },
+      "warehouse": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "Warehouse",
+        "type": "ManyToOne"
+      }
+    },
+    "ReplenishmentNeedLine": {
+      "__module__": "inventory",
+      "__table__": "replenishmentneedline",
+      "counted": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Boolean"
+      },
+      "created_by": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "created_date": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Datetime"
+      },
+      "date": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Date"
+      },
+      "document": {
+        "max_length": 255,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Char"
+      },
+      "first_short": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Boolean"
+      },
+      "id": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "identifier": {
+        "max_length": 255,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Char"
+      },
+      "incoming_qty": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Float"
+      },
+      "need": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "ReplenishmentNeed",
+        "type": "ManyToOne"
+      },
+      "outgoing_qty": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Float"
+      },
+      "partner": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "Contact",
+        "type": "ManyToOne"
+      },
+      "projected_qty": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Float"
+      },
+      "sequence": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "transfer": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "Transfer",
+        "type": "ManyToOne"
+      },
+      "updated_by": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "updated_date": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Datetime"
+      }
+    },
     "ReplenishmentRule": {
       "__module__": "inventory",
       "__table__": "replenishmentrule",
@@ -2899,7 +3381,7 @@
         "related_model": null,
         "type": "Float"
       },
-      "needs_replenishment": {
+      "order_automatically": {
         "max_length": null,
         "module": "inventory",
         "related_model": null,
@@ -4752,6 +5234,12 @@
         "module": "inventory",
         "related_model": null,
         "type": "Selection"
+      },
+      "allocation_wanted": {
+        "max_length": null,
+        "module": "inventory",
+        "related_model": null,
+        "type": "Float"
       },
       "created_by": {
         "max_length": null,

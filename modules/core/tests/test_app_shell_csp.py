@@ -10,6 +10,8 @@ What must hold, because each failure is silent in a different direction:
 * a fresh nonce per response, never one baked into the file;
 * worker-src 'self' — under a nonce policy 'self' in script-src is ignored, so without it the
   PWA stops installing with no error anywhere;
+* worker-src blob: — the Map view's MapLibre draws its tiles in a blob: worker; refused, the
+  map shows no tiles at all;
 * static/index.html on disk is untouched (the bundle integrity check hashes it).
 """
 
@@ -40,7 +42,7 @@ class AppShellCspTest(TestCase):
             self.assertIn(f'nonce="{nonce}"', tag)
 
         self.assertIn("'strict-dynamic'", policy)
-        self.assertIn("worker-src 'self'", policy)
+        self.assertIn("worker-src 'self' blob:", policy)
         self.assertIn("object-src 'none'", policy)
         self.assertIn("frame-ancestors 'self'", policy)
         self.assertEqual(policy, app_shell_csp(nonce))

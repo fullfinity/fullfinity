@@ -31,6 +31,7 @@ class HelpdeskTicket(Model):
     (`_track`); the customer thread, followers and notifications come for free."""
 
     _verbose_name = "Helpdesk Ticket"
+    _global_search = True
     _collaborate = True
     _track = True
     # The assigned agent and the customer follow the ticket — so every future message

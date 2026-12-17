@@ -2134,7 +2134,9 @@ class WebControllerWebsite(Controller):
                 else:
                     html_output = trans_script + html_output
 
-            return html_output
+            from fullfinity.engine.module_registry import finish_public_page
+
+            return finish_public_page(html_output, render_context)
         except Exception as e:
             from fastapi import HTTPException
 

@@ -45,6 +45,9 @@ class PayslipCommission(Model):
         with elevate():
             flt = Q(user__id__eq=user.id) & Q(state="Confirmed")
             flt &= Q(invoice_date__gte=slip.date_from) & Q(invoice_date__lte=slip.date_to)
+            # One payslip pays a commission: one another payslip already holds is not taken
+            # from it (an unsaved draft has no id, so only free ones match).
+            flt &= Q(payslip__isnull=True) | Q(payslip__id__eq=slip.id or 0)
             if slip.company_id:
                 flt &= Q(company__id__eq=slip.company_id)
             return await Commission.filter(flt).all()
@@ -99,15 +102,25 @@ class PayslipCommission(Model):
             if commissions:
                 await Commission.update(list(commissions), payslip=slip.id)
 
-    async def _compute_one(cls, slip):
-        commissions = await cls._period_commissions(slip)
-        total = await cls._sync_commission_input(slip, commissions)
-        await cls._link_commissions(slip, commissions)
+    async def _gather_period_inputs(cls, slips):
+        """The period's confirmed commissions, as the ``commission`` input — on the draft as
+        soon as it is saved for an employee and period, and refreshed at Compute."""
+        await super()._gather_period_inputs(slips)
+        for slip in slips:
+            if slip.state not in ("Draft", "Computed"):
+                continue
+            commissions = await cls._period_commissions(slip)
+            await cls._sync_commission_input(slip, commissions)
+            await cls._link_commissions(slip, commissions)
 
+    async def _compute_one(cls, slip):
+        # The base compute gathers the period's inputs first, this commission among them.
         await super()._compute_one(slip)
 
         # If no structure component consumed the `commission` input into a line,
         # pay it as a gross allowance so it is never silently dropped.
+        held = await get_model("PayslipInput").filter(payslip=slip.id, code="commission").first()
+        total = held.amount if held else 0.0
         if total:
             PayslipLine = get_model("PayslipLine")
             has_line = await PayslipLine.filter(payslip=slip.id, code="commission").exists()
@@ -133,6 +146,29 @@ class PayslipCommission(Model):
         if vals.get("state") == "Locked":
             await cls._settle_commissions(records)
         return result
+
+    async def _reverse_on_cancel(cls, slip):
+        """A cancelled payslip paid none of its commissions: those it marked Paid go back to
+        Confirmed with no payment recorded, and every commission it held is released for
+        the payslip that redoes it."""
+        await super()._reverse_on_cancel(slip)
+        Commission = get_model("Commission")
+        with elevate():
+            flt = Q(payslip__id__eq=slip.id)
+            if slip.company_id:
+                flt &= Q(company__id__eq=slip.company_id)
+            held = await Commission.filter(flt).all()
+            # Only what THIS payslip settled is reopened — a commission paid some other way
+            # keeps its payment.
+            settled = [c for c in held if c.state == "Paid" and c.payment_reference == f"Payslip #{slip.id}"]
+            settled_ids = {c.id for c in settled}
+            rest = [c for c in held if c.id not in settled_ids]
+            if settled:
+                await Commission.update(
+                    settled, state="Confirmed", payment_date=None, payment_reference=None, payslip=None,
+                )
+            if rest:
+                await Commission.update(rest, payslip=None)
 
     async def _settle_commissions(cls, slips):
         Commission = get_model("Commission")

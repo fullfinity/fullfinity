@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.utils import rounding_to_digits
-from datetime import date, datetime, time
+from datetime import timedelta
 
 
 class LandedCost(Model):
@@ -54,7 +54,7 @@ class LandedCost(Model):
     # a column that already holds a value, so a "Draft" placeholder is what every row
     # would land with — and the second one dies on this constraint.
     name = Char(max_length=50, required=True, clone=False, description="Reference")
-    date = Date(default=lambda self: date.today(), required=True, description="Date")
+    date = Date(default=lambda self: company_today(), required=True, description="Date")
     company = ManyToOne(
         "Company",
         related_name="landed_costs",
@@ -365,7 +365,7 @@ class LandedCost(Model):
             )
 
         groups = await self._value_groups()
-        when = self._valued_at(groups, sign=1)
+        when = await self._valued_at(groups, sign=1)
         await self._apply_groups(groups, sign=1, when=when)
         await self._post_capitalization_entry(groups, sign=1, when=when)
         await self.update(state="Posted")
@@ -411,7 +411,7 @@ class LandedCost(Model):
             )
         return groups
 
-    def _valued_at(self, groups, sign):
+    async def _valued_at(self, groups, sign):
         """The moment the cost enters (or, ``sign`` -1, leaves) the goods — one moment for the
         cost ledger and the general ledger alike, in UTC like every movement.
 
@@ -419,12 +419,17 @@ class LandedCost(Model):
         document's date is a calendar day in the user's zone, and its midnight read as UTC
         sat hours in the future in any zone ahead of UTC — after the very movements recorded
         since, and missing from an as-of valuation taken in between. Dated on a past day it
-        counts from the end of that day. Either way never before the goods it is added to
-        arrived. A cancellation takes it out now."""
+        counts from the end of that day where the company is (not UTC's end of it: hours
+        early or late, and on the neighbouring day's books near midnight). Either way never
+        before the goods it is added to arrived. A cancellation takes it out now."""
         now = utc_now()
         if sign < 0:
             return now
-        when = now if self.date >= now.date() else datetime.combine(self.date, time.max)
+        if self.date >= await company_today(self.company_id):
+            when = now
+        else:
+            next_start = await company_day_start(self.date + timedelta(days=1), self.company_id)
+            when = (next_start - timedelta(microseconds=1)).replace(tzinfo=None)
         arrived = [
             layer.valuation_date
             for group in groups.values() for layer in group["targets"] if layer.valuation_date
@@ -556,7 +561,9 @@ class LandedCost(Model):
 
         CostLayer = get_model("CostLayer")
         entry = await CostLayer.post_inventory_entry(
-            company=company, journal=journal, date=when.date(),
+            # The company's day of that moment — its UTC date is the neighbouring day's books
+            # for a few hours either side of midnight.
+            company=company, journal=journal, date=await company_date(when, company.id),
             reference=self.name if sign > 0 else f"{self.name} (Reversal)", lines=lines,
         )
         if sign > 0:
@@ -581,7 +588,7 @@ class LandedCost(Model):
         # of stock; what has been sold since was carried out at the higher cost, so it comes
         # back out of cost of sales — the same split the validation made, made again now.
         groups = await self._value_groups()
-        when = self._valued_at(groups, sign=-1)
+        when = await self._valued_at(groups, sign=-1)
         await self._apply_groups(groups, sign=-1, when=when)
         await self._post_capitalization_entry(groups, sign=-1, when=when)
 

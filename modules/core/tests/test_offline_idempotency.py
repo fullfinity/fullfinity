@@ -217,6 +217,16 @@ class TestLineConflicts(TestCase):
                 await self._save({"email": "mine@example.com"}, {"email": "orig@example.com"})
         self.assertEqual(409, ctx.exception.status_code)
 
+    async def test_a_line_edited_only_in_a_set_saves(self):
+        """An edit to only a line's many-to-many (an order line's Taxes) has no field to
+        compare, so the line was never read back — and was reported as deleted by someone
+        else, refusing every such save."""
+        with elevate():
+            category = await get_model("ContactCategory").create(name="Line Conflict Tag")
+            await self._save({"categories": [["link", [category.id]]]}, {"categories": []})
+        row = await get_model("Contact").filter(id=self.child_id).prefetch_related("categories").first()
+        self.assertEqual([category.id], [c.id for c in row.categories])
+
     async def test_an_untouched_line_saves_as_before(self):
         with elevate():
             await self._save({"email": "mine@example.com"}, {"email": "orig@example.com"})

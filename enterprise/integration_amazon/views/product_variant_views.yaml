@@ -124,6 +124,9 @@
           method: publish_to_amazon
           auto_refetch: true
           visible: Q(amazon_state__in=['Not Listed', 'Error', 'Needs ID', 'Inactive'])
+          # The integration holds the seller's credentials and only an administrator can
+          # read it, so listing is theirs — as Import Amazon Listings is on its own screen.
+          groups: [core_admin]
     - action: add
       target:
         anchor: publish_to_amazon
@@ -138,6 +141,7 @@
           method: unpublish_from_amazon
           auto_refetch: true
           visible: Q(amazon_state='Listed')
+          groups: [core_admin]
 
 # --- search: filters for the day-to-day surface ---
 - data_type: UiView

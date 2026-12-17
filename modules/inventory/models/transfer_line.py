@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
-from fullfinity.engine.utils import is_zero, rounding_to_digits
+from fullfinity.engine.utils import is_zero, round_float, rounding_to_digits
 
 
 class TransferLine(Model):
@@ -133,8 +133,8 @@ class TransferLine(Model):
         calculate="compute_reserved_qty",
         store=False,
         description="Reserved",
-        hint="How much of this line's quantity is actually held. Zero on a line whose goods "
-        "are on order, or on a transfer type that reserves nothing.",
+        hint="The quantity this row holds. Shown against the row's quantity only when it holds "
+        "less — a row whose lot was cleared, or one added by hand.",
     )
     # Whether splitting this row could express anything — the Split Line action's gate.
     #
@@ -209,7 +209,7 @@ class TransferLine(Model):
         description="Lot/Serial",
         on_delete="RESTRICT",
         hint="Required for products with lot or serial tracking",
-        filter="Q(product=product_variant__product)",
+        filter="Q(product__variants=product_variant)",
     )
     lot_name = Char(
         max_length=100,
@@ -308,7 +308,8 @@ class TransferLine(Model):
         precision=3,
         description="Packs",
         hint="Number of packs. Quantity = packs × pack size.",
-        suffix_field="uom",
+        # A count of PACKS — no unit after it. The Packaging cell beside it names the pack,
+        # and the product's unit belongs to the quantity this multiplies out to.
     )
 
     async def packs_for(self, quantity):
@@ -634,12 +635,11 @@ class TransferLine(Model):
         """Let go of up to `quantity` (the variant's UoM) of what this line holds, because
         the stock behind it is gone — scrapped as damaged. Returns how much was let go.
 
-        The line keeps what still stands. Units it can no longer hold become a row of their
-        own with nothing behind it, as Split Line and Reserve Stock shape them, so the rows
-        still add up to the demand and Reserve Stock can find replacements for exactly
-        those. A hold given up whole leaves the row in place holding nothing, as Unreserve
-        does. Recorded picks stay as they were: whether the broken unit was one of them is
-        the picker's to say.
+        The line keeps what still stands; the units it can no longer hold go back to its
+        plan's outstanding demand, which Reserve Stock and the sweep then try to cover. A
+        hold given up whole takes the row with it, as Unreserve does — unless something was
+        already picked on it: recorded picks stay as they were, since whether the broken
+        unit was one of them is the picker's to say.
         """
         await self.fetch_related("reservation", "transfer")
         held = self.reservation
@@ -650,37 +650,20 @@ class TransferLine(Model):
             return 0.0
         if is_zero(held.quantity - held.quantity_consumed - give, digits=6):
             await held.release()
-            # The lot named the stock that hold secured. It goes with the claim unless a
-            # pick was recorded against it — a tracked line with a done quantity names one.
-            vals = {"reservation": None}
             if not self.done_qty:
-                vals["lot"] = None
-            await self.update(**vals)
+                await self.delete()
+            else:
+                await self.update(reservation=None)
             return give
 
-        TransferLine = get_model("TransferLine")
         keep = held.quantity - give
         # Reservation bookkeeping is elevated wherever it happens (see StockReservation).
         with elevate():
             await held.update(quantity=keep)
-        lost = await self.qty_from_product_uom(give)
         vals = {"planned_qty": await self.qty_from_product_uom(keep)}
         if self.packaging_id:
             vals["packaging_qty"] = await self.packs_for(keep)
         await self.update(**vals)
-        await TransferLine.create(
-            transfer=self.transfer_id,
-            transfer_plan=self.transfer_plan_id,
-            product_variant=self.product_variant_id,
-            planned_qty=lost,
-            uom=self.uom_id,
-            owner=self.owner_id,
-            description=self.description,
-            packaging=self.packaging_id,
-            packaging_qty=await self.packs_for(give),
-            source_location=self.source_location_id,
-            dest_location=self.dest_location_id,
-        )
         return give
 
     async def _refresh_transfer_availability(self, transfer):
@@ -856,23 +839,28 @@ class TransferLine(Model):
                 # with its own, so a Dozen line would otherwise report twelve times its hold.
                 record.reserved_qty = await record.qty_from_product_uom(reservation.quantity)
 
-            planned = record.planned_qty
+            # Read at the unit's own precision: a Dozen row holding 22 units is 1.83, not the
+            # 1.83333 a bare float prints.
+            rounding = record.uom.rounding if record.uom else None
+            planned = round_float(record.planned_qty, rounding=rounding)
+            held = round_float(record.reserved_qty, rounding=rounding)
             unit = record.uom.name if record.uom else ""
             transfer = record.transfer
-            move_type = transfer.transfer_type.move_type if transfer and transfer.transfer_type else None
-            if transfer and (transfer.is_return or move_type == "Receipt"):
-                # Nothing is ever held on these, so a ratio would report an absence that is
-                # not a shortfall. The quantity alone is the whole answer.
+            if transfer and transfer.transfer_type and not record._holds_reserved_stock(transfer):
+                # Nothing is ever held on these (a receipt, a return, a type that reserves
+                # nothing), so a ratio would report an absence that is not a shortfall. The
+                # quantity alone is the whole answer.
+                record.reserved_summary = f"{planned:g} {unit}".strip()
+                record.reserved_color = ""
+            elif planned > 0 and held >= planned:
+                # A row on a transfer that reserves exists for the stock it holds, so the
+                # normal row holds exactly what it says — "5/5" would repeat the number. How
+                # much of the ORDER is held is the demand row's figure, not this one's.
                 record.reserved_summary = f"{planned:g} {unit}".strip()
                 record.reserved_color = ""
             else:
-                record.reserved_summary = f"{record.reserved_qty:g}/{planned:g} {unit}".strip()
-                if record.reserved_qty <= 0:
-                    record.reserved_color = "red"
-                elif record.reserved_qty + 1e-9 < planned:
-                    record.reserved_color = "orange"
-                else:
-                    record.reserved_color = "green"
+                record.reserved_summary = f"{held:g}/{planned:g} {unit}".strip()
+                record.reserved_color = "red" if held <= 0 else "orange"
 
     @Model.ui_effect("lot")
     async def on_lot_change(self):

@@ -1,6 +1,4 @@
 # SPDX-License-Identifier: Apache-2.0
-from datetime import date
-
 from fullfinity.engine.base import *
 
 
@@ -21,7 +19,7 @@ class FinancialDocumentOss(Model):
         """The date whose rates this document charges: its supply date (else its date) — or,
         for a credit note, that of the invoice it reverses, which it corrects."""
         document = await self.original_document() or self
-        return document.supply_date or document.date or date.today()
+        return document.supply_date or document.date or await company_today(document.company_id)
 
     async def _validate_treatments_for_posting(self):
         """Refuse a destination-country rate that was not in force when the supply was made.

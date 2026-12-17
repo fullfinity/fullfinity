@@ -457,7 +457,7 @@ class ProductVariantInventory(Model):
         finished_states = await get_model("Transfer").finished_states()
 
         on_hand_rows = await (
-            StockLevel.filter(product_variant__in=ids)
+            StockLevel.physical(product_variant__in=ids)
             .order_by()
             .annotate(on_hand=Sum("quantity"))
             .group_by("product_variant__id")
@@ -541,7 +541,7 @@ class ProductVariantInventory(Model):
             if qty_per_unit <= 0:
                 continue
 
-            on_hand = await StockLevel.filter(product_variant=variant_id).sum("quantity") or 0
+            on_hand = await StockLevel.physical(product_variant=variant_id).sum("quantity") or 0
 
             reserved = (
                 await StockReservation.filter(

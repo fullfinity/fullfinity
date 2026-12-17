@@ -14,6 +14,7 @@ class ProductTag(Model):
 
 class Product(Model):
     _verbose_name = "Product Template"
+    _global_search = True
     _track = True
     _collaborate = True
 

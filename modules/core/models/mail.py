@@ -1251,7 +1251,10 @@ class OutgoingMailServer(Model):
             await _builtin_mail.check_recipients(contact_emails)
             await _builtin_mail.claim_today()
             try:
-                await _builtin_mail.send_raw(msg.as_bytes(), envelope_from, contact_emails)
+                # The From header as written, name and all: SES writes the sender it is given
+                # over the message's own From line, so a bare address here arrived as
+                # "mail@<host>" with the company's name gone (fullfinity/fullfinity#474).
+                await _builtin_mail.send_raw(msg.as_bytes(), msg["From"], contact_emails)
             except FullfinityError:
                 raise
             except Exception as e:

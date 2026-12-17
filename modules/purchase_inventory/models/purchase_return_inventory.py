@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
-from datetime import date
 
 
 class PurchaseReturnInventory(Model):
@@ -115,7 +114,7 @@ class PurchaseReturnInventory(Model):
             source_location=transfer_type.default_source_location.id if transfer_type.default_source_location else None,
             dest_location=vendor_location.id if vendor_location else None,
             contact=vendor.id if vendor else None,
-            scheduled_date=self.return_date or date.today(),
+            scheduled_date=self.return_date or await company_today(company),
             origin=f"Return {self.name} ({order.name})",
             company=company.id if company else None,
             # Mark as a return: moves record as Internal (so stock->supplier is

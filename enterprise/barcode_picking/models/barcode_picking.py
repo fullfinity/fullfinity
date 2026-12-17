@@ -206,11 +206,18 @@ class BarcodePicking(Model):
         """Validate the transfer through the existing action (creates moves, ledger, etc.)."""
         transfer = await self._get_transfer(transfer_id)
         result = await transfer.with_ctx(skip_validate_wizard=True).action_validate()
+        return await self._validate_answer(transfer_id, result)
+
+    async def _validate_answer(self, transfer_id, result):
+        """What the scanner is told once `action_validate` has answered.
+
+        Validation can stop to ask for a step instead of moving the goods. A bridge that
+        gives the scanner its own screen for that step answers it here (the quality bridge
+        returns the checks to inspect); anything left has no screen on the device, and is
+        refused with what it needs — reporting success told the picker the goods had moved
+        while nothing had."""
         fresh = await get_model("Transfer").filter(id=transfer_id).first()
         if fresh and fresh.state != "Done" and isinstance(result, dict) and result.get("type") == "wizard":
-            # Validation stopped to ask for a step the scanner has no screen for (a quality
-            # inspection on goods leaving a control location). Reporting success here told
-            # the picker the goods had moved while nothing had — say what is needed instead.
             raise UserError(
                 t(
                     "{transfer} was not validated: it needs {step} first. Open it in "
@@ -424,6 +431,7 @@ class BarcodePicking(Model):
                     "name": c.name or "",
                     "type": c.count_type,
                     "location": c.location.complete_name if c.location else None,
+                    "blind": c.count_type == "Cycle",
                 }
             )
         return out
@@ -433,22 +441,28 @@ class BarcodePicking(Model):
         """A count's lines (expected vs counted) and progress."""
         count = await self._get_count(count_id)
         await count.fetch_related("lines")
-        lines = [await self._count_line_dict(l) for l in (count.lines or [])]
+        lines = [await self._count_line_dict(l, count) for l in (count.lines or [])]
         return {
             "id": count.id,
             "name": count.name or "",
             "type": count.count_type,
             "state": count.state,
+            "blind": count.count_type == "Cycle",
+            # Several bins: the counter scans a bin first, then what is in it.
+            "bins": len({line["bin_id"] for line in lines}) > 1,
             "lines": lines,
             "progress": self._count_progress(count.lines or []),
         }
 
     @Model.client_callable
-    async def count_scan(self, count_id, raw):
+    async def count_scan(self, count_id, raw, bin_id=None):
         """Count one scan: increment the matching count line's counted quantity.
 
-        A pack scan counts the pack quantity; a GS1 quantity AI counts that amount; a
-        product not already on the count is added as an unexpected line (blind count).
+        A bin scan says where the counter is standing; products scanned after it are counted
+        in that bin (`bin_id`, carried by the client). A pack scan counts the pack quantity;
+        a GS1 quantity AI counts that amount; a product not already on the count for that bin
+        is added as an unexpected line — an item in the wrong bin is exactly what a whole-bin
+        count is for. The first scan of a line sent back for a recount starts it from zero.
         """
         count = await self._get_count(count_id)
         if count.state != "In Progress":
@@ -457,6 +471,20 @@ class BarcodePicking(Model):
         res = await get_model("BarcodeRuleSet").resolve_scan(raw, company_id=count.company_id)
         if res.get("errors"):
             return self._bad(res["errors"][0].get("reason", t("Invalid barcode")))
+
+        if res.get("location") and not res.get("product_variant"):
+            location = await get_model("Location").filter(id=res["location"]).first()
+            await count.fetch_related("location", "bins")
+            covered = [b.id for b in count.bins] if count.bins else None
+            if covered is not None and location.id not in covered:
+                return self._bad(t("{bin} is not on this count.", bin=location.complete_name or location.name))
+            if covered is None and not (location.parent_path or "").startswith(count.location.parent_path or "-"):
+                return self._bad(t("{bin} is not on this count.", bin=location.complete_name or location.name))
+            name = location.complete_name or location.name
+            return {
+                "ok": True, "sound": "success", "message": t("Counting {bin}", bin=name),
+                "bin": {"id": location.id, "name": name}, "line": None, "progress": None,
+            }
 
         variant_id = res.get("product_variant")
         qty = 1.0
@@ -471,24 +499,52 @@ class BarcodePicking(Model):
             return self._bad(t("Scan a product to count."))
 
         await count.fetch_related("lines")
+        where = bin_id or count.location_id
+        lot_id = res.get("lot")
         line = None
         for l in count.lines or []:
-            if l.product_variant_id == variant_id:
+            if l.product_variant_id == variant_id and l.location_id == where and (
+                not lot_id or l.lot_id == lot_id
+            ):
                 line = l
                 break
         if line is None:
-            line = await get_model("InventoryCountLine").create(
-                inventory_count=count.id, product_variant=variant_id, counted_qty=0
-            )
-        await line.update(counted_qty=line.counted_qty + qty)
+            line = (await get_model("InventoryCountLine").create(
+                inventory_count=count.id, product_variant=variant_id, location=where,
+                lot=lot_id, counted_qty=0,
+            ))[0]
+        start = 0 if line.needs_recount else line.counted_qty
+        await line.update(counted_qty=start + qty)
         return await self._count_ok(count, line, t("Counted {qty}", qty=self._fmt(qty)))
+
+    @Model.client_callable
+    async def count_set(self, count_id, line_id, qty):
+        """Set a count line's quantity outright — typing a total instead of scanning each
+        unit, or confirming a recount found nothing."""
+        count = await self._get_count(count_id)
+        if count.state != "In Progress":
+            return self._bad(t("This count isn't in progress."))
+        line = await get_model("InventoryCountLine").filter(id=line_id, inventory_count=count.id).first()
+        if line is None:
+            return self._bad(t("Line not found on this count."))
+        try:
+            quantity = float(qty)
+        except (TypeError, ValueError):
+            return self._bad(t("Enter a quantity."))
+        if quantity < 0:
+            return self._bad(t("A count cannot be negative."))
+        await line.update(counted_qty=quantity)
+        return await self._count_ok(count, line, t("Counted {qty}", qty=self._fmt(quantity)))
 
     @Model.client_callable
     async def ui_validate_count(self, count_id):
         """Validate the count (applies adjustments via the existing action)."""
         count = await self._get_count(count_id)
-        await count.action_validate()
+        outcome = await count.action_validate()
         fresh = await get_model("InventoryCount").filter(id=count_id).first()
+        if isinstance(outcome, dict) and outcome.get("type") == "notify":
+            # A blind count sent lines back for a second count: stay on the count.
+            return {"ok": False, "message": outcome.get("message"), "state": fresh.state}
         return {"ok": True, "state": fresh.state if fresh else "Done"}
 
     async def _get_count(self, count_id):
@@ -514,8 +570,9 @@ class BarcodePicking(Model):
             name = name[len(prefix):]
         return name, code
 
-    async def _count_line_dict(self, line):
-        await line.fetch_related("product_variant", "lot")
+    async def _count_line_dict(self, line, count=None):
+        await line.fetch_related("product_variant", "lot", "location", "inventory_count")
+        count = count or line.inventory_count
         variant = line.product_variant
         name, code = await self._name_and_code(variant)
         return {
@@ -525,12 +582,19 @@ class BarcodePicking(Model):
             "variant_id": variant.id,
             "image": await variant.get_display_image(),
             "lot": line.lot.name if line.lot else None,
-            "expected_qty": line.expected_qty,
+            "bin_id": line.location_id,
+            "bin": line.location.complete_name if line.location else None,
+            # Blind: the counter is told what they counted, never what the system expects.
+            "expected_qty": None if count.count_type == "Cycle" and count.state != "Done" else line.expected_qty,
             "counted_qty": line.counted_qty,
+            "needs_recount": line.needs_recount,
+            "request_reason": line.request_reason,
         }
 
     def _count_progress(self, lines):
-        counted = sum(1 for l in lines if (l.counted_qty) > 0)
+        # A line is counted once someone gave its quantity — not when it merely holds one
+        # (a count that pre-fills current stock starts every line above zero).
+        counted = sum(1 for l in lines if l.counted_at)
         return {"lines": len(lines), "lines_counted": counted}
 
     async def _count_ok(self, count, line, message):

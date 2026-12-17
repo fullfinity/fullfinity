@@ -9,7 +9,7 @@ calendars are awkward (month ends, leap days, quarter and year boundaries) — a
 file is not exactly what `D.on` says. `companyDay.test.js` checks the browser gets every answer
 in it.
 
-Regenerate after changing D:  .venv/bin/python -m fullfinity.modules.core.tests.test_dynamic_dates_browser_fixture
+Regenerate after changing D or the moment arithmetic:  .venv/bin/python -m fullfinity.modules.core.tests.test_dynamic_dates_browser_fixture
 
 Run: ./fullfinity-server -c config.yaml test --module core -k test_dynamic_dates_browser_fixture
 """
@@ -49,7 +49,30 @@ def expected_fixture() -> dict:
         for today in TODAYS:
             cases.append({"rule": text, "today": today.isoformat(), "expected": rule.on(today).isoformat()})
     zones = [{"choice": choice, "name": zone_name(choice)} for choice in ZONE_CHOICES]
-    return {"cases": cases, "zones": zones}
+    return {"cases": cases, "zones": zones, "moments": moment_cases()}
+
+
+# Stored moments (naive UTC) either side of midnight, of a month's end and of a DST change.
+MOMENTS = [
+    "2026-11-26 00:30:00", "2026-11-26 04:59:59", "2026-11-26 05:00:00", "2026-11-26 23:30:00",
+    "2026-12-31 23:30:00", "2027-01-01 03:00:00", "2026-03-08 06:30:00", "2026-11-01 05:30:00",
+]
+
+
+def moment_cases() -> list:
+    """The day each stored moment falls on in each zone — `moment_day_in`, the arithmetic the
+    query's day boundary and `moment_day` use."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from fullfinity.engine.Q import moment_day_in
+    from fullfinity.modules.core.timezones import zone_name
+
+    return [
+        {"moment": text, "choice": choice,
+         "expected": moment_day_in(datetime.fromisoformat(text), ZoneInfo(zone_name(choice))).isoformat()}
+        for text in MOMENTS for choice in ZONE_CHOICES
+    ]
 
 
 def render() -> str:

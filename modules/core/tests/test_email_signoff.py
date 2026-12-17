@@ -137,7 +137,7 @@ class TestPortalLinkInsertion(SignoffTestBase):
     """The "View Online" button delivery adds when the portal resolves a link.
 
     It is added centrally for the same reason the sign-off is: put it in the templates and
-    it exists in seven bodies to keep in step, is absent from ad-hoc chatter mail, and
+    it exists in seven bodies to keep in step, is absent from mail sent ad hoc from a record, and
     disappears the moment a customer edits their template.
     """
 

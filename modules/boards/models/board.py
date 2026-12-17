@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
-from fullfinity.modules.core.tag_palette import TAG_SWATCHES, swatch_for
+from fullfinity.modules.core.tag_palette import auto_swatch
 
 
 class Board(Model):
@@ -185,9 +185,10 @@ class BoardLabel(Model):
 
         A colourless label is the one thing a label cannot be: the same swatch for everything
         means three labels on a card are indistinguishable, which is their entire job.
-        Rotating through the palette by how many the board already has makes the first
-        several come out distinct without anyone choosing — and the user can still change
-        any of them from the chip or the label's form.
+        Rotating through the automatic swatches (`auto_swatch`, never the neutral grey) by
+        how many the board already has makes the first several come out distinct without
+        anyone choosing — and the user can still change any of them from the chip or the
+        label's form.
 
         Only fills a GAP: a colour the caller chose is their answer, and overwriting it here
         would discard it with nothing raised anywhere.
@@ -209,6 +210,6 @@ class BoardLabel(Model):
                 taken[board_id] = (
                     await Label.filter(board__id=board_id).count() if board_id else 0
                 )
-            record["color"] = swatch_for(taken[board_id])
+            record["color"] = auto_swatch(taken[board_id])
             taken[board_id] += 1
         return await super().create(records)

@@ -283,14 +283,20 @@ class QualityCheck(Model):
         decided and documented — that is what the alert (NCR) is for. Raised only for the
         blocking case: opening one for every routine reject floods the list nobody triages,
         and for those the check itself (state, note, tracked history) is the record.
-        Idempotent — re-failing an already-alerted check does not open a second one."""
+        Idempotent — re-failing an already-alerted check does not open a second one.
+
+        Runs with the system's authority, like raising the checks themselves: the alert is
+        a consequence of the failure, not a choice of whoever recorded it — usually a
+        picker or an operator at a kiosk, whose role covers inspecting, not the alert list
+        or the quality teams it is routed to."""
         if not (self.is_mandatory and self.gate_policy == "Block"):
             return None
         Alert = get_model("QualityAlert")
-        existing = await Alert.filter(check=self.id).first()
-        if existing:
-            return existing
-        return await self._open_alert(severity="High")
+        with elevate():
+            existing = await Alert.filter(check=self.id).first()
+            if existing:
+                return existing
+            return await self._open_alert(severity="High")
 
     async def action_raise_alert(self):
         """Open a non-conformance alert by hand — the escape hatch for a failure that is not
@@ -444,3 +450,94 @@ class QualityCheck(Model):
             raise UserError("Enter an override reason before releasing a failed check.")
         self.overridden = True
         await self.save()
+
+    # =========================================================================
+    # Recording from a kiosk — the Shop Floor and the Barcode scanner both draw their
+    # inspection panel from `kiosk_row` and record through the `kiosk_*` methods, so the
+    # two cannot drift apart on what a result means or when one may still be recorded.
+    # =========================================================================
+
+    async def kiosk_row(self):
+        """The check as an inspection panel shows it."""
+        await self.fetch_related("uom", "control_point")
+        return {
+            "id": self.id,
+            "name": self.name,
+            # The control point's title is what the operator recognizes ("Assembly Fit &
+            # Finish"); `name` is the QC-00001 reference, useful but not a heading.
+            "title": self.control_point.name if self.control_point else self.name,
+            "check_type": self.check_type,
+            "instruction": self.instruction or "",
+            "tolerance_min": self.tolerance_min,
+            "tolerance_max": self.tolerance_max,
+            "uom": self.uom.name if self.uom else "",
+            "state": self.state,
+            "measured_value": self.measured_value,
+            "is_mandatory": self.is_mandatory,
+            "gate_policy": self.gate_policy,
+            "overridden": self.overridden,
+            "override_reason": self.override_reason or "",
+            "blocks_release": self.blocks_release,
+            "note": self.note or "",
+            # Granting a concession is a separate authority from inspecting (see
+            # `action_override`). Reported so a panel doesn't offer an operator an override
+            # box the write will refuse — the gate still runs server-side.
+            "can_override": self.user_can_override(),
+        }
+
+    def _refuse_if_overridden(self):
+        """An overridden check has had its disposition DECIDED — a manager released the
+        failure as a concession, with a reason, and (for a blocking one) an alert to answer
+        for it. Re-stamping the result on top of that would leave the record claiming Pass
+        while the override reason and the alert say it failed: the state field is
+        deliberately left writable for the rework/disposition flow, so the guard belongs
+        here. The way back from a failure is rework, which re-opens the check properly."""
+        if self.overridden:
+            raise UserError(
+                t(
+                    "{check} was already released by override — its result is on record. "
+                    "Send it back for rework to re-inspect.",
+                    check=self.name or "",
+                )
+            )
+
+    async def _kiosk_record(self, state, note):
+        self._refuse_if_overridden()
+        if note is not None:
+            self.note = note
+        self.state = state
+        await self.save()   # update() dates the result and opens a blocking failure's alert
+        return await self.kiosk_row()
+
+    async def kiosk_pass(self, note=None):
+        return await self._kiosk_record("Pass", note)
+
+    async def kiosk_fail(self, note=None):
+        return await self._kiosk_record("Fail", note)
+
+    async def kiosk_acknowledge(self):
+        """An Instruction check is a read-and-confirm step: confirming it is its pass."""
+        return await self._kiosk_record("Pass", None)
+
+    async def kiosk_measure(self, value, note=None):
+        """Record a reading; the check scores itself against its range."""
+        self._refuse_if_overridden()
+        if value is None or value == "":
+            # No reading is not a reading of zero — scoring it would fail goods nobody
+            # measured (and open an alert for them).
+            raise UserError(t("Enter the measured value."))
+        try:
+            self.measured_value = float(value)
+        except (TypeError, ValueError):
+            raise UserError(t("Enter a valid number."))
+        if note is not None:
+            self.note = note
+        self.evaluate()
+        await self.save()
+        return await self.kiosk_row()
+
+    async def kiosk_override(self, reason):
+        """Release a failed mandatory check as a concession (records who + why)."""
+        self.override_reason = reason or ""
+        await self.action_override()  # refuses a blank reason, and a user without the authority
+        return await self.kiosk_row()

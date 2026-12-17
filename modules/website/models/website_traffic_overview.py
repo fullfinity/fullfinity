@@ -73,7 +73,7 @@ class WebsiteTrafficOverview(Model):
         return filter_q & Q(website=website_id) if website_id else filter_q
 
     async def _today(cls, website_id):
-        """Today on the site's own clock — or the server's date when adding up every site."""
+        """Today on the site's own clock — or the company's day when adding up every site."""
         if website_id:
             from zoneinfo import ZoneInfo
 
@@ -83,8 +83,8 @@ class WebsiteTrafficOverview(Model):
                 try:
                     return utc_now().astimezone(ZoneInfo(zone_name(website.timezone))).date()
                 except Exception:
-                    pass
-        return utc_now().date()
+                    return await company_today(website.company_id)
+        return await company_today()
 
     async def _figures(cls, website_id, window):
         """The compared figures for one window: run for the period and for the one before it

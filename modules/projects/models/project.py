@@ -5,6 +5,7 @@ from fullfinity.engine.base import *
 
 class Project(Model):
     _verbose_name = "Project"
+    _global_search = True
     _order_by = ["sequence ASC", "name ASC"]
     _collaborate = True
     _track = True

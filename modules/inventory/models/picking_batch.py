@@ -1139,6 +1139,13 @@ class BatchPickLine(Model):
 
         await self.save()
 
+    async def _request_count_after_shortage(self):
+        """A picker who could not find the stock where the system said it was has found a
+        stock error; ask for that row to be counted. Damaged goods are not one."""
+        if self.shortage_reason in ("Not Found", "Wrong Location"):
+            await self.fetch_related("source_location", "product_variant")
+            await get_model("CountRequest").raise_for(self.source_location, self.product_variant, "Short Pick")
+
     async def action_skip(self, reason="Not Found", note=None):
         """
         Skip this pick line due to shortage.
@@ -1158,6 +1165,7 @@ class BatchPickLine(Model):
         self.picked_at = utc_now()
 
         await self.save()
+        await self._request_count_after_shortage()
 
     async def action_partial_pick(self, quantity, reason="Not Found", note=None, user=None):
         """
@@ -1183,6 +1191,7 @@ class BatchPickLine(Model):
             self.picked_by = user
 
         await self.save()
+        await self._request_count_after_shortage()
 
 
 class FkPickingBatchTransfer(Model):

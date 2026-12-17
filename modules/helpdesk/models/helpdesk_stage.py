@@ -11,9 +11,9 @@ class HelpdeskStage(Model):
 
     sequence = Integer(default=10)
     name = Char(max_length=255, index=True, required=True, description="Stage Name", translate=True)
-    fold = Boolean(default=False, description="Folded by default in Kanban")
+    fold = Boolean(default=False, description="Collapsed by Default")
     is_close = Boolean(
         default=False,
-        description="Closing Stage",
-        hint="Tickets in this stage are considered resolved/closed.",
+        description="Closed",
+        hint="Tickets moved to this stage count as closed.",
     )

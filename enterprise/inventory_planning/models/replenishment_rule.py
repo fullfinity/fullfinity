@@ -22,11 +22,13 @@ class ReplenishmentRulePlanning(Model):
         "reorder run leaves it alone, so the shortage is never ordered twice.",
     )
 
-    async def _replenishment_candidates(cls):
-        """Exclude plan-managed rules from the reorder-point cron.
+    async def _replenishment_candidates(cls, product_variant_ids=None):
+        """Exclude plan-managed rules from the reorder-point cron and the Replenishment
+        screen: the supply plan orders those, so listing them would order twice.
 
         Only NARROW the candidate set — the resilient loop (per-rule isolation,
         silent skips, aggregated errors) stays owned by the base
         `run_scheduled_replenishment`, so this add-on can't accidentally drop it.
         """
-        return await cls.filter(active=True, planning_managed=False).all()
+        scope = {"product_variant__in": list(product_variant_ids)} if product_variant_ids else {}
+        return await cls.filter(active=True, planning_managed=False, **scope).all()

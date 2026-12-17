@@ -79,7 +79,7 @@ class MarkReadPayload(BaseModel):
 
 
 class RecordMessagesPayload(BaseModel):
-    # The record whose chatter messages the form's Messages panel renders. The client sends
+    # The record whose messages the form's Messages panel renders. The client sends
     # NO field list — the field set is owned by the backend (see get_record_messages), so it
     # never drifts into the React app and a full-record fallback can't happen.
     model: str
@@ -88,20 +88,20 @@ class RecordMessagesPayload(BaseModel):
     limit: Optional[int] = 20
 
 
-# The exact fields the record chatter renders — owned here, on the backend. Kept to what the
+# The exact fields the record's messages renders — owned here, on the backend. Kept to what the
 # panel shows so the query never has to fall back to full-record hydration (which would walk
 # every relation composed onto Message, some ACL-restricted for an internal user).
 # `created_date` is listed because the panel RENDERS it (it timestamps every entry, and the
 # ordering below is on it) — not left to ride along. An explicit field list narrows the fetch,
 # and a stamp the payload doesn't carry does not read as "unknown" on the client: dayjs takes an
 # absent date for *now*, which is how the panel came to date every message "a few seconds ago".
-# `updated_date` is deliberately not here — a chatter entry is dated by when it was posted, not
+# `updated_date` is deliberately not here — a message entry is dated by when it was posted, not
 # by when its row last moved. author is a Contact, attachments an M2M.
-# The chatter and followers panels both draw a 26px round avatar, so the 64px rendition
+# The messages and followers panels both draw a 26px round avatar, so the 64px rendition
 # covers them at 2x pixel density.
 _AVATAR_RENDITION_PX = 64
 
-_CHATTER_MESSAGE_FIELDS = [
+_RECORD_MESSAGE_FIELDS = [
     "content",
     # A change entry's structured content — what the panel actually renders for a
     # `Tracking` message, so the captions, values and amounts resolve in the READER's
@@ -189,7 +189,7 @@ async def record_unread_count(model: str, document: int) -> int:
 
 
 async def record_messages_payload(model: str, document, page: int = 1, limit: int = 20):
-    """A record's chatter page as `{data, count, unread}` — the Form Messages panel.
+    """A record's messages page as `{data, count, unread}` — the Form Messages panel.
 
     Module-level so the form-bundle endpoint composes the same page into its one payload.
     The field set stays server-owned (see the route's docstring): a client that passes no
@@ -213,7 +213,7 @@ async def record_messages_payload(model: str, document, page: int = 1, limit: in
         # ten rows can never achieve.
         order_by=["pinned DESC", "created_date DESC"],
         model_registry=get_registry("Message"),
-        fields=list(_CHATTER_MESSAGE_FIELDS),
+        fields=list(_RECORD_MESSAGE_FIELDS),
         counter=True,
     )
     # Author avatars as ready-to-use URLs. The panel draws them at 26px, so the 64px
@@ -246,7 +246,7 @@ async def record_activities_payload(model: str, document, fields=None):
     would have — a richer default would quietly widen the payload for every form. It is
     only ever a DEFAULT here, never a fallback to none: an omitted list makes the query
     layer hydrate the full record, walking every relation composed onto Activity, which is
-    the failure the chatter endpoint already had to fix.
+    the failure the message endpoint already had to fix.
     """
     get_model(model)  # validate (also guards the filter string below)
     from fullfinity.engine.api.api import fetch_model_data, get_registry
@@ -814,9 +814,9 @@ class ActivityStreamController(Controller):
 
     @route("/api/activity-stream/record-messages", methods=["POST"], auth="internal")
     async def get_record_messages(self, request: Request, payload: RecordMessagesPayload):
-        """A record's chatter messages (newest first, paginated) for the Form Messages panel.
+        """A record's messages (newest first, paginated) for the Form Messages panel.
 
-        The field set is defined server-side (``_CHATTER_MESSAGE_FIELDS``) so the client never
+        The field set is defined server-side (``_RECORD_MESSAGE_FIELDS``) so the client never
         specifies fields. A client that passed a null/omitted field list to the generic query
         endpoint fell back to full-record hydration — every relation composed onto ``Message``,
         including ones an internal user has no ACL for (e.g. campaign recipients) — which 403'd
@@ -833,7 +833,7 @@ class ActivityStreamController(Controller):
         (the client groups them by ``record`` into per-row indicators).
 
         The field set is defined server-side (``_LIST_ACTIVITY_FIELDS``) so the client never
-        specifies fields — the same reason as the chatter endpoint: a null/omitted field list
+        specifies fields — the same reason as the message endpoint: a null/omitted field list
         fell back to full-record hydration of every relation composed onto ``Activity``.
 
         An activity holds its placement as ``model`` + ``record`` — a plain integer, not a

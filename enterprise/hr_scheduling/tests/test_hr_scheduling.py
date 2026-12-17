@@ -300,6 +300,47 @@ class TestWorkShift(TestCase):
         # row draws: a 9-5 five-day schedule leaves 40h over a seven-day window.
         self.assertEqual(board["capacity"][str(self.emp.id)], 40.0)
 
+    async def _staff_with_leave_and_availability(self, n, tag):
+        """``n`` employees on the shared schedule, each with approved leave on Tuesday
+        and an approved all-day Wednesday unavailability in the week of 2026-03-02."""
+        ltype = await get_model("TimeOffType").filter().first()
+        if not ltype:
+            self.skipTest("No leave type available")
+        emps = []
+        for i in range(n):
+            emp = await self._employee(f"Scheduling Load {tag} {i}", self.schedule)
+            await get_model("TimeOffRequest").create(
+                employee=emp, time_off_type=ltype,
+                date_from=date(2026, 3, 3), date_to=date(2026, 3, 3), state="Approved",
+            )
+            await get_model("EmployeeAvailability").create(
+                employee=emp, recurrence="Weekly", weekday="Wednesday", all_day=True,
+                state="Approved",
+            )
+            emps.append(emp)
+        return emps
+
+    async def test_board_availability_cost_does_not_grow_with_headcount(self):
+        # The board asks for every row's shading and capacity on every load. Reading
+        # each employee's schedule, leave and unavailability separately made each click
+        # cost several queries per employee; adding people must add none.
+        WorkShift = get_model("WorkShift")
+        await self._staff_with_leave_and_availability(2, "A")
+        await WorkShift.availability_and_capacity("2026-03-02", "2026-03-09")  # warm caches
+        async with self.count_queries() as few:
+            await WorkShift.availability_and_capacity("2026-03-02", "2026-03-09")
+        emps = await self._staff_with_leave_and_availability(10, "B")
+        async with self.count_queries() as many:
+            bands, capacity = await WorkShift.availability_and_capacity("2026-03-02", "2026-03-09")
+        self.assertLessEqual(len(many), len(few), "\n".join(many))
+
+        # And the answer is still each employee's own: 9-5 Mon-Fri, minus a Tuesday
+        # off and an unavailable Wednesday, leaves 24h of the 40 — one band from Monday
+        # evening to Thursday morning.
+        for emp in emps:
+            self.assertEqual(capacity[emp.id], 24.0)
+            self.assertIn(["2026-03-02T17:00:00", "2026-03-05T09:00:00"], bands[emp.id])
+
     async def test_scheduler_board_rejects_an_unresolvable_section(self):
         # A section field that isn't on the row model is ignored, not applied blindly.
         WorkShift = get_model("WorkShift")

@@ -616,7 +616,7 @@ class TestLotRecallReinstatement(LotQuarantineTestBase):
         self.assertEqual(lot.lot_state, "On Hold")
 
     async def test_recall_and_its_lifting_are_tracked(self):
-        """Both transitions land on the lot's chatter as the audit trail."""
+        """Both transitions land on the lot's messages as the audit trail."""
         Message = get_model("Message")
         await self.lot.action_recall()
         async with self.act_as_role("inventory_manager_group"):

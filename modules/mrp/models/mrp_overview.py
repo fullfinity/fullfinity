@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, timedelta
 
 from fullfinity.engine.base import *
 from fullfinity.engine.jinja_filters import format_localized
@@ -41,7 +41,7 @@ class MrpOverview(Model):
         MO = get_model("ManufacturingOrder")
         WO = get_model("WorkOrder")
 
-        today = date.today()
+        today = await company_today()
 
         cid = Q(company__id__in=company_ids) if company_ids else Q()
         active_states = Q(state__in=["Confirmed", "In Progress"])
@@ -62,14 +62,10 @@ class MrpOverview(Model):
         return m
 
     async def _trend(cls, env, today, company_ids):
-        # Orders created per day over the last 30. Read through the ORM so the count is of
-        # the orders this user may read; a creation moment is bucketed on the READER's
-        # calendar day, so the window is read a day wider each side and only the 30 days
-        # drawn are kept.
+        # Orders created per day over the last 30, on the company's days: a day compared with
+        # a date-and-time field is the company's, and so is the day DateTrunc buckets by.
         start = today - timedelta(days=29)
-        filter_q = Q(created_date__gte=datetime.combine(start - timedelta(days=1), time.min)) & Q(
-            created_date__lt=datetime.combine(today + timedelta(days=2), time.min)
-        )
+        filter_q = Q(created_date__gte=start) & Q(created_date__lt=today + timedelta(days=1))
         if company_ids:
             filter_q &= Q(company__id__in=company_ids)
         rows = await (

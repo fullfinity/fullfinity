@@ -59,7 +59,7 @@ class ScrapOrder(Model):
         related_name="scrap_orders",
         description="Lot/Serial",
         on_delete="RESTRICT",
-        filter="Q(product=product_variant__product)",
+        filter="Q(product__variants=product_variant)",
     )
     quantity = Float(
         default=1.0,

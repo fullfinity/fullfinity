@@ -14,7 +14,7 @@ import uuid
 from datetime import date, datetime, timedelta
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.base import get_model, UserError
+from fullfinity.engine.base import company_date, get_model, UserError
 from fullfinity.engine.utils import utc_now
 
 
@@ -533,6 +533,33 @@ class TestPosInvoice(PosTestBase):
         await session.fetch_related("entry", "entry__lines", "entry__lines__account")
         accts = [l.account.id for l in (session.entry.lines if session.entry else []) if l.account]
         self.assertNotIn(self.sales_account.id, accts)  # revenue not recognized at close
+
+
+    async def test_on_account_invoice_is_dated_by_the_company_day(self):
+        """The invoice a sale on account raises is dated by the company's day, not the
+        server's — the moved clock is the company's only, so a server date would not follow."""
+        from datetime import date
+
+        from fullfinity.engine.base import company_today
+
+        _, variant = await self._make_product(50.0)
+        await self._add_stock(variant, 10)
+        cust = await self.Contact.create(name=f"Credit {uuid.uuid4().hex[:6]}", is_customer=True)
+        register = await self._make_register()
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=0.0)
+        await self._allow_on_account()
+        su = uuid.uuid4().hex
+        with self.move_clock(days=3):
+            await self.PosSale.invoice_on_account(
+                register_id=register.id, session_id=session.id,
+                lines=[{"variant_id": variant.id, "qty": 1, "unit_price": 50.0}],
+                customer_id=cust.id, sale_uuid=su,
+            )
+            today = await company_today(self.company.id)
+        self.assertNotEqual(today, date.today())
+        sale = await self.PosSale.filter(uuid=su).prefetch_related("invoice").first()
+        self.assertEqual(sale.invoice.date, today)
 
 
 class TestPosCashMoves(PosTestBase):
@@ -1119,6 +1146,35 @@ class TestPosPrintBeforePayment(PosTestBase):
         await sale.fetch_related("invoice")
         self.assertEqual(sale.invoice.state, "Posted")
         self.assertEqual(sale.invoice.date, delivery)  # delivery date, NOT today
+
+    async def test_an_offline_sale_is_booked_on_the_companys_day_of_its_moment(self):
+        """The register sends the moment the receipt printed, in UTC. It is booked on the
+        company's day of that moment — the UTC date is the neighbouring day's books for a
+        company far from UTC. The company is placed where the date differs from UTC now."""
+        from datetime import datetime as _dt, timezone as _tz
+
+        zone = "Pacific/Kiritimati" if _dt.now(_tz.utc).hour >= 10 else "Pacific/Pago Pago"
+        await self.company.update(timezone=zone)
+        tax = await self._make_tax(10.0, "Exclusive")
+        product, variant = await self._make_product(50.0, tax)
+        await self._add_stock(variant, 100)
+        cust = await self._dsd_customer()
+        register = await self._make_register(print_before_payment=True)
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=0.0)
+
+        printed = _dt.now(_tz.utc)
+        su = uuid.uuid4().hex
+        await self.PosSale.commit_on_print(
+            register_id=register.id, session_id=session.id,
+            lines=[{"variant_id": variant.id, "qty": 1, "unit_price": 50.0}],
+            customer_id=cust.id, sale_uuid=su, committed_date=printed.isoformat().replace("+00:00", "Z"),
+        )
+        sale = await self.PosSale.filter(uuid=su).first()
+        await sale.fetch_related("invoice")
+        expected = await company_date(printed, self.company.id)
+        self.assertNotEqual(expected, printed.date())
+        self.assertEqual(sale.invoice.date, expected)
 
     async def test_credit_limit_blocks_over_and_allows_under(self):
         """Online commit: within the limit commits; the one that would breach it is blocked."""

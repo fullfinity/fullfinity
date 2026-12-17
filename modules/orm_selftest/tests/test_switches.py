@@ -102,6 +102,42 @@ class ThroughFieldsTest(TestCase):
         fresh = await Linked.filter(id=first.id).prefetch_related("peers").first()
         self.assertEqual([p.id for p in fresh.peers], [second.id])
 
+    async def _chain(self):
+        """a → b → c: a's peers are [b], b's are [c]. So b is a peer OF a, c a peer of b."""
+        Linked = get_model("OrmLinked")
+        a, b, c = await Linked.create([{"name": "a"}, {"name": "b"}, {"name": "c"}])
+        await a.update(peers=[["link", [b.id]]])
+        await b.update(peers=[["link", [c.id]]])
+        return Linked, a, b, c
+
+    async def test_the_reverse_side_reads_the_link_from_the_other_end(self):
+        """The generated reverse (`peer_of`) shares the forward's link table, so it must read
+        it from the OTHER column. It used to read the same one, and handed back what a record
+        links TO instead of what links to it — task dependents came back as dependencies,
+        silently (fullfinity/fullfinity#482)."""
+        Linked, a, b, c = await self._chain()
+        rows = await Linked.filter(id__in=[a.id, b.id, c.id]).prefetch_related("peers", "peer_of").all()
+        by_name = {r.name: r for r in rows}
+        self.assertEqual([p.name for p in by_name["a"].peer_of], [])
+        self.assertEqual([p.name for p in by_name["b"].peer_of], ["a"])
+        self.assertEqual([p.name for p in by_name["c"].peer_of], ["b"])
+        self.assertEqual([p.name for p in by_name["b"].peers], ["c"])
+
+    async def test_filters_follow_each_side_from_its_own_end(self):
+        """`Q(peers__id=X)` finds what links TO X; `Q(peer_of__id=X)` what X links to. Both
+        sides used to resolve to one column and match the record itself."""
+        Linked, a, b, c = await self._chain()
+        linking_to_b = await Linked.filter(peers__id=b.id).all()
+        self.assertEqual([r.name for r in linking_to_b], ["a"])
+        b_links_to = await Linked.filter(peer_of__id=b.id).all()
+        self.assertEqual([r.name for r in b_links_to], ["c"])
+        self.assertEqual([r.name for r in await Linked.filter(peers__in=[c.id]).all()], ["b"])
+
+    async def test_a_count_over_the_reverse_side_counts_what_links_here(self):
+        Linked, a, b, c = await self._chain()
+        rows = await Linked.filter(id__in=[a.id, b.id, c.id]).order_by("name ASC").all()
+        self.assertEqual([r.peer_of_count for r in rows], [0, 1, 1])
+
     async def test_the_join_model_is_marked_as_plumbing(self):
         """`_is_through_table` exempts it from record rules — a rule applied to a join row
         would filter the relation rather than the records."""
@@ -109,7 +145,7 @@ class ThroughFieldsTest(TestCase):
 
 
 class TrackedTest(TestCase):
-    """`_track` — field changes are logged to the record's chatter."""
+    """`_track` — field changes are logged to the record's messages."""
 
     async def test_the_model_is_marked_tracked(self):
         self.assertTrue(get_model("OrmTracked")._track)
@@ -124,7 +160,7 @@ class TrackedTest(TestCase):
         logged = await Message.filter(model="OrmTracked", document=record.id).all()
         self.assertTrue(
             len(logged) > 0,
-            "a tracked field changed and nothing reached the chatter — the audit trail the "
+            "a tracked field changed and nothing reached the record's messages — the audit trail the "
             "flag promises is not being written",
         )
 

@@ -41,7 +41,9 @@ class UoM(Model):
                             name=existing.name,
                         )
                     )
-        return await super().create(records)
+        result = await super().create(records)
+        await cls._check_precision(result)
+        return result
 
     async def update(cls, records, **vals):
         cls._check_factor(vals.get("factor"))
@@ -69,7 +71,70 @@ class UoM(Model):
                                 name=existing.name,
                             )
                         )
-        return await super().update(records, **vals)
+        # The base roundings before the write: a base change refuses only what it BREAKS,
+        # never a unit that was already too coarse (an upgrade replaying an older fix to the
+        # base must not be refused for a unit it does not touch).
+        before = {record.id: record.rounding for record in records if record.is_base_uom}
+        result = await super().update(records, **vals)
+        if {"rounding", "factor", "category", "is_base_uom"} & set(vals):
+            await cls._check_precision(records, base_rounding_before=before)
+        return result
+
+    async def _check_precision(cls, records, base_rounding_before=None):
+        """Refuse a rounding too coarse to hold one of the category's base unit.
+
+        Stock is counted in the base unit and converted into larger ones wherever a document
+        is written in them, so a larger unit has to be able to say "one base unit". Dozens
+        rounding to whole dozens cannot: 22 units became 2 Dozens on a pick (inventing two)
+        and a 2-unit shortfall rounded to 0 Dozens (losing it), with nothing raised. The
+        bound is one base unit — or the base's own step, when that is coarser — expressed in
+        this unit: `max(base.rounding, 1) / factor` (Dozens: 1/12). Finer precision than a
+        whole base unit is the base's business; the default 0.001 on both sides passes.
+
+        Checks the units written; when one of them is the base, every unit of its category
+        that the base's change pushed out of bound. A unit that was already out of bound is
+        left to its own next edit.
+        """
+        base_rounding_before = base_rounding_before or {}
+        category_ids = set()
+        for record in records:
+            await record.fetch_related("category")
+            if record.category:
+                category_ids.add(record.category.id)
+        if not category_ids:
+            return
+        written = {record.id for record in records}
+        units = await cls.filter(category__in=list(category_ids)).all()
+        by_category = {}
+        for unit in units:
+            by_category.setdefault(unit.category_id, []).append(unit)
+        for members in by_category.values():
+            base = next((unit for unit in members if unit.is_base_uom), None)
+            if not base or not base.rounding:
+                continue
+            base_written = base.id in written
+            for unit in members:
+                if unit.is_base_uom or not unit.rounding or unit.factor <= 0:
+                    continue
+                if unit.id not in written:
+                    if not base_written:
+                        continue
+                    previous = base_rounding_before.get(base.id)
+                    if previous and unit.rounding > (max(previous, 1.0) / unit.factor) * (1 + 1e-9):
+                        continue  # already out of bound before this write
+                finest = max(base.rounding, 1.0) / unit.factor
+                if unit.rounding > finest * (1 + 1e-9):
+                    raise ValidationError(
+                        t(
+                            "'{unit}' rounds to {rounding}, which cannot hold one {base}. "
+                            "Quantities converted into {unit} would be rounded up or lost. "
+                            "Set its rounding to {finest} or finer.",
+                            unit=unit.name,
+                            rounding=unit.rounding,
+                            base=base.name,
+                            finest=f"{finest:g}",
+                        )
+                    )
 
     def _check_factor(cls, factor):
         """Refuse a factor that cannot convert: zero divides by nothing and a negative one
@@ -92,18 +157,21 @@ class UoM(Model):
             )
         return self.factor
 
-    def round_qty(self, qty: float) -> float:
+    def round_qty(self, qty: float, method: str = "HALF_UP") -> float:
         """Round a quantity according to this UoM's rounding precision.
 
         Args:
             qty: The quantity to round
+            method: 'HALF_UP' (default), 'UP' or 'DOWN' — 'UP' for a quantity that must be
+                met in full, such as a component an order needs: a twelfth of a part counted
+                in whole Units is one part, never none.
 
         Returns:
             Rounded quantity
         """
         if not self.rounding or self.rounding == 0:
             return qty
-        return round_float(qty, rounding=self.rounding)
+        return round_float(qty, rounding=self.rounding, method=method)
 
     def convert_to_base(self, qty: float, round_result: bool = True) -> float:
         """Convert a quantity from this UoM to the base UoM of its category.

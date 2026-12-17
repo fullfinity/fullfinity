@@ -332,7 +332,7 @@ class PaymentLink(Model):
 
         Args:
             model / record_id: the record the sent message is logged against — the invoice,
-                so the customer's copy lands in its chatter. Defaults to the link itself.
+                so the customer's copy lands in its messages. Defaults to the link itself.
         """
         await self.fetch_related(
             "financial_document", "financial_document__contact", "contact", "company", "currency"

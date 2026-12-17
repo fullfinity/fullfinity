@@ -49,6 +49,52 @@ class TransferPlanMrp(Model):
         clone=False,
     )
 
+    async def record_consumed(self, transfer, quantity, lot=None, manufacturing_order=None):
+        """Write `quantity` (this plan's UoM) as consumed on this component's rows of
+        `transfer` — the one answer for the Produce wizard and a work order's station.
+
+        The rows that exist hold the reserved stock, so they are filled first, in order.
+        What was consumed beyond them — a component used with nothing held for it, which
+        the product's own negative-stock rule then allows or refuses at validation — gets
+        a row of its own, on the leg's own locations. Rows exist only for stock held, so
+        without this the extra would be recorded nowhere while the demand read consumed.
+        """
+        TransferLine = get_model("TransferLine")
+        remaining = quantity
+        for line in await TransferLine.filter(transfer_plan=self.id).order_by("id ASC").all():
+            take = min(line.planned_qty, remaining) if remaining > 0 else 0
+            await line.update(done_qty=take)
+            remaining -= take
+        if remaining <= 1e-9:
+            return
+        await self.fetch_related("product_variant", "uom")
+        await self.product_variant.fetch_related("product")
+        product = self.product_variant.product
+        if product and product.tracking == "Lot" and not lot:
+            await self.product_variant.get_display_name()
+            raise UserError(
+                t(
+                    "Pick a lot for {component} — there isn't enough reserved "
+                    "stock to cover the consumed quantity.",
+                    component=self.product_variant.display_name,
+                )
+            )
+        await transfer.fetch_related("source_location", "dest_location")
+        await TransferLine.create(
+            transfer=transfer.id,
+            transfer_plan=self.id,
+            manufacturing_order=manufacturing_order or self.manufacturing_order_id,
+            product_variant=self.product_variant.id,
+            planned_qty=remaining,
+            done_qty=remaining,
+            uom=self.uom.id if self.uom else None,
+            lot=lot.id if lot else None,
+            # The consuming leg's OWN locations: a row on a leg that runs (say)
+            # Pre-Production→Production must not claim the order's stock→production pair.
+            source_location=transfer.source_location.id if transfer.source_location else None,
+            dest_location=transfer.dest_location.id if transfer.dest_location else None,
+        )
+
     async def demand_link_vals(self):
         """Carry the MO onto a plan derived from this one (a component-picking backorder).
 

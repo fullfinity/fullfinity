@@ -1,6 +1,5 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
-from datetime import date
 
 from fullfinity.engine.base import *
 
@@ -178,8 +177,8 @@ class DemandForecast(Model):
 
     async def run_close_periods(cls):
         """Cron: close every forecast whose period has fully elapsed."""
-        today = date.today()
-        rows = await cls.filter(is_closed=False, period_end__lte=today).all()
+        # Each forecast is judged on its own company's day.
+        rows = await cls.filter(Q(is_closed=False) & Q(period_end__lte=D("today"))).all()
         for row in rows:
             await row.close_period()
         return len(rows)

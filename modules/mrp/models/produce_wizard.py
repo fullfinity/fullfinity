@@ -1,6 +1,4 @@
 # SPDX-License-Identifier: Apache-2.0
-from datetime import date
-
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.fields import field_label
@@ -497,42 +495,13 @@ class ProduceWizard(Model):
                 await leftover.action_cancel()
 
     async def _consume_qty(self, mo, picking, plan_id, row, lines):
-        """Lot/untracked component: consume `to_consume`, spread across the reserved
-        lines (keeping their lots), then add one unreserved line for any shortfall."""
-        TransferLine = get_model("TransferLine")
-        remaining = row.to_consume
-        for ln in lines:
-            take = min(ln.planned_qty, remaining) if remaining > 0 else 0
-            await ln.update(done_qty=take)
-            remaining -= take
-
-        if remaining > 1e-9:
-            await row.product_variant.fetch_related("product")
-            product = row.product_variant.product
-            if product and product.tracking == "Lot" and not row.lot:
-                await row.product_variant.get_display_name()
-                raise UserError(
-                    t(
-                        "Pick a lot for {component} — there isn't enough reserved "
-                        "stock to cover the consumed quantity.",
-                        component=row.product_variant.display_name,
-                    )
-                )
-            await TransferLine.create(
-                transfer=picking,
-                transfer_plan=plan_id,
-                manufacturing_order=mo.id,
-                product_variant=row.product_variant.id,
-                planned_qty=remaining,
-                done_qty=remaining,
-                uom=row.uom.id if row.uom else None,
-                lot=row.lot.id if row.lot else None,
-                # The consuming leg's OWN locations. Using the MO's stock→production
-                # pair put a line on a leg that runs (say) Pre-Production→Production,
-                # so the line contradicted the transfer carrying it.
-                source_location=picking.source_location.id if picking.source_location else None,
-                dest_location=picking.dest_location.id if picking.dest_location else None,
-            )
+        """Lot/untracked component: consume `to_consume` across its reserved rows (keeping
+        their lots), plus one row for whatever nothing was held for — see
+        TransferPlan.record_consumed."""
+        await row.fetch_related("transfer_plan", "lot")
+        await row.transfer_plan.record_consumed(
+            picking, row.to_consume, lot=row.lot, manufacturing_order=mo.id
+        )
 
     async def _consume_serial(self, mo, picking, plan_id, rows, lines):
         """Serial component: each row is one unit consuming one chosen serial as a
@@ -717,9 +686,10 @@ class ProduceWizard(Model):
                 main_unit_cost = consumed_value / prod_qty
 
             # Unlike a receipt, manufacturing knows exactly when the goods were made — so the
-            # finished lot's shelf life is counted from today rather than being guessed.
+            # finished lot's shelf life is counted from today (the order's company's) rather
+            # than being guessed.
             # `Lot.create` turns this into the expiry, removal and alert dates.
-            produced_on = date.today()
+            produced_on = await company_today(mo.company_id)
 
             if product.tracking == "Serial":
                 int_qty = int(prod_qty)

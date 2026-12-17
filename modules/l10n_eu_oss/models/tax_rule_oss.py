@@ -1,6 +1,4 @@
 # SPDX-License-Identifier: Apache-2.0
-from datetime import date
-
 from fullfinity.engine.base import *
 
 
@@ -37,7 +35,7 @@ class TaxRuleOss(Model):
             return taxes
         EuVatRate = get_model("EuVatRate")
         tier = await EuVatRate.tier_for(product, self.country_id)
-        row = await EuVatRate.rate_in_force(self.country_id, tier, date.today())
+        row = await EuVatRate.rate_in_force(self.country_id, tier, await company_today(self.company_id))
         if row is None:
             await self.fetch_related("country")
             raise UserError(t(

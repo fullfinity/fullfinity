@@ -56,6 +56,11 @@ _FORWARD_FROM = {
     # came after the `payment_failed` it preceded), and a declined off-session charge put back to
     # Pending read as possibly paid, so the subscription's retries stopped charging it (#417).
     "Failed": frozenset({"Failed", "Authorized", "Settling", "Captured", "Cancelled"}),
+    # A cancellation is an answer too, for the same reason: Stripe's `payment_intent.created`
+    # arrived 0.2 s after the `payment_intent.canceled` it preceded and put an abandoned card
+    # check back to Pending, so the customer was told their card could not be saved instead of
+    # that nothing was charged (fullfinity/fullfinity#453). Only a real later outcome replaces it.
+    "Cancelled": frozenset({"Cancelled", "Authorized", "Settling", "Captured"}),
 }
 
 # The states in which a transaction's money has been recorded — its Payment posted (or, for
@@ -1174,7 +1179,9 @@ class PaymentTransaction(Model):
             # Create payment
             Payment = get_model("Payment")
             payment = await Payment.create(
-                date=datetime.now().date(),
+                # The company's day, not the server's: a payment captured on a New York
+                # evening is not tomorrow's (nor, at a month's end, next period's).
+                date=await company_today(company.id if company else None),
                 contact=contact.id,
                 journal=payment_journal.id,
                 company=company.id if company else None,
@@ -1305,7 +1312,7 @@ class PaymentTransaction(Model):
         JournalEntryLine = get_model("JournalEntryLine")
         entry = await JournalEntry.create(
             journal=journal,
-            date=payment.date or datetime.now().date(),
+            date=payment.date or await company_today(company.id),
             currency=currency_id,
             company=company.id,
             state="Draft",

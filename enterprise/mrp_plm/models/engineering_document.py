@@ -1,6 +1,5 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
-from datetime import date
 
 from fullfinity.engine.base import *
 
@@ -85,7 +84,7 @@ class EngineeringDocument(Model):
         the sign-off at the execute endpoint. Not required to run PLM."""
         if self.revision_state != "Draft":
             raise UserError("Only draft documents can be released.")
-        eff = self.effective_from or date.today()
+        eff = self.effective_from or await company_today(self.company_id)
         await self._supersede_previous(eff)
         await self.update(revision_state="Active", effective_from=eff)
 

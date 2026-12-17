@@ -462,6 +462,29 @@ class TestWorkOrderComponentPicking(MultiStepManufacturingBase):
             lines = await TransferLine.filter(transfer_plan=plan.id).all()
             self.assertTrue(any((line.done_qty or 0) > 0 for line in lines))
 
+    async def test_a_station_records_what_it_used_with_nothing_held_for_it(self):
+        """A component row exists only for stock held. A station that finishes while its
+        component is held for none of its demand still used it: the whole quantity is
+        recorded (on a row of its own), not dropped while the demand reads consumed."""
+        await self._assign_component_a_to_assembly()
+        mo = await self._create_and_confirm_mo(quantity=2.0)
+        mo = await self._reload(mo)
+        Transfer = get_model("Transfer")
+        consuming = await Transfer.filter(id=mo.component_transfer_id).first()
+        await consuming.action_unreserve_stock()
+        mo = await self._reload(mo)
+        await mo.action_start()
+        mo = await self._reload(mo)
+
+        wo = await self._wo_for(mo, self.op_assembly)
+        await wo.action_done()
+
+        TransferLine = get_model("TransferLine")
+        await wo.fetch_related("component_plans")
+        for plan in wo.component_plans or []:
+            done = sum(line.done_qty for line in await TransferLine.filter(transfer_plan=plan.id).all())
+            self.assertAlmostEqual(done, plan.quantity, places=6)
+
     async def test_produce_wizard_skips_components_already_consumed_at_a_station(self):
         """The wizard's grid is what is still outstanding — offering a station's
         already-recorded material again would book it twice."""

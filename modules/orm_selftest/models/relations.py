@@ -106,6 +106,26 @@ class OrmSpoke(Model):
         "OrmTag", related_name="spokes", through="FkOrmSpokeTag", description="Tags"
     )
     tags_at_create = Integer(default=0, description="Tags At Create")
+    # A ManyToMany INTO the clone, across collections: a spoke names attachments of its own
+    # hub (a line naming one of its document's files). Spokes are copied before attachments,
+    # so a copy linked in its create could only name the ORIGINAL hub's — which the
+    # validator below refuses, as the bill's operations refuse another bill's.
+    attachments_used = ManyToMany(
+        "OrmAttachment", related_name="used_by_spokes", through="FkOrmSpokeAttachment",
+        description="Attachments Used",
+    )
+    # And within its own collection: a spoke following others of the same hub.
+    follows = ManyToMany(
+        "OrmSpoke", related_name="followed_by", through="FkOrmSpokeFollows",
+        description="Follows",
+    )
+
+    @Model.validate("attachments_used", "follows")
+    async def validate_links_stay_on_the_hub(self):
+        await self.fetch_related("attachments_used", "follows")
+        for other in [*(self.attachments_used or []), *(self.follows or [])]:
+            if other.hub_id != self.hub_id:
+                raise ValidationError("A spoke may only name records of its own hub.")
 
     async def create(cls, records):
         result = await super().create(records)

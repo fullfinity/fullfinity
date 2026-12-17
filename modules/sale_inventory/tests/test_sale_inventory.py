@@ -1987,6 +1987,24 @@ class TestSaleLinePackaging(TestCase):
         await line.on_sale_packaging_change()
         self.assertAlmostEqual(line.quantity, 48.0, places=2)
 
+    async def test_picking_a_pack_reprices_the_line_on_screen(self):
+        """Choosing a pack moves the quantity twice in one chain of effects (the pack count
+        first writes it back as 1, then the pick sets a whole pack), and the subtotal has to
+        follow the final quantity — it used to stay priced for the first one."""
+        product, variant, packaging = await self._packaged_product("Repriced Widget", pack_size=10.0)
+        await product.update(sale_price=15.0)
+        order, _ = await self._order_with_line(product_variant=variant.id, quantity=1, unit_price=15.0)
+        line = await get_model("SaleOrderLine").new(
+            {"order": order.id, "display_type": "Product", "product_variant": variant.id,
+             "quantity": 1, "unit_price": 15.0},
+            False,
+        )
+        line.packaging = packaging
+        _, changed = await line.trigger_ui_effects("packaging")
+        self.assertAlmostEqual(line.quantity, 10.0, places=2)
+        self.assertAlmostEqual(float(line.subtotal), 150.0, places=2)
+        self.assertIn("subtotal", changed)
+
     async def test_typed_quantity_syncs_pack_count(self):
         """The pack count follows the quantity on every path, so the two never disagree."""
         _, variant, packaging = await self._packaged_product("Synced Widget")

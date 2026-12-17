@@ -30,6 +30,7 @@ from fullfinity.engine.jinja_filters import install_translation_global, qr_data_
 from fullfinity.engine.locale_format import format_date, format_datetime, format_time, zone_label
 from fullfinity.engine.template_compiler import currency_display_dict
 from fullfinity.engine.utils import utc_now
+from fullfinity.modules.core.tag_palette import tag_color
 
 _template_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates")
 _env = install_translation_global(
@@ -149,7 +150,10 @@ class EventController(Controller):
                     "mode": event.mode,
                     "date_begin": format_date(event.date_begin, locale, zone) if event.date_begin else "",
                     "location": event.location or ("Online" if event.mode == "Online" else ""),
-                    "tags": [{"name": tag.name, "color": tag.color} for tag in (event.tags or [])],
+                    "tags": [
+                        {"name": tag.name, "color": tag_color(tag.color, tag.id)}
+                        for tag in (event.tags or [])
+                    ],
                     "url": f"/events/{event.slug}",
                     "has_image": bool(event.image),
                     "image_url": f"/filestore/view/{event.image}" if event.image else None,

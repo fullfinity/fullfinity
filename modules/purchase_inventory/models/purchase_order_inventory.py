@@ -3,7 +3,6 @@ from fullfinity.engine.base import *
 from fullfinity.engine.Q import Q
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.exceptions import UserError
-from datetime import date
 
 
 class PurchaseOrderInventory(Model):
@@ -178,6 +177,7 @@ class PurchaseOrderInventory(Model):
 
     async def action_cancel(self):
         """Override to cancel receipts when order is cancelled."""
+        await self._queue_replenishment_refresh()
         # Refuse BEFORE tearing anything down: the receipts must survive a cancel the order
         # itself turns out not to allow.
         await self._assert_cancellable()
@@ -188,6 +188,19 @@ class PurchaseOrderInventory(Model):
             # Nothing this order was going to bring in is coming now.
             await get_model("SupplyAssignment").cancel_for(Q(supply_purchase_line__order=self.id))
             return await super().action_cancel()
+
+    async def action_reset_draft(self):
+        """A cancelled order brought back is supply again on the Replenishment screen."""
+        await self._queue_replenishment_refresh()
+        return await super().action_reset_draft()
+
+    async def _queue_replenishment_refresh(self):
+        """Re-project this order's products on the Replenishment screen — queued, so it runs
+        after this commits and not at all if it fails."""
+        variants = await get_model("PurchaseOrderLine").filter(order=self.id).values_list(
+            "product_variant", flat=True
+        ).all()
+        await get_model("ReplenishmentNeed").queue_refresh(variants)
 
     async def _assert_cancellable(self):
         """Goods that arrived make the purchase real, exactly as a bill does.
@@ -382,7 +395,7 @@ class PurchaseOrderInventory(Model):
             CurrencyRate = get_model("CurrencyRate")
             net_unit = await CurrencyRate.convert(
                 net_unit, po_currency.id, company_currency.id,
-                self.company.id, on_date or date.today(),
+                self.company.id, on_date or await company_today(self.company_id),
             )
 
         # Line unit → stock unit: the stock quantity one line unit is.
@@ -524,7 +537,7 @@ class PurchaseOrderInventory(Model):
         transfer_data = dict(
             transfer_type=transfer_type.id,
             contact=self.vendor.id if self.vendor else None,
-            scheduled_date=self.expected_date or date.today(),
+            scheduled_date=self.expected_date or await company_today(self.company_id),
             origin=self.name,
             # The leg the ORDER raises; every following leg inherits it via
             # Transfer.flow_carried_values, so the whole reception names this order.

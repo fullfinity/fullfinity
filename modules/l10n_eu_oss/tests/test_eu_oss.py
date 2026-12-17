@@ -284,6 +284,22 @@ class EuOssTest(TestCase):
         data = await self._return(date.today() - timedelta(days=1), date.today() + timedelta(days=1))
         self.assertAlmostEqual(data["year_to_date_sales"], 300.0, places=2)
 
+    async def test_the_return_defaults_to_the_previous_quarter_of_the_company_day(self):
+        """The default period is the quarter before the company's today, not the server's:
+        a hundred days on the company's clock is always another quarter, and the server's
+        date does not follow the moved clock."""
+        from fullfinity.engine.base import company_today
+
+        with as_company(self.company.id), self.move_clock(days=100):
+            wizard = await get_model("OssReturnWizard").new({"company": self.company.id})
+            today = await company_today(self.company.id)
+        this_quarter = date(today.year, 3 * ((today.month - 1) // 3) + 1, 1)
+        previous_end = this_quarter - timedelta(days=1)
+        previous_start = date(previous_end.year, 3 * ((previous_end.month - 1) // 3) + 1, 1)
+        self.assertEqual((wizard.date_from, wizard.date_to), (previous_start, previous_end))
+        self.assertLess(wizard.date_to, today)
+        self.assertGreater(wizard.date_to, date.today())
+
     async def test_the_return_renders(self):
         french, _ = await self._consumer("FRA")
         await self._invoice(french, self.book, 100.0)

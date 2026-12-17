@@ -2,13 +2,6 @@
 from fullfinity.engine.base import *
 from fullfinity.engine.utils import compare, is_zero
 
-# The quant rows a plain adjustment can move: company-owned, unpackaged stock sitting
-# in a location that physically holds goods. Consignment (owner) and packaged stock live
-# on their own rows that an adjustment naming neither would not touch, and the virtual
-# locations (customer, supplier, production, …) are booking counterparts, not shelves.
-_PHYSICAL_LOCATION_TYPES = ("Storage", "Group", "Transit")
-
-
 class AdjustQuantityWizard(Model):
     """
     Correct one variant's on-hand count — one row per addressable quant.
@@ -229,12 +222,14 @@ class AdjustQuantityWizard(Model):
         """
         StockLevel = get_model("StockLevel")
         return (
-            await StockLevel.filter(
+            # The rows a plain adjustment can move: company-owned, unpackaged stock on
+            # hand. Consignment (owner) and packaged stock sit on their own rows, which an
+            # adjustment naming neither does not touch.
+            await StockLevel.physical(
                 Q(product_variant=variant)
                 & Q(owner__isnull=True)
                 & Q(package__isnull=True)
-                & Q(quantity__neq=0)
-                & Q(location__location_type__in=list(_PHYSICAL_LOCATION_TYPES)),
+                & Q(quantity__neq=0),
             )
             .prefetch_related("location", "lot")
             .order_by("location ASC", "lot ASC")

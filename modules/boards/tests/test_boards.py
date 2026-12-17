@@ -15,7 +15,7 @@ Run with:
 from datetime import date, timedelta
 
 from fullfinity.engine.base import get_model
-from fullfinity.modules.core.tag_palette import TAG_SWATCHES
+from fullfinity.modules.core.tag_palette import TAG_AUTO_SWATCHES, TAG_NEUTRAL_SWATCH
 from fullfinity.engine.exceptions import ValidationError
 from fullfinity.engine.testing import TestCase
 
@@ -220,11 +220,13 @@ class TestLabelColours(TestCase):
         cls.board = (await get_model("Board").create(name="Palette", company=cls.company.id))[0]
 
     async def test_a_label_always_gets_a_colour(self):
-        """A label nobody coloured gets a swatch from the tag palette — the hex the picker
-        can show as selected, not a value outside it."""
+        """A label nobody coloured gets an automatic swatch — a hex the picker can show as
+        selected, and never the neutral grey, which on a label reads as "not coloured"."""
         Label = get_model("BoardLabel")
-        label = (await Label.create(name="Urgent", board=self.board.id))[0]
-        self.assertIn(label.color, TAG_SWATCHES)
+        made = await Label.create([{"name": f"G{i}", "board": self.board.id} for i in range(12)])
+        for label in made:
+            self.assertIn(label.color, TAG_AUTO_SWATCHES)
+            self.assertNotEqual(label.color, TAG_NEUTRAL_SWATCH)
 
     async def test_consecutive_labels_differ(self):
         Label = get_model("BoardLabel")

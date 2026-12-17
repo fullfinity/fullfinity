@@ -143,7 +143,7 @@ class MtdVatReturn(Model):
         client = await integration.client()
         try:
             obligations = await client.obligations(vrn, status="O")
-            today = date.today()
+            today = await company_today(company)
             obligations += await client.obligations(vrn, date_from=today - timedelta(days=365), date_to=today)
         except HmrcError as exc:
             raise UserError(t("HMRC refused the request: {reason}", reason=str(exc))) from exc
@@ -184,17 +184,18 @@ class MtdVatReturn(Model):
         boxes = {row["code"]: row["value"] for row in await wizard.compute_box_report(module.id)}
         return {field: round(float(boxes.get(code, 0.0)), 2) for code, field, _api in BOXES}
 
-    def _assert_fileable(self):
+    async def _assert_fileable(self):
         if self.state != "Open":
             raise UserError(t("HMRC already has a return for this period."))
-        if self.period_end >= date.today():
+        # The period has ended when the company's own day is past its last day.
+        if self.period_end >= await company_today(self.company_id):
             raise UserError(t("The VAT period has not ended yet; it can be filed from {date}.",
                               date=readable_date(self.period_end + timedelta(days=1))))
 
     @Model.client_callable
     async def action_open_submit(self):
         """Open the declaration for this period (from the Tax Return screen)."""
-        self._assert_fileable()
+        await self._assert_fileable()
         return {
             "type": "wizard",
             "model": "MtdSubmitWizard",
@@ -209,7 +210,7 @@ class MtdVatReturn(Model):
 
         Returns HMRC's receipt, or None when HMRC already had a return for the period (the
         period is then recorded as Filed Elsewhere)."""
-        self._assert_fileable()
+        await self._assert_fileable()
         current = await self._computed_boxes()
         if any(compare(current[field], float(reviewed.get(field) or 0.0), 2) for _code, field, _api in BOXES):
             raise UserError(t("The books changed while the return was open. Close this and submit "
@@ -262,7 +263,7 @@ class MtdVatReturn(Model):
         vrn = vrn_of(self.company.tax_number)
         client = await (await get_model("Integration").hmrc()).client()
         start = max(self.period_start, HMRC_LIABILITIES_FROM)
-        end = min(date.today(), start + timedelta(days=364))     # HMRC allows 365 days at most
+        end = min(await company_today(self.company_id), start + timedelta(days=364))     # HMRC allows 365 days at most
         try:
             liabilities = await client.liabilities(vrn, start, end)
         except HmrcError as exc:

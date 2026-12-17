@@ -819,7 +819,7 @@ class Lot(Model):
           hence the scoped `elevate()`, which is where that freeze is deliberately lifted
           after the authority check above has passed.
 
-        `_track` records the transition (who, when, from what) on the lot's chatter, so
+        `_track` records the transition (who, when, from what) on the lot's messages, so
         the recall and its lifting read as one history.
         """
         env = env_ctx.get()

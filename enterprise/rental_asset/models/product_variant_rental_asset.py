@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
-from datetime import date
 
 
 class ProductVariantRentalAsset(Model):
@@ -93,7 +92,7 @@ class ProductVariantRentalAsset(Model):
                     name=f"{self.name} #{n}",
                     rental_variant=self.id,
                     original_value=cost,
-                    acquisition_date=date.today(),
+                    acquisition_date=await company_today(company),
                     company=company,
                     currency=company.currency,
                     journal=journal,

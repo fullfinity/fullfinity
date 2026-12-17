@@ -34,11 +34,11 @@ are not individually revalued (the residual stays in P&L) — a books-correct tr
 keeps the kit reconciliation cleanly reversible.
 """
 
-from datetime import date
-
 from fullfinity.engine.utils import round_float, rounding_to_digits
 
-from fullfinity.engine.base import get_model, get_app_config, ConfigurationError, t, elevate
+from fullfinity.engine.base import (
+    get_model, get_app_config, ConfigurationError, t, elevate, company_today, company_date,
+)
 
 
 async def _record_progress(bill_line, **vals):
@@ -139,7 +139,7 @@ async def reverse_bill_line(bill_line):
         valuation=valuation_back, cogs=-cogs + expensed_back, fx=-fx, ppv=-ppv,
         reference=f"PV-REV-{doc.number}",
         narration="Reversal of vendor bill purchase price / exchange variance",
-        entry_date=date.today(),
+        entry_date=await company_today(company),
     )
     await _record_progress(
         bill_line,
@@ -329,7 +329,7 @@ async def _reconcile_simple(bill_line, doc, company, po_line, variant, product):
         company, product, valuation, cogs, fx, ppv=ppv,
         reference=f"PV-{doc.number}",
         narration="Vendor bill purchase price / exchange variance",
-        entry_date=_matched_on(doc, layers),
+        entry_date=await _matched_on(doc, layers),
     )
     await _record_progress(
         bill_line,
@@ -400,18 +400,19 @@ async def _receipt_rate(po_line, layers, company):
     if not currency_id or currency_id == company.currency_id:
         return 1.0
     arrived = min((l.valuation_date for l in layers if l.valuation_date), default=None)
-    on = arrived.date() if arrived else date.today()
+    on = await company_date(arrived, company) if arrived else await company_today(company)
     return await get_model("CurrencyRate").get_rate(currency_id, company.id, on, required=True)
 
 
-def _matched_on(doc, layers):
+async def _matched_on(doc, layers):
     """The day a bill line's variance is recognized: when bill and receipt are BOTH in —
-    the bill's date, or the receipt's when the goods arrived after it."""
+    the bill's date, or the receipt's when the goods arrived after it. Every day here is the
+    bill's company's: the receipt's is the company's date of the instant it arrived."""
     received = max((l.valuation_date for l in layers if l.valuation_date), default=None)
-    received_on = received.date() if received else None
+    received_on = await company_date(received, doc.company_id) if received else None
     if received_on and doc.date and received_on > doc.date:
         return received_on
-    return doc.date or received_on or date.today()
+    return doc.date or received_on or await company_today(doc.company_id)
 
 
 # ----------------------------------------------------------------------------- kit
@@ -493,7 +494,7 @@ async def _reconcile_kit(bill_line, doc, company, po_line, product):
         legs.append(_leg(expense, -total))  # Cr Expense — remove the double-count
         journal = await _inventory_journal(company.id)
         await get_model("CostLayer").post_inventory_entry(
-            company=company, journal=journal, date=doc.date or date.today(),
+            company=company, journal=journal, date=doc.date or await company_today(company),
             reference=f"PV-{doc.number}", lines=legs,
             narration="Vendor bill kit GR/IR clearing",
         )
@@ -533,7 +534,7 @@ async def _post_kit_unclearing(bill_line, company, product, qty, reference, entr
         legs.append(_leg(expense, round_float(total, rounding=rounding)))  # Dr Expense — restore the cost
         journal = await _inventory_journal(company.id)
         await get_model("CostLayer").post_inventory_entry(
-            company=company, journal=journal, date=entry_date or date.today(),
+            company=company, journal=journal, date=entry_date or await company_today(company),
             reference=reference, lines=legs,
             narration="Reversal of vendor bill kit GR/IR clearing",
         )
@@ -600,7 +601,7 @@ async def _post_variance(company, product, valuation, cogs, fx, reference, narra
 
     journal = await _inventory_journal(company.id)
     await get_model("CostLayer").post_inventory_entry(
-        company=company, journal=journal, date=entry_date or date.today(),
+        company=company, journal=journal, date=entry_date or await company_today(company),
         reference=reference, lines=legs, narration=narration,
     )
 

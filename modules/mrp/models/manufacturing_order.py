@@ -956,16 +956,16 @@ class ManufacturingOrder(Model):
             # never re-queried, so an id would leave the grid's combos with an id-only
             # reference — no label to render, no columns for a compute to read.
             #
-            # The order itself is one of those relations. A line's `available_qty` is read
-            # off the order (its source location), and a planned line that did not know
-            # its own order answered 0 for every component — the grid said "nothing is in
-            # stock" for the whole bill until the first save, which is precisely when the
+            # The order itself is one of those relations. A line's stock indicator is read
+            # off the order (its warehouse), and a planned line that did not know its own
+            # order answered "out of stock" for every component — the grid said nothing was
+            # in stock for the whole bill until the first save, which is precisely when the
             # planner is deciding whether to raise the order at all.
             new_line = await MOLine.new(
                 {
                     "manufacturing_order": self,
                     "product_variant": component,
-                    "quantity": bom_line.quantity * ratio,
+                    "quantity": bom_line.required_qty(ratio),
                     "uom": bom_line.uom,
                 }
             )
@@ -1110,6 +1110,8 @@ class ManufacturingOrder(Model):
             if mo.ctx.get("_from_clone") and mo.bom_id and mo.state == "Draft":
                 await mo._plan_from_bom()
 
+        # An order is supply on the Replenishment screen.
+        await get_model("ReplenishmentNeed").queue_refresh({mo.product_variant_id for mo in result})
         return result
 
     async def _plan_from_bom(self):
@@ -1191,12 +1193,16 @@ class ManufacturingOrder(Model):
         (e.g. produce in dozens against a BoM defined per unit). Component demand and
         operation scaling are relative to one BoM batch, so convert before dividing by
         the BoM quantity. Falls back to the raw quantity when either UoM is unset or the
-        two already match."""
+        two already match.
+
+        Not rounded: this is a ratio, not a quantity anyone picks. One unit is 0.0833 of a
+        dozen, and rounding it to the dozen's 0.01 first scaled every component by 0.08 —
+        each component's own unit rounds its need afterwards (`BomLine.required_qty`)."""
         await self.fetch_related("uom", "bom")
         await self.bom.fetch_related("uom")
         qty = self.quantity or 1.0
         if self.uom and self.bom.uom and self.uom.id != self.bom.uom.id:
-            return await self.uom.convert(qty, self.bom.uom)
+            return await self.uom.convert(qty, self.bom.uom, round_result=False)
         return qty
 
     async def _expand_bom_lines(self):
@@ -1215,7 +1221,7 @@ class ManufacturingOrder(Model):
                 {
                     "manufacturing_order": self,
                     "product_variant": component,
-                    "quantity": bom_line.quantity * ratio,
+                    "quantity": bom_line.required_qty(ratio),
                     "uom": bom_line.uom_id,
                     # Carry the BoM's operation assignment so the component can be
                     # attributed to the work order that consumes it.
@@ -2200,6 +2206,9 @@ class ManufacturingOrder(Model):
 
     async def action_cancel(self):
         """Cancel the manufacturing order and its child MOs."""
+        # The supply it promised leaves the Replenishment screen's projection (queued, so it
+        # runs after this commits and not at all if it fails).
+        await get_model("ReplenishmentNeed").queue_refresh([self.product_variant_id])
         if self.state == "Done":
             raise UserError("Cannot cancel a completed manufacturing order.")
 
@@ -2422,9 +2431,13 @@ class ManufacturingOrder(Model):
         await self.update(quantity=remaining_qty)
 
         # 3. Proportionally adjust component lines
-        await self.fetch_related("lines")
+        #    Rounded UP, as the bill's own lines are (`BomLine.required_qty`): each half
+        #    still needs a whole part where the unit cannot be split.
+        await self.fetch_related("lines", "lines__uom")
         for line in self.lines or []:
             new_qty = line.quantity * ratio
+            if line.uom and new_qty > 0:
+                new_qty = line.uom.round_qty(new_qty, method="UP")
             await line.update(quantity=new_qty)
 
         # 4. Shrink the component demand to match, leg by leg. The DEMAND (each plan's
@@ -2438,8 +2451,11 @@ class ManufacturingOrder(Model):
             for leg in await self.chain_transfers(self.picking_transfer):
                 if leg.state in ["Done", "Cancelled"]:
                     continue
-                for plan in await TransferPlan.filter(transfer=leg.id).all():
-                    await plan.update(quantity=plan.quantity * ratio)
+                for plan in await TransferPlan.filter(transfer=leg.id).prefetch_related("uom").all():
+                    new_qty = plan.quantity * ratio
+                    if plan.uom and new_qty > 0:
+                        new_qty = plan.uom.round_qty(new_qty, method="UP")
+                    await plan.update(quantity=new_qty)
                     # A leg still waiting on the one before it has nothing exploded yet —
                     # it explodes from the new quantity when its turn comes.
                     if leg.chain_state != "Pending":

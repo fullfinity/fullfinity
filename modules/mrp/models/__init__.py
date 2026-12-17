@@ -11,6 +11,7 @@ from . import manufacturing_order_line
 from . import mrp_overview
 from . import produce_wizard
 from . import product_mrp
+from . import replenishment_need_mrp
 from . import replenishment_rule_mrp
 from . import route_mrp
 from . import route_step_mrp

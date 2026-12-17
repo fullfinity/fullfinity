@@ -5,8 +5,8 @@ from contextvars import ContextVar
 
 from fullfinity.engine.utils import is_zero, round_float
 
-# While a transfer records its moves, the products and locations whose reorder flags need a
-# refresh — collected and refreshed once, at the end (see `StockLevel.hold_reorder_refresh`).
+# While a transfer records its moves, the products whose Replenishment rows need a refresh —
+# collected and queued once, at the end (see `StockLevel.hold_reorder_refresh`).
 _held_reorder_refresh: ContextVar = ContextVar("_held_reorder_refresh", default=None)
 
 
@@ -410,6 +410,23 @@ class StockLevel(Model):
             )
         )
 
+    def physical(cls, *conditions, **filters):
+        """The quant rows that are stock we HAVE — the one answer to "what is on hand".
+
+        A move books its counterpart against a virtual location (production, customer,
+        supplier, adjustment, disposal), and that location holds a StockLevel row too:
+        producing 22 units leaves +22 in Stock and −22 in Production. A warehouse's
+        Production location sits inside the warehouse, so a total over every row of a
+        product — or every row of a warehouse — nets each finished unit against its own
+        production and reports 0 on hand. Any total that means "how many do we have"
+        starts here; a query naming one location already knows which kind it is.
+        """
+        return cls.filter(
+            *conditions,
+            location__location_type__in=list(_PHYSICAL_LOCATION_TYPES),
+            **filters,
+        )
+
     async def get_quantity(cls, product_variant, location, lot=None):
         """
         Get on-hand quantity for a product variant at a location.
@@ -521,13 +538,11 @@ class StockLevel(Model):
         }
 
     async def _refresh_reorder_flags(cls, records):
-        """Re-evaluate the reorder flag of any rule watching what just moved.
+        """Queue a refresh of the Replenishment rows of what just moved.
 
-        `ReplenishmentRule.needs_replenishment` is a STORED column the reorder filter runs a
-        SQL `WHERE` against, and its input is the quantity on these rows — which no compute
-        dependency can reach from the rule. So the write that changes the answer is the one
-        that has to refresh it. Scoped to the variants and locations touched, and a no-op
-        when no rule watches them.
+        The rows are stored (so the screen can be filtered and grouped) and their input is the
+        quantity on these rows, which no compute dependency can reach from them. So the write
+        that changes the answer is the one that has to ask for the refresh.
         """
         variants = {r.product_variant_id for r in records if r.product_variant_id}
         locations = {r.location_id for r in records if r.location_id}
@@ -538,26 +553,21 @@ class StockLevel(Model):
             held[0].update(variants)
             held[1].update(locations)
             return
-        await get_model("ReplenishmentRule").refresh_needs_replenishment(
-            product_variant_ids=variants, location_ids=locations
-        )
+        await get_model("ReplenishmentNeed").queue_refresh(variants)
 
     def hold_reorder_refresh(cls):
-        """Collect the reorder-flag refreshes stock writes would each make, until
-        `release_reorder_refresh` runs them once. A transfer recording a move per line
-        refreshed the flags after every stock-level write — three queries a line. Returns
-        the token to release with."""
+        """Collect the Replenishment refreshes stock writes would each queue, until
+        `release_reorder_refresh` queues them once — one job for a whole transfer rather than
+        one per line. Returns the token to release with."""
         return _held_reorder_refresh.set((set(), set()))
 
     async def release_reorder_refresh(cls, token, refresh=True):
-        """Stop collecting and refresh what was collected — once, for every product and
-        location touched. `refresh=False` when the work failed and is rolling back."""
+        """Stop collecting and queue one refresh for every product touched. `refresh=False`
+        when the work failed and is rolling back."""
         variants, locations = _held_reorder_refresh.get()
         _held_reorder_refresh.reset(token)
         if refresh and variants and locations:
-            await get_model("ReplenishmentRule").refresh_needs_replenishment(
-                product_variant_ids=variants, location_ids=locations
-            )
+            await get_model("ReplenishmentNeed").queue_refresh(variants)
 
     async def create(cls, records):
         """On-hand is ledger-managed — a quant only comes into existence through a TransferMove
@@ -584,9 +594,7 @@ class StockLevel(Model):
         locations = {r.location_id for r in records if r.location_id}
         result = await super().delete(records)
         if variants and locations:
-            await get_model("ReplenishmentRule").refresh_needs_replenishment(
-                product_variant_ids=variants, location_ids=locations
-            )
+            await get_model("ReplenishmentNeed").queue_refresh(variants)
         return result
 
     async def update_quantity(

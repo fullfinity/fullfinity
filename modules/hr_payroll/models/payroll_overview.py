@@ -126,7 +126,6 @@ class PayrollOverview(Model):
             .limit(8)
             .all()
         )
-        today = date.today()
         out = []
         for s in slips:
             due = s.payment_due
@@ -134,7 +133,7 @@ class PayrollOverview(Model):
                 "id": s.id,
                 "employee": s.employee.name if s.employee else "—",
                 "due": format_localized(due, "%d %b") if due else "—",
-                "state": t("Overdue") if due and due < today else s.state,
+                "state": t("Overdue") if due and due < await company_today(s.company_id) else s.state,
                 "net": await amount_in(s.net, s.currency_id, currency, s.company_id, required=False),
             })
         return out
@@ -151,7 +150,7 @@ class PayrollOverview(Model):
         return [{"type": t, "Amount": amounts[t]} for t in order if amounts.get(t)]
 
     async def _cost_trend(cls, filter_q, currency):
-        today = date.today()
+        today = await company_today()
         # First day of the month five months back → a rolling six-month window.
         year, month = today.year, today.month - 5
         while month <= 0:

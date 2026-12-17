@@ -159,15 +159,15 @@ class TestResolveScan(TestCase):
     async def test_gs1_day_zero_means_end_of_month(self):
         """GS1 encodes "no specific day" as DD=00 — that is the month's last day."""
         RuleSet = get_model("BarcodeRuleSet")
-        self.assertEqual(RuleSet._gs1_date("270200"), "2027-02-28")
-        self.assertEqual(RuleSet._gs1_date("280200"), "2028-02-29")
+        self.assertEqual(RuleSet._gs1_date("270200", 2026), "2027-02-28")
+        self.assertEqual(RuleSet._gs1_date("280200", 2026), "2028-02-29")
 
     async def test_gs1_two_digit_year_window(self):
         """A 2-digit year reads against a ±50-year window, not a fixed century."""
         RuleSet = get_model("BarcodeRuleSet")
-        # Today is in the 2020s: 99 is 1999 (past), not 2099.
-        self.assertEqual(RuleSet._gs1_date("991231")[:4], "1999")
-        self.assertEqual(RuleSet._gs1_date("300101")[:4], "2030")
+        # In the 2020s: 99 is 1999 (past), not 2099.
+        self.assertEqual(RuleSet._gs1_date("991231", 2026)[:4], "1999")
+        self.assertEqual(RuleSet._gs1_date("300101", 2026)[:4], "2030")
 
     async def test_gs1_invalid_date_reports_an_error(self):
         RuleSet = get_model("BarcodeRuleSet")

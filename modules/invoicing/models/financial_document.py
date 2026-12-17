@@ -27,6 +27,7 @@ def _document_action(record_type):
 
 class FinancialDocument(Model):
     _verbose_name = "Financial Document"
+    _global_search = True
     _name_field = "number"
     # An invoice number is unique WITHIN its company — each company numbers from its own
     # journal sequence, so two companies may both hold INV-2026-00001. Drafts carry NULL

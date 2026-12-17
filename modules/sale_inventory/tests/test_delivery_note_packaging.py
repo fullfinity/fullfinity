@@ -101,15 +101,13 @@ class TestDeliverySlipPacksAndWording(TestCase):
     async def test_unreserved_delivery_still_prints_the_pack(self):
         """An order confirmed ahead of supply still prints a usable slip.
 
-        This used to exercise the slip's demand-row fallback, because a delivery with no
-        stock had no operation lines at all. It has them now — every unit that must move
-        carries one, holding stock or not — so the slip prints from the lines, and the pack
-        has to survive that route too.
+        A delivery's operation rows exist only for stock held, so one with no stock has
+        none, and the slip prints from its demand rows — the pack has to survive that route.
         """
         order = await self._order(stocked=False)
         html, line_count = await self._slip(order)
 
-        self.assertGreater(line_count, 0, "every unit carries an operation line, held or not")
+        self.assertEqual(line_count, 0, "nothing is held, so there are no operation rows")
         self.assertIn("Case of 12", html, "the slip does not name the pack the order was placed in")
         self.assertIn("Packs", html, "no pack column, so the pick quantity reads as loose units")
 
@@ -171,8 +169,8 @@ class TestDeliverySlipPacksAndWording(TestCase):
         self.assertAlmostEqual(line.packaging_qty, 2.0, places=2)
 
     async def test_pack_survives_confirm_without_reservation(self):
-        """`inventory_auto_reserve_on_confirm` off takes a different explode path — one
-        that built lines from the demand without copying the pack onto them."""
+        """`inventory_auto_reserve_on_confirm` off confirms without reserving; the rows
+        Reserve Stock makes later must still carry the pack and the order's wording."""
         await set_param("inventory_auto_reserve_on_confirm", "false")
         try:
             order = await self._order(stocked=True)
@@ -180,12 +178,17 @@ class TestDeliverySlipPacksAndWording(TestCase):
             await set_param("inventory_auto_reserve_on_confirm", "true")
 
         transfer = await get_model("Transfer").filter(origin=order.name).first()
-        line = await get_model("TransferLine").filter(transfer=transfer.id).first()
-        self.assertIsNotNone(line, "skip_reservation still builds lines")
         # The setting is stored as the text "false"; read raw, it never equalled False and
-        # the order reserved its stock with the switch off (#384).
-        self.assertIsNone(line.reservation_id, "Auto-Reserve was switched off, yet stock was reserved")
-        self.assertIsNotNone(line.packaging_id, "the pack was dropped on the no-reservation path")
+        # the order reserved its stock with the switch off (#384). Nothing held, no rows.
+        self.assertIsNone(
+            await get_model("TransferLine").filter(transfer=transfer.id).first(),
+            "Auto-Reserve was switched off, yet stock was reserved",
+        )
+
+        await transfer.reserve_available_stock()
+        line = await get_model("TransferLine").filter(transfer=transfer.id).first()
+        self.assertIsNotNone(line.reservation_id)
+        self.assertIsNotNone(line.packaging_id, "the pack was dropped on the deferred-reservation path")
         self.assertEqual(line.description, ENGRAVING)
 
 

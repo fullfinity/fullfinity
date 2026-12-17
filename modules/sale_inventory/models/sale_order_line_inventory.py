@@ -1,13 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 import math
-from datetime import date, datetime
 
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
-
-# Availability status → indicator colour (Mantine palette). Lives beside the model
-# so the computed summary payload and the status field stay in sync.
-_STOCK_STATUS_COLORS = {"In Stock": "green", "Partial": "orange", "Out of Stock": "red"}
 
 
 class SaleOrderLineInventory(Model):
@@ -129,13 +124,14 @@ class SaleOrderLineInventory(Model):
         description="Packaging",
         on_delete="SET NULL",
         hint="Order in packs (e.g. Box of 12). The quantity follows the pack size.",
-        filter="Q(product=product_variant__product) & (Q(product_variant__isnull=True) | Q(product_variant=product_variant))",
+        filter="Q(product__variants=product_variant) & (Q(product_variant__isnull=True) | Q(product_variant=product_variant))",
     )
     packaging_qty = Float(
         precision=3,
         description="Packs",
         hint="Number of packs. Quantity = packs × pack size.",
-        suffix_field="uom",
+        # A count of PACKS — no unit after it. The Packaging cell beside it names the pack,
+        # and the product's unit belongs to the quantity this multiplies out to.
         calculate="compute_packaging_qty",
         store=True,
         readonly=False,
@@ -406,7 +402,7 @@ class SaleOrderLineInventory(Model):
             warehouse=warehouse.id,
             source_location=transfer_type.default_source_location.id if transfer_type.default_source_location else None,
             contact=contact.id if contact else None,
-            scheduled_date=order.commitment_date or date.today(),
+            scheduled_date=order.commitment_date or await company_today(order.company_id),
             origin=order.name,
             # Same link the order-level delivery carries; the chain inherits it from here.
             sale_order=order.id,
@@ -629,358 +625,28 @@ class SaleOrderLineInventory(Model):
         "display_type",
     )
     async def compute_stock_status(self):
-        """Per-line stock availability preview for quotes.
-
-        For each stock-tracked product line, resolve free-to-promise quantity at
-        the order's warehouse and — when the line can't be fully covered — the
-        earliest expected supply date. Batched across the recordset so a quote with
-        many lines doesn't fan out into a query storm. Non-product lines
-        (sections/notes) and non-tracked products (services) are left blank.
-
-        Elevated: a salesperson viewing a quote triggers this on every stock line, but
-        it reads inventory internals (StockLevel/StockReservation/TransferPlan/TransferLine)
-        the salesperson has no ACL on and never selects from — it's a read-only derived
-        indicator, not a picker. Company isolation is preserved by scoping every read to the
-        order's own warehouse, so elevation only lifts the model-level read gate, not the
-        multi-company boundary. (Warehouse/Route, which the user actually picks, are granted
-        as real read ACL by this bridge instead.)
-
-        Per-record work stays inline in the `for record in self` iteration — it must NOT be
-        factored into a helper called as `self._helper()`. Inside a compute `self` is the whole
-        recordset, but a model method accessed on it delegates to `self[0]` (RecordList's
-        single-record convenience), so a helper that re-iterates `self` would run on the first
-        record only. (Arg-only helpers like `self._warehouse_stock(variant, warehouse)` below
-        are unaffected: they use only their arguments and ignore which record they bind to.)
+        """Per-line stock preview for quotes: whether the order's warehouse can supply the
+        line, and the breakdown behind its indicator. Answered by
+        `Warehouse.stock_availability` — the same answer a manufacturing order's components
+        read — for the whole page at once. Sections, notes and unstocked products stay blank.
         """
-        with elevate():
-            # Reset everyone to the neutral (blank) state first.
-            for record in self:
-                record.stock_status = None
-                record.stock_summary = None
-
-            candidates = [r for r in self if r.display_type == "Product"]
-            if not candidates:
-                return
-
-            await RecordList(candidates).fetch_related(
-                "product_variant",
-                "product_variant__product",
-                "product_variant__product__uom",
-                "uom",
-                "order",
-                "order__warehouse",
-            )
-
-            work = []
-            variant_ids = set()
-            warehouses = {}
-            for record in candidates:
-                variant = record.product_variant
-                order = record.order
-                if not variant or not order or not order.warehouse:
-                    continue
-                product = variant.product
-                if not product or not (product.track_inventory or product.is_kit):
-                    continue
-                work.append(record)
-                variant_ids.add(variant.id)
-                warehouses[order.warehouse.id] = order.warehouse
-            if not work:
-                return
-
-            # Earliest expected supply date per variant. The resolver is a separate
-            # overridable method so sale_mrp can fold in Manufacturing Orders (whose
-            # finished goods aren't modelled as a pending receipt transfer). Incoming
-            # quantity is transfer-based (receipts/internal into the warehouse).
-            supply_dates = {}
-            incoming_qty = {}
-            for warehouse in warehouses.values():
-                dates = await self._stock_supply_dates(list(variant_ids), warehouse)
-                for vid, when in dates.items():
-                    if when and (vid not in supply_dates or when < supply_dates[vid]):
-                        supply_dates[vid] = when
-                for vid, qty in (await self._warehouse_incoming(list(variant_ids), warehouse)).items():
-                    incoming_qty[vid] = incoming_qty.get(vid, 0.0) + qty
-
-            # Naming the warehouse only tells the reader something when there is more
-            # than one to choose between — with multi-warehouse off the whole company
-            # ships from one, and the row is the same text on every line of every order.
-            # Same signal the order's own Warehouse field is gated on.
-            multi_warehouse = bool(
-                await get_model("Configuration").get_config("inventory_use_multi_warehouses")
-            )
-
-            # Resolve every line's stock up front, one batch per warehouse, so the loop
-            # below is pure arithmetic. Keyed by (variant, warehouse) because two lines
-            # of the same product can ship from different warehouses.
-            stock_cache = {}
-            for warehouse in warehouses.values():
-                wanted = {
-                    record.product_variant.id: record.product_variant
-                    for record in work
-                    if record.order.warehouse.id == warehouse.id
-                }
-                for vid, figures in (
-                    await self._warehouse_stock_map(list(wanted.values()), warehouse)
-                ).items():
-                    stock_cache[(vid, warehouse.id)] = figures
-
-            for record in work:
-                variant = record.product_variant
-                warehouse = record.order.warehouse
-                on_hand_base, reserved_base = stock_cache.get((variant.id, warehouse.id), (0.0, 0.0))
-                available_base = on_hand_base - reserved_base
-                incoming_base = incoming_qty.get(variant.id, 0.0)
-
-                product = variant.product
-                base_uom = product.uom
-                line_uom = record.uom or base_uom
-
-                # Compare in the product's base (stock) unit; report figures in the
-                # line's unit so they line up with the quantity column.
-                need_base = record.quantity
-                if line_uom and base_uom and line_uom.id != base_uom.id:
-                    need_base = await line_uom.convert(record.quantity, base_uom)
-                    on_hand = await base_uom.convert(on_hand_base, line_uom)
-                    reserved = await base_uom.convert(reserved_base, line_uom)
-                    available = await base_uom.convert(available_base, line_uom)
-                    incoming = await base_uom.convert(incoming_base, line_uom)
-                else:
-                    on_hand, reserved, available, incoming = (
-                        on_hand_base, reserved_base, available_base, incoming_base,
-                    )
-
-                if available_base <= 0:
-                    status = "Out of Stock"
-                elif available_base + 1e-9 >= need_base:
-                    status = "In Stock"
-                else:
-                    status = "Partial"
-                record.stock_status = status
-
-                # ETA only matters when the line can't be fully served from stock.
-                forecast = supply_dates.get(variant.id) if status != "In Stock" else None
-                rows = [
-                    {"label": "Available", "value": round(available, 2)},
-                    {"label": "On hand", "value": round(on_hand, 2)},
-                    {"label": "Reserved", "value": round(reserved, 2)},
-                ]
-                if incoming > 0:
-                    rows.append({"label": "Incoming", "value": round(incoming, 2)})
-                if forecast:
-                    rows.append({"label": "Expected", "value": forecast.isoformat(), "type": "date"})
-                if multi_warehouse:
-                    rows.append({"label": "Warehouse", "value": warehouse.name})
-                record.stock_summary = {
-                    "status": status,
-                    "color": _STOCK_STATUS_COLORS.get(status, "gray"),
-                    "uom": line_uom.name if line_uom else None,
-                    "rows": rows,
-                }
-
-    async def _warehouse_stock_map(self, variants, warehouse):
-        """``{variant_id: (on_hand, reserved)}`` for `variants` at `warehouse` — the
-        batched form of `_warehouse_stock`, in the products' base unit.
-
-        Two grouped queries for the whole grid instead of three per distinct product:
-        the per-line form made a thirty-product order ninety round-trips just to draw
-        an availability dot. On-hand and the reservation pair are separate queries
-        because they aggregate different tables; reserved and consumed share a filter
-        and so share a query.
-
-        Kits hold no stock of their own (see `_warehouse_stock`), so they still resolve
-        one at a time — there are rarely many on an order, and each needs its own
-        virtual-availability walk.
-        """
-        result = {}
-        stocked = []
-        for variant in variants:
-            product = variant.product
-            if product and product.is_kit:
-                result[variant.id] = await self._warehouse_stock(variant, warehouse)
-            else:
-                stocked.append(variant)
-        if not stocked:
-            return result
-
-        ids = [v.id for v in stocked]
-        for vid in ids:
-            result[vid] = (0.0, 0.0)
-
-        StockLevel = get_model("StockLevel")
-        StockReservation = get_model("StockReservation")
-
-        on_hand_rows = await (
-            StockLevel.filter(
-                product_variant__in=ids,
-                location__warehouse=warehouse,
-                location__location_type="Storage",
-            )
-            .order_by()
-            .annotate(on_hand=Sum("quantity"))
-            .group_by("product_variant__id")
-            .all()
+        lines = list(self)
+        for record in lines:
+            record.stock_status = None
+            record.stock_summary = None
+        candidates = [r for r in lines if r.display_type == "Product"]
+        if not candidates:
+            return
+        await RecordList(candidates).fetch_related("product_variant", "uom", "order", "order__warehouse")
+        answers = await get_model("Warehouse").stock_availability(
+            [
+                (r.product_variant, r.quantity, r.uom, r.order.warehouse if r.order else None)
+                for r in candidates
+            ]
         )
-        reserved_rows = await (
-            StockReservation.filter(
-                product_variant__in=ids,
-                state__in=["Reserved", "Partially Consumed"],
-                stock_level__location__warehouse=warehouse,
-                stock_level__location__location_type="Storage",
-            )
-            .order_by()
-            .annotate(reserved=Sum("quantity"), consumed=Sum("quantity_consumed"))
-            .group_by("product_variant__id")
-            .all()
-        )
-
-        on_hand_by_variant = {r["product_variant__id"]: r.get("on_hand") or 0.0 for r in on_hand_rows}
-        for row in reserved_rows:
-            vid = row["product_variant__id"]
-            outstanding = (row.get("reserved") or 0.0) - (row.get("consumed") or 0.0)
-            result[vid] = (on_hand_by_variant.pop(vid, 0.0), max(0.0, outstanding))
-        for vid, on_hand in on_hand_by_variant.items():
-            result[vid] = (on_hand, 0.0)
-        return result
-
-    async def _warehouse_stock(self, variant, warehouse):
-        """(on_hand, reserved) for a variant at a warehouse, in the product's base
-        unit: on-hand across the warehouse's storage locations and the live
-        reservations sitting on that stock. Free-to-promise = on_hand − reserved.
-
-        Kits hold no stock of their own — their availability is virtual (component
-        explosion). A warehouse-scoped kit figure needs a per-warehouse component
-        walk; until that exists, fall back to the variant's global virtual
-        availability (still a useful signal, just not warehouse-scoped), reported
-        as on-hand with nothing reserved.
-        """
-        product = variant.product
-        if product and product.is_kit:
-            await RecordList([variant]).hydrate_calculated_fields(only_fields={"qty_available"})
-            return (variant.qty_available, 0.0)
-
-        StockLevel = get_model("StockLevel")
-        StockReservation = get_model("StockReservation")
-
-        on_hand = (
-            await StockLevel.filter(
-                product_variant=variant,
-                location__warehouse=warehouse,
-                location__location_type="Storage",
-            ).sum("quantity")
-            or 0.0
-        )
-        reserved = (
-            await StockReservation.filter(
-                product_variant=variant,
-                state__in=["Reserved", "Partially Consumed"],
-                stock_level__location__warehouse=warehouse,
-                stock_level__location__location_type="Storage",
-            ).sum("quantity")
-            or 0.0
-        )
-        consumed = (
-            await StockReservation.filter(
-                product_variant=variant,
-                state__in=["Reserved", "Partially Consumed"],
-                stock_level__location__warehouse=warehouse,
-                stock_level__location__location_type="Storage",
-            ).sum("quantity_consumed")
-            or 0.0
-        )
-        return (on_hand, max(0.0, reserved - consumed))
-
-    async def _warehouse_incoming(self, variant_ids, warehouse):
-        """Pending incoming quantity per variant into ``warehouse`` (product base
-        unit) — receipts/internal-in demand net of what's already been received.
-        Returns ``{variant_id: qty}``; variants with no open supply are absent.
-        """
-        TransferPlan = get_model("TransferPlan")
-        TransferLine = get_model("TransferLine")
-        pending_states = ["Draft", "Waiting", "Ready", "In Progress"]
-        move_types = ["Receipt", "Internal"]
-
-        # Two stored columns per row and nothing else: the variant is read as an FK id and
-        # the rows' own computed fields are left alone. Hydrating them would derive a
-        # shortfall, an exploded quantity and a done quantity for every pending plan in the
-        # warehouse just to add up a quantity — the cascade that made one sale line's stock
-        # indicator cost dozens of queries.
-        result = {}
-        plans = await (
-            TransferPlan.filter(
-                product_variant__in=list(variant_ids),
-                transfer__state__in=pending_states,
-                transfer__transfer_type__move_type__in=move_types,
-                transfer__dest_location__warehouse=warehouse,
-            )
-            .skip_calculated_fields()
-            .with_fields("product_variant", "quantity")
-            .all()
-        )
-        for plan in plans:
-            vid = plan.product_variant_id
-            if vid:
-                result[vid] = result.get(vid, 0.0) + plan.quantity
-
-        lines = await (
-            TransferLine.filter(
-                product_variant__in=list(variant_ids),
-                transfer__state__in=pending_states,
-                transfer__transfer_type__move_type__in=move_types,
-                transfer__dest_location__warehouse=warehouse,
-            )
-            .skip_calculated_fields()
-            .with_fields("product_variant", "done_qty")
-            .all()
-        )
-        for line in lines:
-            vid = line.product_variant_id
-            if vid:
-                result[vid] = result.get(vid, 0.0) - line.done_qty
-
-        return {vid: qty for vid, qty in result.items() if qty > 1e-9}
-
-    async def _stock_supply_dates(self, variant_ids, warehouse):
-        """Earliest expected availability date per variant from pending incoming
-        supply into ``warehouse``.
-
-        Base implementation covers supply modelled as an incoming transfer —
-        purchase receipts (the receipt carries the vendor's expected date) and
-        inter-warehouse/internal moves — keyed off the transfer's scheduled date.
-        Overridable: sale_mrp extends it with Manufacturing Orders.
-
-        Returns ``{variant_id: date}``; variants with no open supply are absent.
-        """
-        TransferPlan = get_model("TransferPlan")
-        pending_states = ["Draft", "Waiting", "Ready", "In Progress"]
-
-        # Scope to supply arriving at THIS warehouse via the transfer's destination
-        # (the header carries it — receipt plans don't set their own dest_location).
-        # Stored columns only, variant read as an FK id — see `_warehouse_incoming` for why
-        # these rows must not hydrate their own computed fields.
-        plans = await (
-            TransferPlan.filter(
-                product_variant__in=list(variant_ids),
-                transfer__state__in=pending_states,
-                transfer__transfer_type__move_type__in=["Receipt", "Internal"],
-                transfer__dest_location__warehouse=warehouse,
-            )
-            .prefetch_related("transfer")
-            .skip_calculated_fields()
-            .all()
-        )
-
-        result = {}
-        for plan in plans:
-            transfer = plan.transfer
-            when = transfer.scheduled_date if transfer else None
-            if not when:
-                continue
-            when = when.date() if isinstance(when, datetime) else when
-            vid = plan.product_variant_id
-            if vid and (vid not in result or when < result[vid]):
-                result[vid] = when
-        return result
+        for record, answer in zip(candidates, answers):
+            if answer:
+                record.stock_status, record.stock_summary = answer
 
     async def delivered_unit_cost(self):
         """What one unit (in the product's stock unit) shipped on this line cost the books.

@@ -8,7 +8,7 @@ offers HMRC's own periods, and on one of them says where the return stands at HM
 filed elsewhere. One screen for the return, whether it is read, printed or filed.
 """
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 from fullfinity.engine.base import *
 from fullfinity.engine.jinja_filters import ambient_number_locale
@@ -47,7 +47,7 @@ class MtdTaxReturnReport(Model):
             ]
         # Where the screen opens when the user has not picked dates: the next return to file
         # (the oldest open period that has ended), else the period under way, else the latest.
-        today = date.today()
+        today = await company_today(self.company_id)
         due = sorted((r for r in returns if r.state == "Open" and r.period_end < today), key=lambda r: r.period_start)
         current = [r for r in returns if r.state == "Open"]
         opening = (due or current or returns or [None])[0]
@@ -68,7 +68,7 @@ class MtdTaxReturnReport(Model):
         selected = next((r for r in returns if r.period_start == self.date_from and r.period_end == self.date_to), None)
         if selected is not None:
             result["notice"] = await self._hmrc_notice(selected)
-            if selected.state == "Open" and selected.period_end < date.today() and integration.hmrc_connected:
+            if selected.state == "Open" and selected.period_end < today and integration.hmrc_connected:
                 actions.append({"label": t("Submit to HMRC"), "model": "MtdVatReturn",
                                 "method": "action_open_submit", "record_id": selected.id,
                                 "icon": "Send", "primary": True})
@@ -117,7 +117,7 @@ class MtdTaxReturnReport(Model):
         if vat_return.state == "Filed Elsewhere":
             return {"title": t("Filed outside Fullfinity"), "color": "gray",
                     "text": t("HMRC already has a return for this period, sent from other software.")}
-        if vat_return.period_end >= date.today():
+        if vat_return.period_end >= await company_today(vat_return.company_id):
             text = t("Due {due}. It can be filed once the period has ended, from {date}.",
                      due=readable_date(vat_return.due_date) if vat_return.due_date else "",
                      date=readable_date(vat_return.period_end + timedelta(days=1)))

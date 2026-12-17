@@ -92,6 +92,22 @@ class TestTheRoutingDeclaresItsShape(BranchingRoutingBase):
             await self.op_quality.update(blocked_by=[["link", [stranger.id]]])
 
 
+    async def test_a_duplicated_bill_waits_on_its_own_operations(self):
+        """Duplicating a bill copies its routing's shape onto the COPY's operations. The copy
+        used to be linked to the original's operations, which the same-bill rule refused —
+        so a bill with any dependency could not be duplicated at all."""
+        BomOperation = get_model("BomOperation")
+        copy = await self.bom.clone()
+        ops = {o.name: o for o in await BomOperation.filter(bom=copy.id).prefetch_related(
+            "blocked_by").all()}
+        self.assertEqual(
+            {p.id for p in ops["Quality Check"].blocked_by},
+            {ops["Assembly"].id, ops["Prepare Housing"].id},
+        )
+        original = await BomOperation.filter(id=self.op_quality.id).prefetch_related("blocked_by").first()
+        self.assertEqual(
+            {p.id for p in original.blocked_by}, {self.op_assembly.id, self.op_prep.id})
+
 class TestReleasingWork(BranchingRoutingBase):
 
     async def test_finishing_one_feed_does_not_release_the_step_it_feeds(self):

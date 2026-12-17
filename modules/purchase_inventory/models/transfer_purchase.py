@@ -3,7 +3,7 @@ from fullfinity.engine.base import *
 from fullfinity.engine.Q import Q
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.exceptions import UserError
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 
 class TransferLinePurchase(Model):
@@ -392,20 +392,22 @@ class TransferPurchase(Model):
         buffer_days = await Configuration.get_config(
             "purchase_receipt_buffer_days", po.company_id
         )
+        today = await company_today(po.company_id)
         lead = vendor_entry.lead_time if vendor_entry else 0
         if not lead and self.scheduled_date:
             demand = self.scheduled_date
             if isinstance(demand, str):
                 demand = datetime.fromisoformat(demand)
-            demand_date = demand.date() if isinstance(demand, datetime) else demand
-            # Measured in the frame the demand is STORED in. `scheduled_date` is naive UTC
-            # (the replenishment rule builds it as `utc_now() + lead_days`), and
-            # `date.today()` is the server's LOCAL date — so subtracting one from the other
-            # is wrong by a day for every hour the two calendars disagree. East of UTC that
-            # is local midnight until the offset, and it dated every procured order a day
-            # early there while looking perfect on a UTC machine.
-            lead = max(0, (demand_date - utc_now().date()).days)
-        expected = date.today() + timedelta(days=lead + (buffer_days or 0))
+            # Both ends on the order's company's calendar. `scheduled_date` is a naive-UTC
+            # instant (the replenishment rule builds it as `utc_now() + lead_days`), so its
+            # day is the company's date of that instant — its UTC date, or the server's
+            # date, is wrong by a day for every hour the calendars disagree.
+            if isinstance(demand, datetime):
+                demand_date = await company_date(demand, po.company_id)
+            else:
+                demand_date = demand
+            lead = max(0, (demand_date - today).days)
+        expected = today + timedelta(days=lead + (buffer_days or 0))
 
         if po.expected_date is None or po.expected_date < expected:
             await po.update(expected_date=expected)
@@ -452,7 +454,11 @@ class TransferPurchase(Model):
             with elevate():
                 await plan.fetch_related("purchase_line", "purchase_line__order")
                 if plan.purchase_line and plan.purchase_line.order:
-                    arrived = self.effective_date.date() if self.effective_date else date.today()
+                    order = plan.purchase_line.order
+                    if self.effective_date:
+                        arrived = await company_date(self.effective_date, order.company_id)
+                    else:
+                        arrived = await company_today(order.company_id)
                     unit_cost = await plan.purchase_line.order.receipt_plan_unit_cost(plan, arrived)
             if unit_cost:
                 return unit_cost

@@ -708,6 +708,77 @@ class User(Model):
 
         return result
 
+    async def _signup_claimable_contact(cls, email: str):
+        """The existing Contact a self-registered login takes over, or None for a new one.
+
+        Asked ONLY once the person has proved they own `email` (the confirmation link of
+        `/auth/signup`): the portal shows a login everything on its contact, so a contact
+        claimed on a typed address alone would hand anyone who knows a customer's email that
+        customer's orders, invoices and tickets.
+
+        Exactly one contact may match the address (case-insensitively, archived ones counted,
+        because two matches mean the address book cannot say which one is this person), and
+        that one must be:
+          - a Person — a company contact often carries an owner's address but stands for the
+            business, so it never becomes one person's login;
+          - without contact people of its own (child Person/Company rows) — then it is acting
+            as an organisation. Its saved ADDRESSES are not people: a checkout files the
+            delivery address under the customer, and those addresses are this person's own;
+          - active, and holding no login, archived logins included — a contact that already
+            has an account is never taken over (re-granting a revoked one is the contact's
+            own Grant Portal Access, which restores that account).
+        """
+        email = (email or "").strip()
+        if not email:
+            return None
+        Contact = get_model("Contact")
+        matches = await Contact.filter(Q(email__iexact=email)).include_archived().limit(2).all()
+        if len(matches) != 1:
+            return None
+        contact = matches[0]
+        if contact.entity_type != "Person" or not contact.active:
+            return None
+        people = await Contact.filter(
+            Q(parent=contact.id) & Q(entity_type__in=["Person", "Company"])
+        ).include_archived().count()
+        if people:
+            return None
+        if await cls.filter(contact=contact.id).include_archived().count():
+            return None
+        return contact
+
+    async def _create_from_signup(cls, *, name, email, hashed_password, group_ids,
+                                  language_id=None, company_id=None):
+        """The login a CONFIRMED self-registration creates — claiming the person's existing
+        contact when `_signup_claimable_contact` finds exactly one, else a new one as any
+        other user gets.
+
+        A claimed contact keeps what the address book already says about the person: the
+        name, addresses and language typed or recorded there stand, and signup only fills a
+        blank (the language the browser asked for, when the contact has none). The signup
+        form is anonymous input; it never overwrites a record a business keeps.
+        """
+        contact = await cls._signup_claimable_contact(email)
+        vals = {
+            "name": name,
+            "email": email,
+            "timezone": "UTC",
+            "hashed_password": hashed_password,
+            # The address was proven by the confirmation link and the password chosen at
+            # signup, so the account is in use from the start — never an unanswered invite.
+            "state": "Activated",
+            "groups": [["link", list(group_ids)]] if group_ids else [],
+        }
+        if language_id:
+            vals["language"] = language_id
+        if company_id:
+            vals["default_company"] = company_id
+        if contact is not None:
+            vals["contact"] = contact.id
+            if language_id and not contact.language_id:
+                await contact.update(language=language_id)
+        return (await cls.create(**vals))[0]
+
     def _reset_token_digest(cls, token: str) -> str:
         """What `reset_token` stores for `token`, and what a presented token is looked up by.
 
@@ -803,6 +874,42 @@ class User(Model):
             tracking_identifier=f"user_{self.id}_{kind}",
             layout="Branded",
             company=self.default_company,
+            send_immediately=False,
+        )
+
+    async def _send_signup_confirmation(cls, *, email: str, name: str, token: str, hours: int,
+                                        company_id=None):
+        """Email the link that completes a self-registration (`/auth/signup`).
+
+        Nothing exists yet — no login, no contact — so this is addressed to the typed address,
+        not to a user. Following the link is what proves the address belongs to the person,
+        and only then is the account created (see `_create_from_signup`). `hours` is the link's
+        real lifetime, which the signup endpoint sets, so the email states what is true.
+        """
+        base_url = await get_base_url()
+        link = f"{base_url}/confirm-signup?token={token}"
+        company = await get_model("Company").filter(id=company_id).first() if company_id else None
+        company_name = company.name if company else ""
+        greeting = t("Hello {name},", name=html_escape(name)) if name else t("Hello,")
+        body = (
+            f"<p>{greeting}</p>"
+            f"<p>{t('Confirm your email address to finish creating your account at {company}.', company=html_escape(company_name))}</p>"
+            f'<p><a href="{link}">{t("Confirm my email")}</a></p>'
+            f"<p>{t('Or paste this link into your browser:')}<br/>{link}</p>"
+            f"<p>{t_plural('The link is valid for {count} hour.', 'The link is valid for {count} hours.', count=hours)}</p>"
+            f"<p>{t('If you did not sign up, you can ignore this email: no account is created until the link is followed.')}</p>"
+        )
+        # Authorless, like every credential email: system mail about the recipient, sent under
+        # the brand name of the company the signup was made on.
+        await get_model("OutgoingMailServer").send_email(
+            author=None,
+            contact_emails=[email],
+            subject=t("Confirm your email address for {company}", company=company_name),
+            body=body,
+            attachments=[],
+            tracking_identifier=f"signup_{cls._reset_token_digest(token)[:12]}",
+            layout="Branded",
+            company=company,
             send_immediately=False,
         )
 

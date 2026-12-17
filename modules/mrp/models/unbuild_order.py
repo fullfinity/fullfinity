@@ -405,7 +405,8 @@ class UnbuildOrder(Model):
             bom_qty = self.bom.quantity or 1.0
             ratio = (self.quantity or 1.0) / bom_qty
             for line, component in await self.bom.lines_for(self.product_variant_id):
-                qty = round(line.quantity * ratio, 6)
+                # What an order for this quantity consumed, so it is what comes back.
+                qty = line.required_qty(ratio)
                 components.append(
                     {
                         "component": component.display_name,
@@ -609,7 +610,9 @@ class UnbuildOrder(Model):
             if bom_line.is_byproduct:
                 continue
             await component.fetch_related("product", "product__uom")
-            component_qty = bom_line.quantity * ratio
+            # What an order for this quantity consumed (rounded up to a whole part where
+            # the unit cannot be split), so unbuilding returns exactly that.
+            component_qty = bom_line.required_qty(ratio)
             product_uom = component.product.uom
             if bom_line.uom and product_uom and bom_line.uom.id != product_uom.id:
                 component_qty = await bom_line.uom.convert(component_qty, product_uom)

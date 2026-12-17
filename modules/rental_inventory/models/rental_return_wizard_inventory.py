@@ -20,7 +20,7 @@ class RentalReturnWizardLineInventory(Model):
         related_name="rental_return_wizard_lines",
         description="Serial/Lot Number",
         on_delete="SET NULL",
-        filter="Q(product=product_variant__product)",
+        filter="Q(product__variants=product_variant)",
         hint="The unit (or lot) this row returns. It has to be one this rental has out.",
     )
     is_serial = Boolean(default=False, description="Serial Row")

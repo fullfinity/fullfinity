@@ -48,13 +48,14 @@ class PurchaseOrderLineInventory(Model):
         description="Packaging",
         on_delete="SET NULL",
         hint="Order in packs (e.g. Carton of 48). The quantity follows the pack size.",
-        filter="Q(product=product_variant__product) & (Q(product_variant__isnull=True) | Q(product_variant=product_variant))",
+        filter="Q(product__variants=product_variant) & (Q(product_variant__isnull=True) | Q(product_variant=product_variant))",
     )
     packaging_qty = Float(
         precision=3,
         description="Packs",
         hint="Number of packs. Quantity = packs × pack size.",
-        suffix_field="uom",
+        # A count of PACKS — no unit after it. The Packaging cell beside it names the pack,
+        # and the product's unit belongs to the quantity this multiplies out to.
         calculate="compute_pack_quantities",
         store=True,
         readonly=False,
@@ -437,7 +438,16 @@ class PurchaseOrderLineInventory(Model):
                 record["quantity"] = _quantity_from_packs(
                     packaging, record.get("packaging_qty") or 1.0
                 )
-        return await super().create(records)
+        result = await super().create(records)
+        # A request for quotation is supply on the Replenishment screen.
+        await get_model("ReplenishmentNeed").queue_refresh({line.product_variant_id for line in result})
+        return result
+
+    async def delete(cls, records):
+        variants = {line.product_variant_id for line in records}
+        result = await super().delete(records)
+        await get_model("ReplenishmentNeed").queue_refresh(variants)
+        return result
 
     async def update(cls, records, **vals):
         """A pack count written without a quantity (the API, an import) orders that many
@@ -451,6 +461,8 @@ class PurchaseOrderLineInventory(Model):
                 units = _quantity_from_packs(line.packaging, vals["packaging_qty"])
                 if units != line.quantity:
                     await line.update(quantity=units, packaging_qty=vals["packaging_qty"])
+        if {"quantity", "product_variant", "uom"} & set(vals):
+            await get_model("ReplenishmentNeed").queue_refresh({line.product_variant_id for line in records})
         return result
 
     async def _align_uom_to_pack(self):

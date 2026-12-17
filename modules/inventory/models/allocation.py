@@ -44,33 +44,54 @@ class TransferPlanAllocation(Model):
         on_delete="SET NULL",
         description="Partner",
     )
+    # Allocation hands out SHELF stock, and the shelf counts in the product's own unit — so
+    # every figure below is in that unit, whatever the order was taken in. Each row used to
+    # speak its order line's unit (an order in Dozens read "0.17 Dozens" for 2 units), and the
+    # group header added rows in different units together as if they were one.
+    stock_uom = ManyToOne(
+        "UoM",
+        related_name="transfer_plans_stock_unit",
+        related_field="product_variant__product__uom",
+        store=False,
+        on_delete="SET NULL",
+        description="Stock Unit",
+    )
+    allocation_wanted = Float(
+        default=0.0,
+        precision="stock_uom__rounding",
+        calculate="compute_allocation",
+        store=True,
+        description="Wanted",
+        hint="What this order needs, in the unit the product's stock is counted in.",
+        suffix_field="stock_uom",
+    )
     allocation_held = Float(
         default=0.0,
-        precision="uom__rounding",
+        precision="stock_uom__rounding",
         calculate="compute_allocation",
         store=True,
         description="Reserved",
         hint="Stock on the shelf held for this order.",
-        suffix_field="uom",
+        suffix_field="stock_uom",
     )
     allocation_incoming = Float(
         default=0.0,
-        precision="uom__rounding",
+        precision="stock_uom__rounding",
         calculate="compute_allocation",
         store=True,
         description="Incoming",
         hint="Promised to this order from a receipt or manufacturing order that has not "
         "arrived yet.",
-        suffix_field="uom",
+        suffix_field="stock_uom",
     )
     allocation_short = Float(
         default=0.0,
-        precision="uom__rounding",
+        precision="stock_uom__rounding",
         calculate="compute_allocation",
         store=True,
         description="Short",
         hint="Wanted but neither held nor promised.",
-        suffix_field="uom",
+        suffix_field="stock_uom",
     )
     allocation_status = Selection(
         choices=["Reserved", "Incoming", "Partial", "Short", "Done", "Cancelled"],
@@ -80,7 +101,8 @@ class TransferPlanAllocation(Model):
     )
 
     @Model.calculate(
-        "quantity", "transfer", "transfer__state",
+        "quantity", "uom", "product_variant", "product_variant__product__uom",
+        "transfer", "transfer__state",
         "lines", "lines__planned_qty", "lines__reservation", "lines__reservation__state",
         "supply_assignments", "supply_assignments__quantity",
         "supply_assignments__quantity_reserved", "supply_assignments__state",
@@ -94,14 +116,17 @@ class TransferPlanAllocation(Model):
         # read: it is derived elevated, and shown only through the grants on this model.
         with elevate():
             await self._allocation_inputs(ids, held, incoming, states)
+            to_stock = await self._to_stock_factors()
         for record in self:
             state = states.get(record.transfer_id)
-            have = held.get(record.id, 0.0)
-            # Promises are kept in the product's unit; the row speaks the plan's.
+            # The order and its lines speak the order's unit; promises are already kept in
+            # the product's. Everything is shown in the product's (see `stock_uom`).
+            factor = to_stock.get(record.id, 1.0)
+            wanted = record.quantity * factor
+            have = held.get(record.id, 0.0) * factor
             promised = incoming.get(record.id, 0.0)
-            if promised and record.uom_id and record.product_variant_id:
-                promised = await record.qty_from_product_uom(promised)
-            short = max(0.0, record.quantity - have - promised)
+            short = max(0.0, wanted - have - promised)
+            record.allocation_wanted = wanted
             record.allocation_held = have
             record.allocation_incoming = promised
             record.allocation_short = short
@@ -115,6 +140,24 @@ class TransferPlanAllocation(Model):
                 record.allocation_status = "Partial"
             else:
                 record.allocation_status = "Short"
+
+    async def _to_stock_factors(self):
+        """{plan id: factor} turning a quantity in the plan's unit into the product's — one
+        conversion per distinct pair of units on the page (usually one or two), not per row.
+        A conversion between two units is a fixed ratio, so a factor is exact."""
+        await self.fetch_related("uom", "product_variant", "product_variant__product",
+                                 "product_variant__product__uom")
+        pairs, units = {}, {}
+        for record in self:
+            product = record.product_variant.product if record.product_variant else None
+            stock = product.uom if product else None
+            if record.uom and stock and record.uom.id != stock.id:
+                pairs[record.id] = (record.uom.id, stock.id)
+                units[(record.uom.id, stock.id)] = (record.uom, stock)
+        ratio = {}
+        for key, (source, target) in units.items():
+            ratio[key] = await source.convert(1.0, target, round_result=False)
+        return {plan_id: ratio[key] for plan_id, key in pairs.items()}
 
     def allocation_demand_q(cls):
         """What counts as demand on stock: the plans of an outbound or internal transfer
@@ -291,7 +334,7 @@ class AllocationAssignWizard(Model):
         if demand_id:
             plan = await get_model("TransferPlan").filter(id=demand_id).first()
             if plan:
-                defaults["quantity"] = await plan.get_qty_in_product_uom(plan.allocation_short) or 0.0
+                defaults["quantity"] = plan.allocation_short  # already in the product's unit
         return defaults
 
     async def _supply(self):
@@ -363,7 +406,7 @@ class AllocationTakeWizard(Model):
         if demand_id:
             plan = await get_model("TransferPlan").filter(id=demand_id).first()
             if plan:
-                defaults["quantity"] = await plan.get_qty_in_product_uom(plan.allocation_short) or 0.0
+                defaults["quantity"] = plan.allocation_short  # already in the product's unit
         return defaults
 
     async def action_take(self):

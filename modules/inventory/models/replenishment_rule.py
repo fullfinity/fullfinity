@@ -137,13 +137,22 @@ class ReplenishmentRule(Model):
         hint="Expected lead time for replenishment",
     )
 
+    # Whether the scheduled job orders for this rule. Off, the shortage waits on the
+    # Replenishment screen for someone to review it and press Order.
+    order_automatically = Boolean(
+        default=True,
+        description="Order Automatically",
+        hint="On: the daily run orders what this rule needs. Off: it waits on the "
+        "Replenishment screen for someone to press Order.",
+    )
+
     # Computed fields
     current_qty = Float(
         default=0.0,
         precision="uom__rounding",
         suffix_field="uom",
         description="Current Quantity",
-        calculate="compute_current_qty",
+        calculate="compute_suggested_qty",
         store=False,
     )
     forecasted_qty = Float(
@@ -151,15 +160,8 @@ class ReplenishmentRule(Model):
         precision="uom__rounding",
         suffix_field="uom",
         description="Forecasted Quantity",
-        calculate="compute_forecasted_qty",
+        calculate="compute_suggested_qty",
         store=False,
-    )
-    needs_replenishment = Boolean(
-        default=False,
-        description="Needs Replenishment",
-        calculate="compute_current_qty",
-        track=True,
-        store=True,
     )
     suggested_qty = Float(
         default=0.0,
@@ -214,172 +216,79 @@ class ReplenishmentRule(Model):
         """
         return "Buy" if "Buy" in self.available_replenish_methods() else "Transfer"
 
-    @Model.calculate("product_variant", "location", "minimum_qty")
-    async def compute_current_qty(self):
-        """Get current quantity at the location and check if replenishment needed."""
-        env = env_ctx.get()
-        StockLevel = get_model("StockLevel")
-        for record in self:
-            if not record.product_variant or not record.location:
-                record.current_qty = 0
-                record.needs_replenishment = False
-                continue
-            record.current_qty = await StockLevel.get_quantity(
-                product_variant=record.product_variant,
-                location=record.location,
-            )
-            # In memory only. Persisting the flag is NOT this method's job — see
-            # `refresh_needs_replenishment`: calculating is a read, and a read must not write.
-            record.needs_replenishment = record.current_qty < record.minimum_qty
-
-    _PENDING_TRANSFER_STATES = ("Draft", "Waiting", "Ready", "In Progress")
-
-    @Model.calculate("product_variant", "location")
-    async def compute_forecasted_qty(self):
-        """On hand + everything on its way in − everything on its way out, at the location.
-
-        This is the figure a rule orders against, not on hand: sizing from on hand alone
-        ignored the purchase order the last run had raised, so the daily job ordered the
-        same shortfall again every day until the goods arrived — each time adding onto the
-        still-draft order. Computed for the whole page at once (`_pending_supply`).
-        """
-        if self:
-            await self._fill_forecast()
-
-    async def _fill_forecast(self):
-        """Set `current_qty` and `forecasted_qty` on every rule of the page.
-
-        The one body both calculations share — a calculate method cannot be called on a
-        set of several rules, and the suggested quantity needs the forecast first.
-        """
-        for record in self:
-            await record.compute_current_qty()
-        pending = await self._pending_supply()
-        for record in self:
-            key = (record.product_variant_id, record.location_id)
-            record.forecasted_qty = record.current_qty + pending.get(key, 0.0)
-
-    async def _pending_supply(self):
-        """Net quantity still to arrive at each rule's location, in the product's unit.
-
-        Returns ``{(variant_id, location_id): incoming − outgoing}``. Counts every open
-        transfer (draft through in progress) by its demand rows less what is already done,
-        so a draft receipt, a confirmed one and a half-received one each count exactly what
-        is left of them. Documents that are not transfers yet — a purchase order still at
-        RFQ, a manufacturing order — are added by the modules that own them through
-        `_pending_supply_elsewhere`.
-        """
-        keys = {
-            (rule.product_variant_id, rule.location_id)
-            for rule in self
-            if rule.product_variant_id and rule.location_id
-        }
-        if not keys:
-            return {}
-        variant_ids = sorted({vid for vid, _ in keys})
-        location_ids = sorted({lid for _, lid in keys})
-        states = list(self._PENDING_TRANSFER_STATES)
-        TransferPlan = get_model("TransferPlan")
-        TransferLine = get_model("TransferLine")
-
-        # (variant, location, uom) → signed quantity; converted to the product unit below.
-        signed = {}
-
-        def add(variant_id, location_id, uom_id, qty):
-            if (variant_id, location_id) in keys and qty:
-                bucket = (variant_id, location_id, uom_id)
-                signed[bucket] = signed.get(bucket, 0.0) + qty
-
-        for end, sign in (("dest_location", 1.0), ("source_location", -1.0)):
-            plan_rows = (
-                await TransferPlan.filter(
-                    product_variant__in=variant_ids,
-                    transfer__state__in=states,
-                    **{f"transfer__{end}__in": location_ids},
-                )
-                .order_by()
-                .annotate(qty=Sum("quantity"))
-                .group_by("product_variant__id", f"transfer__{end}__id", "uom__id")
-                .all()
-            )
-            for row in plan_rows:
-                add(row["product_variant__id"], row[f"transfer__{end}__id"], row.get("uom__id"),
-                    sign * (row.get("qty") or 0.0))
-            done_rows = (
-                await TransferLine.filter(
-                    product_variant__in=variant_ids,
-                    transfer__state__in=states,
-                    **{f"transfer__{end}__in": location_ids},
-                )
-                .order_by()
-                .annotate(qty=Sum("done_qty"))
-                .group_by("product_variant__id", f"transfer__{end}__id", "uom__id")
-                .all()
-            )
-            for row in done_rows:
-                add(row["product_variant__id"], row[f"transfer__{end}__id"], row.get("uom__id"),
-                    -sign * (row.get("qty") or 0.0))
-
-        for (variant_id, location_id, uom_id), qty in (await self._pending_supply_elsewhere()).items():
-            add(variant_id, location_id, uom_id, qty)
-
-        return await self._in_product_units(signed)
-
-    async def _pending_supply_elsewhere(self):
-        """Supply on its way that is not a transfer yet — the extension seam.
-
-        Returns ``{(variant_id, location_id, uom_id): quantity}`` for this page of rules.
-        purchase_inventory adds purchase orders not yet confirmed (a confirmed one has a
-        receipt, already counted); mrp adds open manufacturing orders. Base inventory knows
-        no such documents.
-        """
-        return {}
-
-    async def _in_product_units(self, signed):
-        """Collapse ``{(variant, location, uom): qty}`` into the product's own unit."""
-        variant_ids = sorted({vid for vid, _, _ in signed})
-        if not variant_ids:
-            return {}
-        variants = await (
-            get_model("ProductVariant")
-            .filter(id__in=variant_ids)
-            .prefetch_related("product", "product__uom")
-            .all()
-        )
-        product_uom = {variant.id: variant.product.uom for variant in variants if variant.product}
-        uom_ids = sorted({uid for _, _, uid in signed if uid})
-        uoms = {uom.id: uom for uom in await get_model("UoM").filter(id__in=uom_ids).all()} if uom_ids else {}
-
-        result = {}
-        for (variant_id, location_id, uom_id), qty in signed.items():
-            target = product_uom.get(variant_id)
-            source = uoms.get(uom_id)
-            if target and source and source.id != target.id:
-                qty = await source.convert(qty, target)
-            key = (variant_id, location_id)
-            result[key] = result.get(key, 0.0) + qty
-        return result
-
-    @Model.calculate("current_qty", "forecasted_qty", "minimum_qty", "maximum_qty", "quantity_multiple")
+    # Everything the projection reads off the rule is declared, so a list showing only a few
+    # of the rule's columns still fetches what the calculation needs.
+    @Model.calculate(
+        "product_variant", "location", "lead_days", "minimum_qty", "maximum_qty", "quantity_multiple",
+        "replenish_method", "source_location",
+    )
     async def compute_suggested_qty(self):
-        """What to order now: enough to bring the FORECAST back up to the maximum.
+        """On hand, forecast and what to order, for every rule of the page — from the one
+        projection the Replenishment screen and the scheduled job share
+        (`_replenishment.project`).
 
-        Triggered when the forecast is below the minimum — so a shortfall already covered
-        by an open purchase, transfer or manufacturing order raises nothing more.
-        """
+        The forecast is on hand, plus everything already on order, less the demand due within
+        the lead time. Not on hand alone: that ignored the purchase order the last run had
+        raised, so the daily job ordered the same shortfall again every day until the goods
+        arrived. What to order brings it back up to the maximum, in multiples of the order
+        multiple — nothing when it reaches the minimum."""
         if not self:
             return
-        await self._fill_forecast()
-        for record in self:
-            position = record.forecasted_qty
-            if position >= record.minimum_qty:
-                record.suggested_qty = 0
-                continue
-            needed = record.maximum_qty - position
-            if record.quantity_multiple and record.quantity_multiple > 0:
-                record.suggested_qty = math.ceil(needed / record.quantity_multiple) * record.quantity_multiple
+        Need = get_model("ReplenishmentNeed")
+        # One projection per product and location. Two rules on the same pair (rare, but
+        # nothing forbids it) are projected in separate batches, each against its own
+        # thresholds.
+        batches = []
+        for rule in self:
+            key = (rule.product_variant_id, rule.location_id)
+            for batch in batches:
+                if key not in batch:
+                    batch[key] = {"rule": rule}
+                    break
             else:
-                record.suggested_qty = needed
+                batches.append({key: {"rule": rule}})
+        projected = {}
+        for batch in batches:
+            for entry in (await Need._project(batch, details=False)).values():
+                projected[id(entry["rule"])] = entry["projection"]
+        for rule in self:
+            projection = projected.get(id(rule))
+            rule.current_qty = projection.on_hand if projection else 0
+            rule.forecasted_qty = projection.position if projection else 0
+            rule.suggested_qty = projection.suggested if projection else 0
+
+    async def default_methods(cls, product_ids):
+        """How each product is supplied when nothing says otherwise: {product_id: method}.
+
+        From the product's first active Supply route — Manufacture or Buy when a step does
+        it, Transfer when it only moves stock in, and only a method an installed module can
+        carry out. The one answer for a product with no rule, shared by the Replenishment
+        screen and the supply plan."""
+        product_ids = sorted({pid for pid in product_ids if pid})
+        if not product_ids:
+            return {}
+        available = set(cls.available_replenish_methods())
+        out = {}
+        for product in await get_model("Product").filter(id__in=product_ids).prefetch_related(
+            "routes", "routes__steps"
+        ).all():
+            supply_routes = sorted(
+                [r for r in (product.routes or []) if r.route_type == "Supply" and r.active],
+                key=lambda r: r.sequence,
+            )
+            for route in supply_routes:
+                actions = {step.action for step in (route.steps or [])}
+                action = None
+                if "Manufacture" in actions:
+                    action = "Manufacture"
+                elif "Buy" in actions:
+                    action = "Buy"
+                elif "Pull" in actions or "Push" in actions:
+                    action = "Transfer"
+                if action and action in available:
+                    out[product.id] = action
+                    break
+        return out
 
     @Model.calculate()
     async def compute_show_replenishment_method(self):
@@ -409,6 +318,25 @@ class ReplenishmentRule(Model):
                 warehouse = default or None
             rule.warehouse = warehouse
 
+    # A rule decides its product's row on the Replenishment screen, so a change to it
+    # re-projects that product.
+    async def create(cls, records):
+        result = await super().create(records)
+        await get_model("ReplenishmentNeed").queue_refresh({r.product_variant_id for r in result})
+        return result
+
+    async def update(cls, records, **vals):
+        before = {r.product_variant_id for r in records}
+        result = await super().update(records, **vals)
+        await get_model("ReplenishmentNeed").queue_refresh(before | {r.product_variant_id for r in records})
+        return result
+
+    async def delete(cls, records):
+        variants = {r.product_variant_id for r in records}
+        result = await super().delete(records)
+        await get_model("ReplenishmentNeed").queue_refresh(variants)
+        return result
+
     @Model.validate("minimum_qty", "maximum_qty")
     async def validate_quantities(self):
         if self.minimum_qty < 0:
@@ -418,76 +346,8 @@ class ReplenishmentRule(Model):
         if self.maximum_qty < self.minimum_qty:
             raise UserError("Maximum quantity must be greater than or equal to minimum quantity.")
 
-    async def refresh_needs_replenishment(cls, product_variant_ids=None, location_ids=None):
-        """Recompute and persist `needs_replenishment` for the affected rules.
-
-        The flag is stored because the "Needs Replenishment" filter is a SQL `WHERE` on the
-        COLUMN — so it has to be right for rules nobody has opened. Its real input is stock
-        quantity, which lives in another table with no relation path back to the rule, so no
-        `@Model.calculate` dependency can ever mark it stale. It must be refreshed by
-        whatever moved the stock, which is why `StockLevel` calls this and the reorder cron
-        calls it unscoped as a safety net.
-
-        This used to be attempted from inside `compute_current_qty` by writing the record it
-        had just calculated. That made every list render write a row per line, and it still
-        did not work: the filter reads the column directly, so a rule that fell below its
-        minimum was invisible to the filter until somebody happened to open it.
-
-        Scope it to the variants/locations that moved; omit both to sweep every active rule.
-        Returns the number of rules whose flag actually changed.
-        """
-        filters = {"active": True}
-        if product_variant_ids:
-            filters["product_variant__in"] = list(product_variant_ids)
-        if location_ids:
-            filters["location__in"] = list(location_ids)
-        # `skip_calculated_fields()` is load-bearing, not a speed-up. Reading
-        # `needs_replenishment` normally RE-RUNS its calculate method, handing back the
-        # freshly derived value rather than what is in the column — so the "has it changed?"
-        # test below would compare the new answer against itself, conclude nothing changed,
-        # and never write. Skipping hydration is what makes the stored value readable.
-        rules = await cls.filter(**filters).skip_calculated_fields().all()
-        if not rules:
-            return 0
-
-        variants = {rule.product_variant_id for rule in rules if rule.product_variant_id}
-        locations = {rule.location_id for rule in rules if rule.location_id}
-        on_hand = {}
-        if variants and locations:
-            rows = (
-                await get_model("StockLevel")
-                .filter(product_variant__in=list(variants), location__in=list(locations))
-                .order_by()
-                .annotate(qty=Sum("quantity"))
-                .group_by("product_variant__id", "location__id")
-                .all()
-            )
-            on_hand = {
-                (row["product_variant__id"], row["location__id"]): (row.get("qty") or 0)
-                for row in rows
-            }
-
-        below, above = [], []
-        for rule in rules:
-            if not rule.product_variant_id or not rule.location_id:
-                continue
-            quantity = on_hand.get((rule.product_variant_id, rule.location_id), 0)
-            needs = quantity < rule.minimum_qty
-            # Only what actually MOVED — an unconditional write would touch every rule on
-            # every stock move and churn the table for no change.
-            if needs and not rule.needs_replenishment:
-                below.append(rule)
-            elif not needs and rule.needs_replenishment:
-                above.append(rule)
-
-        if below:
-            await cls.update(below, needs_replenishment=True)
-        if above:
-            await cls.update(above, needs_replenishment=False)
-        return len(below) + len(above)
-
-    async def _replenishment_candidates(cls):
-        """The active rules the scheduled cron should attempt this run.
+    async def _replenishment_candidates(cls, product_variant_ids=None):
+        """The active rules the Replenishment screen lists and the scheduled job may order.
 
         The single override seam for the reorder-point cron: subclasses NARROW the
         candidate set here instead of reimplementing the resilient loop below (e.g.
@@ -495,7 +355,8 @@ class ReplenishmentRule(Model):
         place is deliberate — a duplicated loop is where per-rule isolation silently
         gets lost.
         """
-        return await cls.filter(active=True).all()
+        scope = {"product_variant__in": list(product_variant_ids)} if product_variant_ids else {}
+        return await cls.filter(active=True, **scope).all()
 
     async def run_scheduled_replenishment(cls):
         """Cron job: process active replenishment rules.
@@ -509,12 +370,13 @@ class ReplenishmentRule(Model):
         through. Only a genuinely unexpected failure is logged, aggregated — the first
         carries a traceback, the rest are counted — so a systemic bug can't flood the log.
         """
-        # Safety net: stock movement refreshes the flag as it happens, so this only has to
-        # catch anything that slipped through (a direct SQL write, a restore). Unscoped, and
-        # it writes only the rules that actually changed.
-        await cls.refresh_needs_replenishment()
+        # The Replenishment screen, brought up to date for everything: changes refresh it as
+        # they happen, so this catches whatever slipped past (a direct SQL write, a restore).
+        Need = get_model("ReplenishmentNeed")
+        await Need.refresh()
 
-        rules = await cls._replenishment_candidates()
+        # A rule set not to order automatically waits on the screen for a person instead.
+        rules = [rule for rule in await cls._replenishment_candidates() if rule.order_automatically]
         created = 0
         blocked = 0
         unexpected = 0
@@ -542,6 +404,8 @@ class ReplenishmentRule(Model):
             if result:
                 created += 1
 
+        if created:
+            await Need.refresh()
         if created or blocked or unexpected:
             logger.info(
                 "Scheduled replenishment: %s order(s) created, %s rule(s) could not run "
@@ -568,6 +432,7 @@ class ReplenishmentRule(Model):
         """
         document = await self._replenish()
         await self._note_replenishment_issue(None)
+        await get_model("ReplenishmentNeed").refresh(product_variant_ids=[self.product_variant_id])
         if document is None:
             return {
                 "type": "notify",
@@ -601,10 +466,16 @@ class ReplenishmentRule(Model):
         adding a method override this (mrp's Manufacture), never the button.
         """
         await self.compute_suggested_qty()
-
         if self.suggested_qty <= 0:
             return None
+        return await self._raise(self.suggested_qty)
 
+    async def _raise(self, quantity):
+        """Raise `quantity` by the rule's method — the one place an order is raised, used by
+        the scheduled job, Run Replenishment and Order on the Replenishment screen (which
+        hands a rule-less row over as an unsaved rule). Modules adding a method override
+        this (mrp's Manufacture)."""
+        self.suggested_qty = quantity
         if self.replenish_method == "Transfer":
             return await self._create_transfer()
         return await self._dispatch_via_supply_route(self.replenish_method)

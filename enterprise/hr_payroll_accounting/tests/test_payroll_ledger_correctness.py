@@ -6,7 +6,7 @@ import uuid
 from datetime import date
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.base import get_model, FullfinityError
+from fullfinity.engine.base import company_today, get_model, FullfinityError
 
 
 class PayrollLedgerBase(TestCase):
@@ -214,6 +214,17 @@ class TestBenefitProvisions(PayrollLedgerBase):
         await get_model("Contract").update([contract], state="Expired")
         await P.remeasure_benefit_provisions(self.company.id, date(2024, 2, 1))
         self.assertEqual(await self._balance(self.eos_provision), 0.0)
+
+    async def test_a_remeasurement_with_no_date_is_booked_on_the_companys_day(self):
+        """The daily remeasurement dates its entry by the company's day, not the server's:
+        `move_clock` moves only the company's clock, so a server-date read shows here."""
+        P = get_model("Payslip")
+        await self._gratuity_contract()
+        with self.move_clock(days=40):
+            expected = await company_today(self.company.id)
+            posted = await P.remeasure_benefit_provisions(self.company.id)
+        self.assertEqual(len(posted), 1)
+        self.assertEqual(posted[0].date, expected)
 
     async def test_untaken_liability_leave_is_provided_for(self):
         P = get_model("Payslip")

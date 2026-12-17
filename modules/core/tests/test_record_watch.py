@@ -259,7 +259,7 @@ class TestLiveUpdatesNeedNoCaller(RecordWatchBase):
 
     async def test_a_message_with_no_record_pushes_nothing(self):
         """A channel message belongs to no record — there is nothing to refresh."""
-        await get_model("Message").create(content="channel chatter", message_type="Message")
+        await get_model("Message").create(content="channel conversation", message_type="Message")
         self.assertEqual([], self._frames("record_message"))
 
     async def test_attaching_a_file_refreshes_the_file_list(self):

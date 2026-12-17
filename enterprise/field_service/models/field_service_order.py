@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
-from datetime import datetime, date, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
@@ -918,7 +918,7 @@ class FieldServiceOrder(Model):
             raise UserError("No sales journal configured for this company.")
         currency = await self._resolve_currency()
 
-        invoice_date = date.today()
+        invoice_date = await company_today(self.company_id)
         due_date = invoice_date
         if self.payment_terms:
             await self.payment_terms.fetch_related("lines")

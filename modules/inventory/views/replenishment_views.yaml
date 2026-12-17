@@ -24,7 +24,7 @@
       properties:
         visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
     - type: field
-      name: needs_replenishment
+      name: order_automatically
     - type: field
       name: active
       properties:
@@ -41,7 +41,7 @@
       icon: RefreshCw
       hint: Click on Run Replenishment to raise the orders that bring this product back up to its minimum.
       method: action_run_replenishment
-      visible: Q(needs_replenishment=True)
+      visible: Q(suggested_qty__gt=0)
       primary: true
   - type: linkButton
     name: current_qty
@@ -58,7 +58,7 @@
     properties:
       label: To Order
       icon: ShoppingCart
-      visible: Q(needs_replenishment=True)
+      visible: Q(suggested_qty__gt=0)
   - type: statusbar
     name: active
     properties:
@@ -88,6 +88,8 @@
       content:
       - type: field
         name: lead_days
+      - type: field
+        name: order_automatically
       # Why the last run placed nothing — the scheduled job's reason, kept on the rule.
       - type: field
         name: replenishment_issue
@@ -110,10 +112,6 @@
         properties:
           readonly: true
           visible_setting: Q(inventory_use_multi_warehouses=True)
-  - type: field
-    name: needs_replenishment
-    properties:
-      visible: false
   - type: field
     name: show_replenishment_method
     properties:
@@ -143,9 +141,9 @@
   model: ReplenishmentRule
   arch:
   - type: filter
-    identifier: needs_replenishment
-    description: Needs Replenishment
-    filter: (Q(needs_replenishment=True))
+    identifier: waits_for_review
+    description: Waits for Review
+    filter: (Q(order_automatically=False))
   - type: group
     identifier: group_product
     name: product_variant
@@ -156,3 +154,299 @@
     description: Location
     properties:
       visible_setting: Q(inventory_use_multi_locations=True)
+# The Replenishment screen — what needs ordering, by when, and why. Rows are written by
+# ReplenishmentNeed.refresh from the projection the scheduled job orders against; the person
+# ordering edits only how much and how.
+- data_type: UiView
+  name: replenishment_need_list_view
+  identifier: replenishment_need_list_view
+  type: List
+  model: ReplenishmentNeed
+  arch:
+  - type: actionButton
+    anchor: action_order
+    properties:
+      icon: ShoppingCart
+      method: action_order
+      primary: true
+      auto_refetch: true
+  - editable: true
+    create: false
+    live: [ReplenishmentNeed]
+    content:
+    - type: field
+      name: product_variant
+    - type: field
+      name: warehouse
+      properties:
+        default_hidden: true
+        visible_setting: Q(inventory_use_multi_warehouses=True)
+    - type: field
+      name: location
+      properties:
+        default_hidden: true
+        visible_setting: Q(inventory_use_multi_locations=True)
+    - type: field
+      name: on_hand_qty
+      properties:
+        default_hidden: true
+    - type: field
+      name: incoming_qty
+      properties:
+        default_hidden: true
+    - type: field
+      name: outgoing_qty
+      properties:
+        default_hidden: true
+    - type: field
+      name: projected_qty
+    - type: field
+      name: minimum_qty
+      properties:
+        default_hidden: true
+    - type: field
+      name: suggested_qty
+    - type: field
+      name: order_qty
+    - type: field
+      name: replenish_method
+    - type: field
+      name: short_on
+      properties:
+        default_hidden: true
+    - type: field
+      name: order_by_date
+    - type: field
+      name: lead_days
+      properties:
+        default_hidden: true
+    - type: field
+      name: reason
+    - type: field
+      name: order_automatically
+      properties:
+        default_hidden: true
+- data_type: UiView
+  name: replenishment_need_form_view
+  identifier: replenishment_need_form_view
+  type: Form
+  model: ReplenishmentNeed
+  arch:
+  - type: actionButton
+    anchor: action_order_one
+    properties:
+      icon: ShoppingCart
+      method: action_order
+      primary: true
+  - type: actionButton
+    anchor: action_create_rule
+    properties:
+      icon: Plus
+      method: action_create_rule
+      visible: Q(rule__isnull=True)
+      groups: [inventory_manager_group]
+  - type: actionButton
+    anchor: action_open_rule
+    properties:
+      icon: RefreshCw
+      method: action_open_rule
+      visible: Q(rule__isnull=False)
+      groups: [inventory_user_group]
+  - type: propertiesPanel
+    content:
+    - type: column
+      title: Product
+      anchor: product
+      content:
+      - type: field
+        name: product_variant
+      - type: field
+        name: warehouse
+        properties:
+          visible_setting: Q(inventory_use_multi_warehouses=True)
+      - type: field
+        name: location
+        properties:
+          visible_setting: Q(inventory_use_multi_locations=True)
+      - type: field
+        name: rule
+    - type: column
+      title: Ordering
+      anchor: ordering
+      content:
+      - type: field
+        name: replenish_method
+      - type: field
+        name: source_location
+        properties:
+          visible: Q(replenish_method='Transfer')
+          visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
+      - type: field
+        name: order_qty
+        properties:
+          placeholder: The suggested quantity
+      - type: field
+        name: lead_days
+      - type: field
+        name: lead_time_basis
+        properties:
+          widget: Text
+      - type: field
+        name: order_automatically
+        properties:
+          readonly: true
+          visible: Q(rule__isnull=False)
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Projection
+      anchor: projection
+      content:
+      - type: field
+        name: on_hand_qty
+      - type: field
+        name: incoming_qty
+      - type: field
+        name: outgoing_qty
+      - type: field
+        name: projected_qty
+    - type: column
+      span: 6
+      title: When
+      anchor: timing
+      content:
+      - type: field
+        name: short_on
+      - type: field
+        name: order_by_date
+      - type: field
+        name: minimum_qty
+        properties:
+          visible: Q(rule__isnull=False)
+      - type: field
+        name: maximum_qty
+        properties:
+          visible: Q(rule__isnull=False)
+      - type: field
+        name: suggested_qty
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: reason
+        properties:
+          widget: Text
+      - type: field
+        name: last_run_problem
+        properties:
+          visible: Q(last_run_problem__isnull=False) & Q(last_run_problem__neq='')
+  - type: tabs
+    content:
+    - type: tab
+      title: Why
+      anchor: why
+      properties:
+        icon: ListTree
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              view: replenishment_need_line_list_view
+              nolabel: true
+              readonly: true
+              # A line says everything it has in its row; Open goes to its document.
+              opensRecord: false
+- data_type: UiView
+  name: replenishment_need_line_list_view
+  identifier: replenishment_need_line_list_view
+  type: List
+  model: ReplenishmentNeedLine
+  arch:
+  - editable: false
+    create: false
+    content:
+    # Embedded, a list draws its row buttons from inside its content (the kebab at a row's
+    # end); this one opens the transfer behind the line. Purchasing and Manufacturing add
+    # one each for their own orders, each shown to who may open that document.
+    - type: inlineButton
+      anchor: open_document
+      properties:
+        icon: ExternalLink
+        label: Open
+        method: action_open_document
+        visible: Q(transfer__isnull=False)
+        groups: [inventory_user_group]
+    - type: field
+      name: transfer
+      properties:
+        visible: false
+    - type: field
+      name: date
+    - type: field
+      name: document
+    - type: field
+      name: partner
+    - type: field
+      name: incoming_qty
+    - type: field
+      name: outgoing_qty
+    - type: field
+      name: projected_qty
+    - type: field
+      name: counted
+- data_type: UiView
+  name: replenishment_need_search_view
+  identifier: replenishment_need_search_view
+  type: Search
+  model: ReplenishmentNeed
+  arch:
+  - type: filter
+    identifier: to_buy
+    description: To Buy
+    filter: (Q(replenish_method='Buy'))
+  - type: filter
+    identifier: to_manufacture
+    description: To Manufacture
+    filter: (Q(replenish_method='Manufacture'))
+  - type: filter
+    identifier: to_transfer
+    description: To Transfer
+    filter: (Q(replenish_method='Transfer'))
+  - type: filter
+    identifier: has_rule
+    description: Has Rule
+    filter: (Q(rule__isnull=False))
+  - type: filter
+    identifier: no_rule
+    description: No Rule
+    filter: (Q(rule__isnull=True))
+  - type: filter
+    identifier: waiting_for_review
+    description: Waiting for Review
+    filter: (Q(rule__isnull=True) | Q(rule__order_automatically=False))
+  - type: filter
+    identifier: blocked
+    description: Last Run Failed
+    filter: (Q(rule__replenishment_issue__isnull=False) & Q(rule__replenishment_issue__neq=''))
+  - type: group
+    identifier: group_method
+    name: replenish_method
+    description: Method
+  - type: group
+    identifier: group_warehouse
+    name: warehouse
+    description: Warehouse
+    properties:
+      visible_setting: Q(inventory_use_multi_warehouses=True)
+  - type: group
+    identifier: group_product
+    name: product_variant
+    description: Product

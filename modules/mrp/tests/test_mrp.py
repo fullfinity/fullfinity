@@ -19,7 +19,7 @@ Run with:
 """
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.base import get_model, UserError
+from fullfinity.engine.base import get_model, RecordList, UserError
 from fullfinity.engine.context import env_ctx
 from datetime import datetime, timedelta
 from fullfinity.engine.utils import rounding_to_digits, serialize, utc_now
@@ -3363,14 +3363,21 @@ class TestComponentRouteOverrideOffersOnlySupplyRoutes(TestCase):
 
 
 # =============================================================================
-# TEST CLASS: THE COMPONENT GRID'S "AVAILABLE" COLUMN
+# TEST CLASS: THE COMPONENT GRID'S STOCK INDICATOR
 # =============================================================================
 
 
-class TestComponentAvailableQty(MRPTestBase):
-    """`available_qty` must mean FREE stock — on hand minus what is already held.
+def _available(line):
+    """The Available row of a component line's stock indicator."""
+    rows = (line.stock_summary or {}).get("rows") or []
+    return next((row["value"] for row in rows if row["label"] == "Available"), None)
 
-    It didn't. The reservation half of the arithmetic asked for `state="Active"`, which is
+
+class TestComponentAvailableQty(MRPTestBase):
+    """The indicator's Available figure must mean FREE stock — on hand minus what is
+    already held.
+
+    It didn't (when it was a plain "Available" column). The reservation half of the arithmetic asked for `state="Active"`, which is
     not one of StockReservation's states ("Reserved", "Partially Consumed", "Consumed",
     "Released"), so it matched no rows and every hold in the system was invisible: the
     grid reported the full on-hand figure as available, and then confirming the order
@@ -3384,8 +3391,8 @@ class TestComponentAvailableQty(MRPTestBase):
             manufacturing_order=mo.id, product_variant=variant.id
         ).first()
         self.assertIsNotNone(line, f"no component line for variant {variant.id}")
-        await line.compute_available_qty()
-        return line.available_qty
+        await line.compute_stock_summary()
+        return _available(line)
 
     async def _on_hand(self, variant):
         StockLevel = get_model("StockLevel")
@@ -3454,12 +3461,11 @@ class TestComponentAvailableQty(MRPTestBase):
         await mo.on_bom_change()
         self.assertTrue(mo.lines, "choosing a BoM should plan the component rows")
 
-        for line in mo.lines:
-            await line.compute_available_qty()
+        await RecordList(list(mo.lines)).hydrate_calculated_fields(only_fields={"stock_summary"})
 
         free = await self._free(self.comp_a_variant)
         self.assertGreater(free, 0, "the fixture seeds stock")
-        by_variant = {line.product_variant.id: line.available_qty for line in mo.lines}
+        by_variant = {line.product_variant.id: _available(line) for line in mo.lines}
         self.assertEqual(
             by_variant.get(self.comp_a_variant.id),
             free,

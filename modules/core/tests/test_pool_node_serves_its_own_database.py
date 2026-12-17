@@ -33,8 +33,18 @@ class TestPoolNodeServesItsOwnDatabase(TestCase):
         self._config = config_module.GLOBAL_CONFIG
         self._cached = db_module.cached_database_names
 
+        self.reads = []
+        self._changed = db_module.database_list_changed
+
         async def names():
-            return list(TENANTS)
+            self.reads.append(self.announced)
+            return list(TENANTS) + (["saas_new_00006_6"] if self.announced else [])
+
+        def changed():
+            self.announced = True
+
+        self.announced = False
+        db_module.database_list_changed = changed
 
         db_module.cached_database_names = names
         config_module.GLOBAL_CONFIG = {**(self._config or {}), "FULLFINITY_SAAS": True,
@@ -44,6 +54,7 @@ class TestPoolNodeServesItsOwnDatabase(TestCase):
     async def tearDown(self):
         request_ctx.reset(self._ctx)
         db_module.cached_database_names = self._cached
+        db_module.database_list_changed = self._changed
         config_module.GLOBAL_CONFIG = self._config
         await super().tearDown()
 
@@ -64,6 +75,19 @@ class TestPoolNodeServesItsOwnDatabase(TestCase):
         self.assertTrue(response is None or "database-selector" not in
                         (response.headers.get("location") or ""), response)
 
+    async def test_a_workspace_newer_than_the_cached_list_is_served(self):
+        """Set up within the list's cache lifetime: its address showed the picker for up to a
+        minute, to the owner clicking their invitation (journey run 49568730108)."""
+        set_request_ctx("pool_db", "saas_new_00006_6")
+        self.assertEqual(await database_api.get_filtered_databases(), ["saas_new_00006_6"])
+        self.assertEqual(self.reads, [False, True],
+                         "announced as changed (dropping any mid-build verdict) and read again")
+
+    async def test_a_listed_workspace_reads_nothing_afresh(self):
+        set_request_ctx("pool_db", "saas_beta_00005_5")
+        await database_api.get_filtered_databases()
+        self.assertEqual(self.reads, [False])
+
     async def test_an_address_with_no_database_lists_nothing(self):
         set_request_ctx("pool_db", "")
         self.assertEqual(await database_api.get_filtered_databases(), [])
@@ -78,7 +102,7 @@ class TestPoolNodeThroughTheApp(TestPoolNodeServesItsOwnDatabase):
     header Caddy stamps. The tests above set the recorded database by hand, so a middleware that
     never recorded it passed them all while the node still listed every workspace (run 26)."""
 
-    async def _get(self, path, db):
+    async def _get(self, path, db=None):
         import httpx
         from fastapi import FastAPI
 
@@ -89,10 +113,25 @@ class TestPoolNodeThroughTheApp(TestPoolNodeServesItsOwnDatabase):
         app.add_middleware(RequestMiddleware)
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="https://ws.example.test") as c:
-            return await c.get(path, headers={"X-DB-NAME": db, "X-Forwarded-Proto": "https"},
-                               follow_redirects=False)
+            headers = {"X-Forwarded-Proto": "https"}
+            if db is not None:
+                headers["X-DB-NAME"] = db
+            return await c.get(path, headers=headers, follow_redirects=False)
 
     async def test_the_selector_endpoint_names_only_the_address_database(self):
         response = await self._get("/get_databases", "saas_beta_00005_5")
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json(), ["saas_beta_00005_5"])
+
+    async def test_the_node_agent_asking_from_inside_is_not_refused_every_database(self):
+        """The agent asks the app's health with no X-DB-NAME (it is inside the node, not behind
+        Caddy). Read as "no database", a node holding ONE workspace was down for good after an
+        upgrade: the agent asks again by name only when there are several (fullfinity-core#414)."""
+        db_module.cached_database_names = self._one
+
+        response = await self._get("/get_databases")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), ["saas_acme_00004_4"])
+
+    async def _one(self):
+        return ["saas_acme_00004_4"]

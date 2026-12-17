@@ -2,7 +2,7 @@
 """
 The record panels must answer in ONE request each — payload, badge and pictures together.
 
-Opening a record used to fan out: the chatter thread, then a second call for the very
+Opening a record used to fan out: the message thread, then a second call for the very
 count of unread messages in that thread, then one call per distinct author picture to
 turn an attachment id into a signed URL. Every one of those is a full round trip AFTER
 the payload it belongs to has already arrived, which is invisible on a fast link and the

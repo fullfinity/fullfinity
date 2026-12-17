@@ -264,6 +264,32 @@ class CloneTest(_Base):
         self.assertEqual([t.id for t in spoke.tags], [red.id])
 
 
+    async def test_links_into_the_clone_name_the_copies(self):
+        """A ManyToMany to a record the same clone copies names the COPY — whether the
+        target is a sibling in the same collection or in a collection copied after it.
+        Given in the create, both named the originals; with a validator refusing another
+        hub's records, the whole Duplicate failed."""
+        hub = await self._hub(name="Original")
+        drawing = (await get_model("OrmAttachment").create(name="Drawing", hub=hub.id))[0]
+        first = await self._spoke(hub, name="First")
+        second = await self._spoke(hub, name="Second", follows=[["link", [first.id]]],
+                                   attachments_used=[["link", [drawing.id]]])
+
+        copies = {}
+        copy = await hub.clone(copies=copies)
+        Spoke = get_model("OrmSpoke")
+        copied = await Spoke.filter(id=copies[("OrmSpoke", second.id)]).prefetch_related(
+            "follows", "attachments_used").first()
+        self.assertEqual(copied.hub_id, copy.id)
+        self.assertEqual([s.id for s in copied.follows], [copies[("OrmSpoke", first.id)]])
+        self.assertEqual([a.id for a in copied.attachments_used],
+                         [copies[("OrmAttachment", drawing.id)]])
+
+        original = await Spoke.filter(id=second.id).prefetch_related(
+            "follows", "attachments_used").first()
+        self.assertEqual([s.id for s in original.follows], [first.id])
+        self.assertEqual([a.id for a in original.attachments_used], [drawing.id])
+
 class MultiPathFetchTest(TestCase):
     """Two paths through ONE relation, with a write still pending.
 

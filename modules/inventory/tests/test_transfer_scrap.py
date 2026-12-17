@@ -87,8 +87,8 @@ class TestTransferScrap(TestCase):
 
     async def test_a_unit_the_delivery_holds_can_be_scrapped_from_it(self):
         """All three on hand are held by the delivery: scrapping one used to be refused as
-        'reserved for other documents'. Now the delivery lets go of that one, keeps two,
-        and still shows a row for the third."""
+        'reserved for other documents'. Now the delivery lets go of that one and keeps two;
+        the third goes back to its demand, which still asks for it."""
         await self._stock(3)
         delivery = await self._transfer(self.delivery_type, 3, self.stock, self.customer)
         self.assertEqual(await self._held(delivery), (3, 3))
@@ -99,7 +99,9 @@ class TestTransferScrap(TestCase):
 
         self.assertAlmostEqual(await self._on_hand(), 2.0)
         delivery = await get_model("Transfer").filter(id=delivery.id).get()
-        self.assertEqual(await self._held(delivery), (2, 3))
+        self.assertEqual(await self._held(delivery), (2, 2))
+        plan = await get_model("TransferPlan").filter(transfer=delivery.id).get()
+        self.assertEqual(plan.quantity, 3)
         self.assertEqual(delivery.state, "Ready")
         self.assertFalse(delivery.is_fully_reserved)
         self.assertEqual(delivery.scrap_count, 1)

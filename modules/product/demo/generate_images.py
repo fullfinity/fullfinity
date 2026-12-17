@@ -47,6 +47,11 @@ RENTAL_IMAGES = os.path.join(_MODULES_DIR, "rental", "demo", "images")
 MAINTENANCE_IMAGES = os.path.join(_MODULES_DIR, "maintenance", "demo", "images")
 FLEET_IMAGES = os.path.join(_MODULES_DIR, "fleet", "demo", "images")
 SUBSCRIPTIONS_IMAGES = os.path.join(_ENTERPRISE_DIR, "subscriptions", "demo", "images")
+INVENTORY_IMAGES = os.path.join(_MODULES_DIR, "inventory", "demo", "images")
+REPAIR_IMAGES = os.path.join(_MODULES_DIR, "repair", "demo", "images")
+ELEARNING_ECOMMERCE_IMAGES = os.path.join(_MODULES_DIR, "elearning_ecommerce", "demo", "images")
+EVENTS_ECOMMERCE_IMAGES = os.path.join(_MODULES_DIR, "events_ecommerce", "demo", "images")
+MRP_PLM_IMAGES = os.path.join(_ENTERPRISE_DIR, "mrp_plm", "demo", "images")
 
 # Object products: a clean cutout on a TRANSPARENT background (no backdrop/surface/shadow), so
 # the tile's own background shows through. Entries using STYLE are generated with
@@ -222,6 +227,53 @@ MANIFEST = {
         "allen / hex key, and small black metal mounting brackets — arranged in a tidy row",
         STYLE,
         MRP_IMAGES,
+    ),
+    "product_hardwax_oil.png": (
+        "a small 250 ml round metal tin of hardwax wood-finishing oil with a pressed lid, "
+        "plain unlabelled matte silver can, a few drops of amber oil on a wooden stirrer "
+        "beside it, three-quarter view",
+        STYLE,
+        MRP_IMAGES,
+    ),
+    # ── Kit in inventory/demo (the Apex desk + Nimbus chair sold as one line) ──
+    "product_desk_bundle.png": (
+        "a sit-stand standing desk with a natural bamboo wood top and a black powder-coated "
+        "steel frame, with a black full-mesh ergonomic office chair placed in front of it — "
+        "the two shown together as one bundle, three-quarter view",
+        STYLE,
+        INVENTORY_IMAGES,
+    ),
+    # ── Manufactured product in mrp_plm/demo ──
+    "product_monitor_riser.png": (
+        "a desktop monitor riser stand with a solid natural oak top shelf on two black "
+        "powder-coated steel legs, open space underneath for a keyboard, no monitor on it, "
+        "three-quarter view",
+        STYLE,
+        MRP_PLM_IMAGES,
+    ),
+    # ── Spare part in repair/demo ──
+    "product_desk_lift_column.png": (
+        "a single replacement lift column leg for a sit-stand desk — a black powder-coated "
+        "steel telescoping column with three nested sections, a motor housing at the top and "
+        "a flat mounting plate, standing upright, no desk attached, three-quarter view",
+        STYLE,
+        REPAIR_IMAGES,
+    ),
+    # ── Course access in elearning_ecommerce/demo — an emblem, like the services ──
+    "product_course_access.png": (
+        "an open silver laptop whose screen shows a video lesson with a large play button, "
+        "a black graduation mortarboard cap resting beside it — the emblem of online course "
+        "access — three-quarter view",
+        STYLE,
+        ELEARNING_ECOMMERCE_IMAGES,
+    ),
+    # ── Event ticket in events_ecommerce/demo — an emblem ──
+    "product_event_ticket.png": (
+        "a conference admission pass — a blank white event badge card in a clear plastic "
+        "holder on a navy lanyard, beside a printed paper ticket with a perforated tear-off "
+        "stub, no legible text — the emblem of an event ticket, angled flat-lay",
+        STYLE,
+        EVENTS_ECOMMERCE_IMAGES,
     ),
     # ── Services — a clean representative object cutout, like everything else ────
     "product_support.png": (

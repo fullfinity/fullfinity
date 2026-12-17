@@ -4,7 +4,7 @@ import uuid
 from datetime import date
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.base import get_model
+from fullfinity.engine.base import company_today, get_model
 
 
 class TestPayrollAccounting(TestCase):
@@ -161,6 +161,18 @@ class TestPayrollAccounting(TestCase):
         self.assertTrue(rows)
         for line in rows:
             self.assertIsNone(line.contact_id)
+
+    async def test_a_payment_with_no_date_is_booked_on_the_companys_day(self):
+        """Mark Paid with no date books the bank movement on the company's day, not the
+        server's — `move_clock` moves only the company's clock."""
+        Payslip = get_model("Payslip")
+        _run, slip = await self._posted_slip()
+        with self.move_clock(days=40):
+            expected = await company_today(self.company.id)
+            await Payslip.register_payment([slip])
+        fresh = await Payslip.filter(id=slip.id).first()
+        entry = await get_model("JournalEntry").filter(id=fresh.payment_entry_id).first()
+        self.assertEqual(entry.date, expected)
 
     async def test_the_payment_clears_this_payslip_s_own_payable(self):
         """Per-payslip matching is what makes a partly-paid run legible in the books:

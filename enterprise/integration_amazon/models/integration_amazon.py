@@ -667,7 +667,7 @@ class AmazonIntegration(Model):
         StockReservation = get_model("StockReservation")
 
         on_hand = (
-            await StockLevel.filter(
+            await StockLevel.physical(
                 product_variant=variant, location__warehouse=warehouse
             ).sum("quantity")
             or 0

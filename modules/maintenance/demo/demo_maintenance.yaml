@@ -275,6 +275,28 @@
   last_meter_service: 750.0
   apply_once: true
 
+# ── Technicians ──
+# Two of the demo workspace's colleagues (core demo) maintain the plant, in the shipped
+# team, so the technician board has rows and the requests below have someone to belong to.
+# Every record here only ADDS (`link`): core owns the people, this module the team, and
+# re-applying this on an update can never undo a change made to either.
+- data_type: User
+  identifier: demo_staff_ava
+  groups:
+  - - link
+    - - maintenance_user_group
+- data_type: User
+  identifier: demo_staff_sofia
+  groups:
+  - - link
+    - - maintenance_user_group
+- data_type: MaintenanceTeam
+  identifier: maintenance_team_default
+  members:
+  - - link
+    - - demo_staff_ava
+      - demo_staff_sofia
+
 # ── Requests across the pipeline ──
 - data_type: MaintenanceRequest
   identifier: demo_request_cnc_spindle
@@ -283,6 +305,7 @@
   maintenance_type: Corrective
   stage: maintenance_stage_in_progress
   team: maintenance_team_default
+  technician: demo_staff_ava
   priority: High
   scheduled_date: '@now+1d'
   duration: 4.0
@@ -296,6 +319,7 @@
   maintenance_type: Corrective
   stage: maintenance_stage_repaired
   team: maintenance_team_default
+  technician: demo_staff_sofia
   priority: Medium
   request_date: '@today-14d'
   scheduled_date: '@now-12d'
@@ -325,8 +349,10 @@
   maintenance_type: Corrective
   stage: maintenance_stage_new
   team: maintenance_team_default
+  technician: demo_staff_sofia
   priority: Medium
   scheduled_date: '@now+2d'
+  duration: 1.0
   description: "Audible rattle from supply fan housing — check for loose panel or bearing."
   apply_once: true
 
@@ -339,6 +365,7 @@
   maintenance_type: Corrective
   stage: maintenance_stage_in_progress
   team: maintenance_team_default
+  technician: demo_staff_ava
   priority: High
   request_date: '@today-9d'
   scheduled_date: '@now-8d'

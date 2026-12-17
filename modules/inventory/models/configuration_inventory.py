@@ -84,6 +84,45 @@ class ConfigurationInventory(Model):
         groups=["inventory_manager_group"],
     )
 
+    # Cycle counting: count a few bins every day instead of everything once a year. Off is
+    # a legitimate permanent choice (a small stockroom counted in an afternoon).
+    inventory_cycle_counting = Boolean(
+        default=False,
+        description="Cycle Counting",
+        hint="Count a few bins every day, chosen by what is due, instead of stopping for a full count",
+        groups=["inventory_manager_group"],
+    )
+    inventory_count_days_top = Integer(
+        default=30,
+        description="Top Products",
+        hint="Days between counts of the products that move the most value or are picked most",
+        groups=["inventory_manager_group"],
+    )
+    inventory_count_days_regular = Integer(
+        default=90,
+        description="Regular Products",
+        hint="Days between counts of the products in between",
+        groups=["inventory_manager_group"],
+    )
+    inventory_count_days_slow = Integer(
+        default=365,
+        description="Slow Products",
+        hint="Days between counts of everything else",
+        groups=["inventory_manager_group"],
+    )
+
+    async def action_save(self):
+        # Rank the products the moment cycle counting is switched on, rather than leaving
+        # every product in the Slow group until the weekly job first runs.
+        was_on = await self.get_config("inventory_cycle_counting")
+        result = await super().action_save()
+        if self.inventory_cycle_counting and not was_on:
+            await enqueue(
+                get_model("Product").classify_for_cycle_counting,
+                key="inventory_cycle_count_groups", as_system=True,
+            )
+        return result
+
     # Install-on-toggle switches: declaring installs_app is all that's needed — the base
     # Configuration mirrors the switch from real install state on load and installs/
     # uninstalls the app on save (enabling an enterprise app while unlicensed raises

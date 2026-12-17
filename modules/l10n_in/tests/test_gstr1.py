@@ -34,6 +34,19 @@ class Gstr1Test(test_gstr3b.Gstr3bTest):
         })
         return wizard, await wizard.gstr1_payload()
 
+    async def test_the_return_defaults_to_the_previous_month_of_the_company_day(self):
+        """The default period is the month before the company's today, not the server's: forty
+        days on the company's clock is always another month, which the server's date would
+        not follow."""
+        from fullfinity.engine.base import company_today
+
+        with as_company(self.company.id), self.move_clock(days=40):
+            wizard = await get_model("IndiaGstr1Wizard").new({"company": self.company.id})
+            today = await company_today(self.company.id)
+        previous_end = today.replace(day=1) - timedelta(days=1)
+        self.assertEqual((wizard.date_from, wizard.date_to), (previous_end.replace(day=1), previous_end))
+        self.assertGreaterEqual(wizard.date_to, date.today().replace(day=1))
+
     async def _credit_note(self, contact, variant, amount, source):
         FinancialDocument = get_model("FinancialDocument")
         journal = await get_model("Journal").resolve_default(self.company.id, "Sale")

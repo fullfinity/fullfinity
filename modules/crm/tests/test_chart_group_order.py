@@ -62,36 +62,40 @@ class TestChartGroupOrder(TestCase):
         self.assertEqual([row["label"] for row in rows], ["alpha", "Mid", "Zeta"])
 
 
-class TestDayIsTheReadersDay(TestCase):
-    """A moment groups into the READER's day, on both grouping paths.
+class TestDayIsTheCompanysDay(TestCase):
+    """A moment groups into the COMPANY's day, on both grouping paths — the day a filter on
+    the field draws, the same for every reader wherever they are.
 
     A Datetime is stored as naive UTC. Truncated as stored, a lead due at 23:30 in New York
-    (03:30 UTC the next morning) counted toward the next day — for every user west of UTC
-    in the evening, and every user east of it in the morning.
+    (03:30 UTC the next morning) counted toward the next day. The reader here is in Tokyo, so
+    a grouping by the reader's day (as it once was) would not land on the 9th either.
     """
 
-    async def _rows(self, measured, names):
+    async def _rows(self, measured, names, company):
         """The chart's rows (measured: SQL truncation) or the list's groups (Python
-        bucketing after the fetch — exactly what the list endpoint does)."""
+        bucketing after the fetch — exactly what the list endpoint does), acting for
+        `company` while the reader sits in another zone."""
         from fullfinity.engine.api.api import group_data
+        from fullfinity.engine.base import as_company
         from fullfinity.engine.context import reader_timezone_ctx
         from fullfinity.engine.locale_format import resolve_timezone
 
         group_fields = [{"field": "date_deadline", "interval": "day"}]
         registry = get_registry("CrmLead")
-        token = reader_timezone_ctx.set(resolve_timezone("America/New_York"))
+        token = reader_timezone_ctx.set(resolve_timezone("Asia/Tokyo"))
         try:
-            rows, _ = await fetch_model_data(
-                "CrmLead",
-                filter_str=f"Q(name__in={names!r})",
-                group_fields=group_fields,
-                measure="id" if measured else None,
-                mode="count" if measured else "default",
-                model_registry=registry,
-                fields=["name", "date_deadline"],
-            )
-            if not measured:
-                rows = group_data(rows, group_fields, registry)
+            with as_company(company.id):
+                rows, _ = await fetch_model_data(
+                    "CrmLead",
+                    filter_str=f"Q(name__in={names!r})",
+                    group_fields=group_fields,
+                    measure="id" if measured else None,
+                    mode="count" if measured else "default",
+                    model_registry=registry,
+                    fields=["name", "date_deadline"],
+                )
+                if not measured:
+                    rows = group_data(rows, group_fields, registry)
         finally:
             reader_timezone_ctx.reset(token)
         return rows
@@ -100,15 +104,17 @@ class TestDayIsTheReadersDay(TestCase):
         from datetime import datetime
 
         CrmLead = get_model("CrmLead")
-        # 03:30 UTC on 10 March is 23:30 on 9 March in New York.
-        await CrmLead.create(name="Late-evening", date_deadline=datetime(2026, 3, 10, 3, 30))
+        company = (await get_model("Company").create(name="NY Co", timezone="America/New York"))[0]
+        # 03:30 UTC on 10 March is 23:30 on 9 March in New York (and 12:30 on the 10th in Tokyo).
+        await CrmLead.create(name="Late-evening", date_deadline=datetime(2026, 3, 10, 3, 30),
+                             company=company.id)
 
-        chart = await self._rows(True, ["Late-evening"])
+        chart = await self._rows(True, ["Late-evening"], company)
         self.assertEqual(len(chart), 1)
         self.assertIn("09", chart[0]["label"])
         self.assertIn("Mar", chart[0]["label"])
 
         # The list path buckets in Python — it must land on the same day.
-        listed = await self._rows(False, ["Late-evening"])
+        listed = await self._rows(False, ["Late-evening"], company)
         titles = [group["title"] for group in listed]
         self.assertEqual(titles, [chart[0]["label"]])

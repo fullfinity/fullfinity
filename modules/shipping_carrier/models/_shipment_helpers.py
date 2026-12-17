@@ -6,9 +6,7 @@ by the SaleOrder and Transfer extensions. Weights are in kg, dimensions in cm â€
 each carrier provider converts to its own required units.
 """
 
-from datetime import date
-
-from fullfinity.engine.base import UserError, as_company, get_model, t
+from fullfinity.engine.base import UserError, as_company, company_today, get_model, t
 from fullfinity.engine.currency_convert import amount_in
 
 
@@ -68,12 +66,12 @@ async def _customs_line(variant, quantity: float, unit_value: float) -> dict:
     }
 
 
-def _customs_block(*, origin, destination, currency, reference, incoterm, reason, lines) -> dict:
+def _customs_block(*, origin, destination, currency, reference, incoterm, reason, lines, invoice_date) -> dict:
     return {
         "required": crosses_customs_border(origin, destination),
         "currency": currency,
         "invoice_number": (reference or "")[:35],
-        "invoice_date": date.today().isoformat(),
+        "invoice_date": invoice_date.isoformat(),
         "incoterm": incoterm or "DAP",
         "export_reason": reason if reason in EXPORT_REASONS else "Other",
         "lines": lines,
@@ -295,6 +293,7 @@ async def _transfer_customs(transfer, origin: str, destination: str) -> dict:
         incoterm=order.incoterm.code if order and order.incoterm else "",
         reason="Sale" if order else "Other",
         lines=lines,
+        invoice_date=await company_today(transfer.company_id),
     )
 
 
@@ -316,6 +315,7 @@ async def build_sale_customs(order, lines, origin: str, destination: str) -> dic
         currency=order.currency.name if order.currency else "",
         reference=order.name, incoterm=order.incoterm.code if order.incoterm else "",
         reason="Sale", lines=customs_lines,
+        invoice_date=await company_today(order.company_id),
     )
 
 

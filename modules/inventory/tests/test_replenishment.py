@@ -67,18 +67,16 @@ class TestReplenishmentRule(TestCase):
         self.assertEqual(rule.minimum_qty, 10)
         self.assertEqual(rule.maximum_qty, 100)
 
-    async def test_needs_replenishment_when_low(self):
-        """Test needs_replenishment is true when stock is low."""
+    async def test_a_rule_below_its_minimum_suggests_an_order(self):
+        """Stock below the minimum: the rule reports what it has and what it would order."""
         ReplenishmentRule = get_model("ReplenishmentRule")
         StockLevel = get_model("StockLevel")
 
-        # Create stock level with low stock
         await StockLevel.create(
             product_variant=self.product_variant,
             location=self.stock_loc,
             quantity=5,
         )
-
         rule = await ReplenishmentRule.create(
             product_variant=self.product_variant,
             location=self.stock_loc,
@@ -87,23 +85,20 @@ class TestReplenishmentRule(TestCase):
             replenish_method="Buy",
         )
 
-        # Reload to get computed fields
         rule = await ReplenishmentRule.filter(id=rule.id).first()
-
         self.assertEqual(rule.current_qty, 5)
-        self.assertTrue(rule.needs_replenishment)
+        self.assertEqual(rule.suggested_qty, 95)
 
-    async def test_reorder_filter_finds_a_rule_nobody_opened(self):
-        """The stored flag must be right in the COLUMN, not just once someone looks.
+    async def test_the_replenishment_screen_finds_a_rule_nobody_opened(self):
+        """The screen's rows follow the stock, not who happened to look.
 
-        The "Needs Replenishment" filter is a SQL `WHERE needs_replenishment = true`, so it
-        reads the column directly and no calculate method runs first. The flag used to be
-        written from inside `compute_current_qty`, which meant it only became true for rules
-        somebody had already opened — a rule that fell below its minimum was invisible to the
-        very filter that exists to surface it. Stock movement now maintains the column, so
-        this query finds it without anything having read the rule.
+        Its rows are stored (so they can be filtered and grouped), and the write that moves
+        the stock is what queues their refresh. The stored "Needs Replenishment" flag this
+        replaced compared on hand with the minimum while the job ordered against the
+        forecast, so the two disagreed.
         """
         ReplenishmentRule = get_model("ReplenishmentRule")
+        ReplenishmentNeed = get_model("ReplenishmentNeed")
         StockLevel = get_model("StockLevel")
 
         await StockLevel.create(
@@ -118,25 +113,21 @@ class TestReplenishmentRule(TestCase):
             maximum_qty=100,
             replenish_method="Buy",
         )
-
-        # Well stocked: the filter must NOT surface it.
-        surfaced = await ReplenishmentRule.filter(needs_replenishment=True, id=rule.id).all()
-        self.assertEqual(len(surfaced), 0)
+        await self.run_jobs()
+        self.assertFalse(await ReplenishmentNeed.filter(rule=rule.id).exists(), "a well-stocked rule is listed")
 
         # Stock falls below the minimum. Nothing reads the rule — only the quant moves.
         level = await StockLevel.filter(
             product_variant=self.product_variant, location=self.stock_loc
         ).first()
         await level.update(quantity=2)
+        await self.run_jobs()
 
-        # The filter alone must find it, with no calculate having run.
-        surfaced = await ReplenishmentRule.filter(needs_replenishment=True, id=rule.id).all()
-        self.assertEqual(
-            len(surfaced),
-            1,
-            "the reorder filter did not surface a rule that fell below its minimum — the "
-            "stored column is stale, so the flag is only right for rules someone opened",
+        need = await ReplenishmentNeed.filter(rule=rule.id).first()
+        self.assertIsNotNone(
+            need, "the Replenishment screen did not list a rule that fell below its minimum"
         )
+        self.assertEqual(need.suggested_qty, 98)
 
     async def test_calculating_does_not_write(self):
         """Reading the list must not write to the database.
@@ -164,23 +155,22 @@ class TestReplenishmentRule(TestCase):
         # Read the calculated fields the way a list render does.
         fresh = await ReplenishmentRule.filter(id=rule.id).first()
         self.assertEqual(fresh.current_qty, 5)
-        self.assertTrue(fresh.needs_replenishment)
+        self.assertEqual(fresh.suggested_qty, 95)
 
         after = (await ReplenishmentRule.filter(id=rule.id).first()).updated_date
         self.assertEqual(before, after, "calculating the rule wrote to the database")
 
     async def test_no_replenishment_when_stocked(self):
-        """Test needs_replenishment is false when stock is adequate."""
+        """Stock at or above the minimum: nothing to order, and nothing on the screen."""
         ReplenishmentRule = get_model("ReplenishmentRule")
+        ReplenishmentNeed = get_model("ReplenishmentNeed")
         StockLevel = get_model("StockLevel")
 
-        # Create stock level with adequate stock
         await StockLevel.create(
             product_variant=self.product_variant,
             location=self.stock_loc,
             quantity=50,
         )
-
         rule = await ReplenishmentRule.create(
             product_variant=self.product_variant,
             location=self.stock_loc,
@@ -190,9 +180,10 @@ class TestReplenishmentRule(TestCase):
         )
 
         rule = await ReplenishmentRule.filter(id=rule.id).first()
-
         self.assertEqual(rule.current_qty, 50)
-        self.assertFalse(rule.needs_replenishment)
+        self.assertEqual(rule.suggested_qty, 0)
+        await ReplenishmentNeed.refresh(product_variant_ids=[self.product_variant.id])
+        self.assertFalse(await ReplenishmentNeed.filter(rule=rule.id).exists())
 
     async def test_suggested_qty_calculation(self):
         """Test suggested quantity calculation."""

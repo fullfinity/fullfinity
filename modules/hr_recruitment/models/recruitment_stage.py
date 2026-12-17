@@ -11,6 +11,6 @@ class RecruitmentStage(Model):
 
     name = Char(max_length=255, required=True, description="Stage", translate=True)
     sequence = Integer(default=10, description="Sequence")
-    is_won = Boolean(default=False, description="Hired Stage")
-    fold = Boolean(default=False, description="Folded in Kanban")
+    is_won = Boolean(default=False, description="Hired", hint="Applicants moved to this stage are hired.")
+    fold = Boolean(default=False, description="Collapsed by Default")
     active = Boolean(default=True, description="Active")

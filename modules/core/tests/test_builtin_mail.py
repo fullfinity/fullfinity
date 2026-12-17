@@ -53,10 +53,29 @@ class TestBuiltinMail(TestCase):
         await set_param(MAIL_DAILY_CAP_PARAM, "100")
         await self._send(from_email="news@acme.com", from_name="Acme News")
         [(msg, sender, recipients)] = self.sent
-        self.assertEqual(sender, "mail@acme.fullfinity.cloud")
-        self.assertIn("mail@acme.fullfinity.cloud", msg["From"])
+        self.assertEqual(sender, "Acme News <mail@acme.fullfinity.cloud>")
+        self.assertEqual(msg["From"], sender)
         self.assertEqual(msg["Reply-To"], "news@acme.com")
         self.assertEqual(recipients, ["customer@example.test"])
+
+    async def test_a_workspaces_invitation_is_sent_under_its_company_name(self):
+        """The owner of a new Cloud workspace saw its invitation come from "mail" — the bare
+        address's local part — instead of the company: mail nobody signed is named after the
+        company that sends it."""
+        from fullfinity.engine.licensing.pushed import make_workspace_owner
+        await set_param(MAIL_DAILY_CAP_PARAM, "100")
+        company = await get_model("Company").filter(id=1).first()
+        await company.update(name="My Company")
+        await make_workspace_owner("Rajith", "owner@helplane.example", "Helplane",
+                                   "https://acme.fullfinity.cloud")
+        queued = await get_model("Message").filter(
+            delivery_channel="Email", direction="Outbound").order_by("id DESC").first()
+        await queued.send_now()
+        [(msg, sender, _recipients)] = self.sent
+        self.assertEqual(msg["From"], "Helplane <mail@acme.fullfinity.cloud>")
+        # What SES is given as the sender: it writes it over the message's From line, so it is
+        # the whole header, name included — a bare address arrived as "mail" (fullfinity/fullfinity#474).
+        self.assertEqual(sender, msg["From"])
 
     async def test_the_daily_allowance_is_metered_and_zero_means_paused(self):
         await set_param(MAIL_DAILY_CAP_PARAM, "1")

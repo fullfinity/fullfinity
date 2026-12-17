@@ -328,7 +328,7 @@ class IntercompanyOrderLink(Model):
         return await get_action(model=model, record_id=other.id)
 
     async def note(cls, model, record_id, body):
-        """A note on an order's chatter, for the company that keeps it."""
+        """A note on an order's messages, for the company that keeps it."""
         model_name = {"Sale Order": "SaleOrder", "Purchase Order": "PurchaseOrder"}.get(model, model)
         with elevate():
             await get_model("Message").create_message(

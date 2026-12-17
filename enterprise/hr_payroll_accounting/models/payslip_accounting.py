@@ -110,7 +110,7 @@ class PayslipAccounting(Model):
         settled = await super().register_payment(records, amount=amount, when=when, reference=reference)
         for slip, applied in settled:
             await cls._post_payment_entry(
-                slip, applied, when or date.today(), reference, accruals.get(slip.id)
+                slip, applied, when or await company_today(slip.company_id), reference, accruals.get(slip.id)
             )
         return settled
 
@@ -513,7 +513,7 @@ class PayslipAccounting(Model):
         Aggregated, like payroll: no employee is named on the ledger. Returns the entries it
         posted (empty when the books already agree).
         """
-        as_of = _as_date(as_of) or date.today()
+        as_of = _as_date(as_of) or await company_today(company_id)
         Payslip = get_model("Payslip")
         CurrencyRate = get_model("CurrencyRate")
         company_currency_id, rounding = await cls._company_rounding(company_id)
@@ -644,7 +644,7 @@ class PayslipAccounting(Model):
     async def remeasure_benefit_provisions_job(cls, company_id):
         """Remeasure one company's benefit provisions — a background job. A failure ends the job
         Failed, with its reason, and is reported to the administrators."""
-        await cls.remeasure_benefit_provisions(company_id, date.today())
+        await cls.remeasure_benefit_provisions(company_id, await company_today(company_id))
 
     async def action_view_payment_entry(self):
         """Open the bank entry recorded when this salary was actually paid."""

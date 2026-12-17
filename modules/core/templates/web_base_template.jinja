@@ -1285,13 +1285,20 @@
        data-theme (a visitor's toggle, or a site without dark mode, which is light). So once
        the page is parsed, and whenever data-theme changes, each such source is rewritten to
        follow it — its colour-scheme term made always-true when it matches, the whole source
-       switched off when it does not. The authored media is kept to rewrite from. -->
+       switched off when it does not. The authored media is kept to rewrite from.
+
+       Rewriting at DOMContentLoaded is too late for the FIRST pick: by then the browser has
+       chosen by the system preference and painted it, so a visitor whose choice differs saw
+       the other scheme's picture, then a swap. So a <picture> with such a source calls
+       `ffSchemeSources()` from a script placed between its <source>s and its <img> (script is
+       allowed there): it runs before the <img> exists, so the browser's first pick is the
+       page's choice. The DOMContentLoaded pass and the observer still cover the rest. -->
   <script>
     (function() {
       var SCHEME = /\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/;
-      function sync() {
+      function sync(root) {
         var page = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-        var sources = document.querySelectorAll('source[media*="prefers-color-scheme"], source[data-ff-scheme-media]');
+        var sources = (root && root.querySelectorAll ? root : document).querySelectorAll('source[media*="prefers-color-scheme"], source[data-ff-scheme-media]');
         for (var i = 0; i < sources.length; i++) {
           var s = sources[i];
           var authored = s.getAttribute('data-ff-scheme-media') || s.getAttribute('media');
@@ -1302,9 +1309,14 @@
           if (s.getAttribute('media') !== media) s.setAttribute('media', media);
         }
       }
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync);
+      // Called from inside a <picture>, before its <img>: settles that picture's sources.
+      window.ffSchemeSources = function() {
+        var script = document.currentScript;
+        sync(script && script.parentNode);
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function() { sync(); });
       else sync();
-      new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      new MutationObserver(function() { sync(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     })();
   </script>
 

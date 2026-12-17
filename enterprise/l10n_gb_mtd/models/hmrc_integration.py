@@ -17,7 +17,6 @@ import contextlib
 import ipaddress
 import secrets
 import time
-from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from fullfinity.engine.base import *
@@ -132,7 +131,7 @@ class HmrcMtdIntegration(Model):
         except _broker.BrokerError as exc:
             raise _broker_refusal(exc, t("HMRC access could not be collected: {reason}", reason=str(exc))) from exc
         self._store_tokens(tokens)
-        self.hmrc_connected_on = datetime.now(timezone.utc).date()
+        self.hmrc_connected_on = await company_today()
         await self.save()
 
     @Model.client_callable

@@ -203,3 +203,43 @@ class TestCommissionInPayslipCurrency(CommissionPayrollBase):
 
         lines = {line.code: line.amount for line in await get_model("PayslipLine").filter(payslip=slip.id).all()}
         self.assertAlmostEqual(lines["commission"], 100.0, places=2)
+
+
+class TestCancelReleasesCommissions(CommissionPayrollBase):
+    async def test_a_cancelled_payslip_hands_its_commissions_to_the_one_that_redoes_it(self):
+        sched = await self._weekday_schedule()
+        user, emp = await self._salesperson()
+        contract = await self._running_contract(emp, sched, await self._structure())
+        commission = await self._commission(user, amount=200.0)
+        P = get_model("Payslip")
+        Commission = get_model("Commission")
+
+        first = await self._slip(emp, contract)
+        await P.action_compute([await P.filter(id=first.id).first()])
+        await P.action_lock([await P.filter(id=first.id).first()])
+        self.assertEqual((await Commission.filter(id=commission.id).first()).state, "Paid")
+
+        await P.action_cancel([await P.filter(id=first.id).first()])
+        c = await Commission.filter(id=commission.id).first()
+        self.assertEqual(c.state, "Confirmed")
+        self.assertIsNone(c.payslip_id)
+        self.assertIsNone(c.payment_date)
+        self.assertFalse(c.payment_reference)
+
+        redo = await self._slip(emp, contract)
+        await P.action_compute([await P.filter(id=redo.id).first()])
+        self.assertEqual((await P.filter(id=redo.id).first()).gross, 10200.0)
+        self.assertEqual((await Commission.filter(id=commission.id).first()).payslip_id, redo.id)
+
+    async def test_a_commission_on_one_draft_is_not_taken_by_another(self):
+        sched = await self._weekday_schedule()
+        user, emp = await self._salesperson()
+        contract = await self._running_contract(emp, sched, await self._structure())
+        commission = await self._commission(user, amount=200.0)
+        P = get_model("Payslip")
+
+        first = await self._slip(emp, contract)
+        second = await self._slip(emp, contract)
+        await P.action_compute([await P.filter(id=second.id).first()])
+        self.assertEqual((await P.filter(id=second.id).first()).gross, 10000.0)
+        self.assertEqual((await get_model("Commission").filter(id=commission.id).first()).payslip_id, first.id)

@@ -1,10 +1,10 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.base import get_model, UserError, ValidationError
+from fullfinity.engine.base import company_today, get_model, UserError, ValidationError
 
 
 class AssetTestBase(TestCase):
@@ -369,6 +369,39 @@ class TestAssetDisposal(AssetTestBase):
         self.assertEqual(await self._balance(self.accum), 0.0)
         asset = await get_model("Asset").filter(id=asset.id).prefetch_related("disposal_entry").first()
         self.assertIn(asset.name, asset.disposal_entry.reference or "")
+
+
+class TestAssetDatesAreTheCompanysDay(AssetTestBase):
+    """Disposal and depreciation are dated by the asset's company's day, not the server's.
+    `move_clock` moves only the company's clock, so a server-date read shows as a mismatch."""
+
+    async def test_a_disposal_with_no_date_is_dated_the_companys_today(self):
+        gain_loss = await get_model("Account").create(
+            name="Disposal Loss", code=f"79-{uuid.uuid4().hex[:6]}", type="Other Income"
+        )
+        today = await company_today(self.company.id)
+        asset = await self._asset(acquisition_date=today - timedelta(days=30), method_number=5)
+        await asset.action_confirm()
+        await asset.update(gain_loss_account=gain_loss)
+        with self.move_clock(days=40):
+            expected = await company_today(self.company.id)
+            await asset.action_dispose()
+        asset = await get_model("Asset").filter(id=asset.id).prefetch_related("disposal_entry").first()
+        self.assertEqual(asset.disposal_date, expected)
+        self.assertEqual(asset.disposal_entry.date, expected)
+
+    async def test_depreciation_falls_due_on_the_companys_day(self):
+        today = await company_today(self.company.id)
+        # The first yearly line falls five days ahead of the company's today.
+        asset = await self._asset(acquisition_date=today - timedelta(days=360), method_number=5)
+        await asset.action_confirm()
+        await asset.action_post_depreciation()
+        asset = await get_model("Asset").filter(id=asset.id).prefetch_related("lines").first()
+        self.assertEqual([l for l in asset.lines if l.state == "Posted"], [])
+        with self.move_clock(days=10):
+            await asset.action_post_depreciation()
+        asset = await get_model("Asset").filter(id=asset.id).prefetch_related("lines").first()
+        self.assertEqual(len([l for l in asset.lines if l.state == "Posted"]), 1)
 
 
 class TestAssetsToggleWiring(AssetTestBase):

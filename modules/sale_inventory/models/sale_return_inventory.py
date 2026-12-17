@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.utils import is_zero
-from datetime import date
 
 
 class SaleReturnInventory(Model):
@@ -231,7 +230,7 @@ class SaleReturnInventory(Model):
             transfer_type=transfer_type.id,
             warehouse=warehouse.id,
             contact=contact.id if contact else None,
-            scheduled_date=self.return_date or date.today(),
+            scheduled_date=self.return_date or await company_today(company),
             origin=f"Return {self.name} ({order.name})",
             company=company.id if company else None,
         )

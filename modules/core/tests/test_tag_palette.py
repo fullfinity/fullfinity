@@ -11,7 +11,16 @@ import os
 import re
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.modules.core.tag_palette import TAG_PALETTE, TAG_SWATCHES, swatch_for
+from fullfinity.modules.core.tag_palette import (
+    TAG_AUTO_SWATCHES,
+    TAG_NEUTRAL_SWATCH,
+    TAG_PALETTE,
+    TAG_SWATCHES,
+    auto_swatch,
+    tag_color,
+)
+
+_CASES = os.path.join(os.path.dirname(__file__), "tag_auto_color_cases.json")
 
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -24,10 +33,25 @@ class TagPaletteTest(TestCase):
             self.assertTrue(_HEX.match(swatch["hex"]), swatch)
             self.assertTrue(_HEX.match(swatch["text"]), swatch)
 
+    async def test_the_automatic_swatches_leave_out_only_the_neutral_grey(self):
+        """Grey on a tag reads as "not coloured", so it is never handed out automatically —
+        every other swatch is, and grey stays a choice in the picker."""
+        self.assertNotIn(TAG_NEUTRAL_SWATCH, TAG_AUTO_SWATCHES)
+        self.assertEqual(set(TAG_AUTO_SWATCHES) | {TAG_NEUTRAL_SWATCH}, set(TAG_SWATCHES))
+
     async def test_rotation_wraps(self):
-        self.assertEqual(swatch_for(0), TAG_SWATCHES[0])
-        self.assertEqual(swatch_for(12), TAG_SWATCHES[0])
-        self.assertEqual(swatch_for(13), TAG_SWATCHES[1])
+        size = len(TAG_AUTO_SWATCHES)
+        self.assertEqual(auto_swatch(0), TAG_AUTO_SWATCHES[0])
+        self.assertEqual(auto_swatch(size), TAG_AUTO_SWATCHES[0])
+        self.assertEqual(auto_swatch(size + 1), TAG_AUTO_SWATCHES[1])
+
+    async def test_the_drawn_colour_matches_the_shared_cases(self):
+        """The browser's `tagColors` reads the same file, so a tag nobody coloured is drawn in
+        the same swatch in the app and on the website."""
+        with open(_CASES, encoding="utf-8") as handle:
+            cases = json.load(handle)["cases"]
+        for case in cases:
+            self.assertEqual(tag_color(case["color"], case["id"]), case["expected"], case)
 
     async def test_the_generated_browser_copy_is_current(self):
         repo = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
@@ -41,4 +65,10 @@ class TagPaletteTest(TestCase):
         self.assertEqual(
             json.loads(match.group(1)), TAG_PALETTE,
             "the browser's tag palette is stale — run `fullfinity-server --rebuild --init-only`",
+        )
+        match = re.search(r"export const TAG_AUTO_SWATCHES = (\[.*?\]);", source, re.S)
+        self.assertIsNotNone(match, "sharedVocabulary.generated.js carries no TAG_AUTO_SWATCHES — rebuild")
+        self.assertEqual(
+            json.loads(match.group(1)), TAG_AUTO_SWATCHES,
+            "the browser's automatic swatches are stale — run `fullfinity-server --rebuild --init-only`",
         )

@@ -515,10 +515,11 @@ class Attendance(Model):
 
     async def today_worked_hours(cls, employee):
         """Total worked hours the employee has already banked today (closed periods with a
-        check-in dated today). Feeds the terminal's 'goodbye' summary — advisory, so the still-
-        open current period isn't counted."""
+        check-in dated today, on the employee's company's calendar). Feeds the terminal's
+        'goodbye' summary — advisory, so the still-open current period isn't counted."""
         emp_id = _record_id(employee)
-        start = datetime.combine(_now().date(), datetime.min.time())
+        # The instant (UTC) today began where the company is — not UTC's midnight.
+        start = await company_day_start(None, await cls._employee_company_id(employee, emp_id))
         rows = await cls.filter(
             employee=emp_id, check_in__gte=start, check_out__isnull=False
         ).all()

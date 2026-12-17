@@ -123,6 +123,27 @@ class TestPaymentFailuresAreNotSwallowed(OnlinePaymentTestBase):
         self.assertNotIn("Failed", body)
         self.assertIn("Pending", body)
 
+    async def test_a_cancellation_read_on_the_return_is_recorded(self):
+        """The customer gave up on their bank's check, came back, and the return read the
+        payment as cancelled — but recorded nothing, leaving it to the webhook; when a late
+        event from before the cancellation had arrived, nothing put it right (#453)."""
+        from fullfinity.modules.online_payment.routes.payment import OnlinePaymentController
+
+        txn = await self._pending_txn("gw_abandoned")
+        Integration = get_model("Integration")
+        Txn = get_model("PaymentTransaction")
+
+        async def cancelled(self, params, transaction):
+            return {"status": "cancelled", "gateway_reference": "gw_abandoned",
+                    "error_message": "The payment was cancelled."}
+
+        with patch.object(Integration, "process_return", cancelled):
+            response = await OnlinePaymentController().payment_return(_ReturnRequest(txn))
+        self.assertEqual((await Txn.filter(id=txn.id).first()).state, "Cancelled")
+        body = response.body.decode()
+        self.assertIn("Cancelled", body)
+        self.assertNotIn("Successful", body)
+
 
 class TestUnverifiableWebhookIsRefused(OnlinePaymentTestBase):
     """The webhook route is unauthenticated and runs elevated, so an integration that cannot
@@ -224,4 +245,23 @@ class TestALateEventCannotUndoACapture(OnlinePaymentTestBase):
         self.assertEqual((txn.state, txn.error_message), ("Failed", "Your card was declined."))
         # A later success still lands: a second card in the same checkout.
         await txn.process_gateway_response(status="captured", gateway_reference="pi_declined")
+        self.assertEqual((await Txn.filter(id=txn.id).first()).state, "Captured")
+
+    async def test_a_late_event_after_a_cancellation_leaves_it_cancelled(self):
+        """Stripe sent `payment_intent.created` 0.2 s after `payment_intent.canceled`: an
+        abandoned card check went back to Pending, and the customer was told their card could
+        not be saved instead of that nothing was charged (#453)."""
+        Txn = get_model("PaymentTransaction")
+        invoice = await self.create_posted_invoice(amount=40.0)
+        txn = (await Txn.create(
+            integration=self.integration_enabled.id, financial_document=invoice.id,
+            amount=40.0, currency=self.usd.id, company=self.company.id,
+            contact=self.customer.id, state="Pending", gateway_reference="pi_abandoned",
+        ))[0]
+        await txn.process_gateway_response(status="cancelled", gateway_reference="pi_abandoned")
+        await txn.process_gateway_response(status="pending", gateway_reference="pi_abandoned",
+                                           gateway_status="payment_intent.created")
+        self.assertEqual((await Txn.filter(id=txn.id).first()).state, "Cancelled")
+        # A real later outcome still lands: a second card in the same checkout.
+        await txn.process_gateway_response(status="captured", gateway_reference="pi_abandoned")
         self.assertEqual((await Txn.filter(id=txn.id).first()).state, "Captured")

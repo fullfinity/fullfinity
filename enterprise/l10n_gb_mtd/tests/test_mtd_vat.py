@@ -28,7 +28,7 @@ from unittest import mock
 
 import httpx
 
-from fullfinity.engine.base import UserError, as_company, elevate, get_model
+from fullfinity.engine.base import UserError, as_company, company_today, elevate, get_model
 from fullfinity.engine.testing import TestCase
 from fullfinity.enterprise.l10n_gb_mtd.models import _broker, _fraud, _hmrc_api, hmrc_integration
 
@@ -242,6 +242,21 @@ class MtdVatTest(TestCase):
         self.assertEqual(len(self.hmrc.requests), calls)          # HMRC was not asked
         self.assertEqual(result["color"], "blue")
         self.assertIn("December 2017", result["message"])
+
+    async def test_a_period_has_ended_on_the_companys_own_day(self):
+        """A period can be filed once the COMPANY's day is past its last day — not the server's.
+        The company's clock is moved a day on; the server's is not, so a server-date check still
+        says the period is under way."""
+        with as_company(self.company.id):
+            today = await company_today(self.company.id)
+            period = (await get_model("MtdVatReturn").create(
+                company=self.company.id, period_key="26Z1", period_start=today - timedelta(days=90),
+                period_end=today, state="Open"))[0]
+            with self.assertRaises(UserError):
+                await period.action_open_submit()
+            with self.move_clock(days=1):
+                opened = await period.action_open_submit()
+        self.assertEqual(opened["model"], "MtdSubmitWizard")
 
     async def test_a_return_hmrc_holds_is_frozen_for_its_users(self):
         """The `filed` freeze, run as a real invoicing admin, the role that files returns (the

@@ -4,7 +4,6 @@ from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.fields import field_label
 from fullfinity.engine.utils import round_float
-from datetime import date
 from dateutil.relativedelta import relativedelta
 
 from fullfinity.engine.logging import setup_logger
@@ -55,7 +54,7 @@ class Asset(Model):
     )
     acquisition_date = Date(
         required=True,
-        default=lambda self: date.today(),
+        default=lambda self: company_today(),
         description="Acquisition Date",
     )
     original_value = Monetary(
@@ -335,7 +334,7 @@ class Asset(Model):
         between proceeds and book value to the gain/loss account."""
         if self.state != "Running":
             raise UserError("Only running assets can be disposed of.")
-        disposal_date = self.disposal_date or date.today()
+        disposal_date = self.disposal_date or await company_today(self.company_id)
         if disposal_date < self.acquisition_date:
             raise UserError("The disposal date can't be before the acquisition date.")
         if self.sale_proceeds < 0:
@@ -512,7 +511,7 @@ class Asset(Model):
         if self.state != "Running":
             raise UserError("Only running assets can post depreciation.")
         await self.fetch_related("lines")
-        today = date.today()
+        today = await company_today(self.company_id)
         posted = 0
         for line in sorted(self.lines or [], key=lambda l: l.sequence):
             if line.state == "Posted":

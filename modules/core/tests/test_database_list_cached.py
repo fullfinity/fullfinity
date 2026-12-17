@@ -127,6 +127,21 @@ class TestDatabaseListCached(TestCase):
 
         await self._with_fake_server(["alpha", "odoo_shop"], body, foreign={"odoo_shop"})
 
+    async def test_a_database_judged_mid_build_is_listed_once_the_change_is_announced(self):
+        """A pool node's second workspace, looked at while its tables were being made, was
+        remembered as "not ours" for ten minutes (journey run 49584057932)."""
+        from fullfinity.engine.db import cached_database_names, database_list_changed
+
+        states = {"alpha": False}                 # some tables, not yet Fullfinity's
+
+        async def body(opened):
+            self.assertEqual(await cached_database_names(), [])
+            states["alpha"] = True                  # its tables are all made now
+            database_list_changed()                 # what the pool address announces
+            self.assertEqual(await cached_database_names(), ["alpha"])
+
+        await self._with_fake_server(["alpha"], body, states=states)
+
     async def test_creating_or_dropping_a_database_refreshes_the_list(self):
         from fullfinity.engine.db import cached_database_names, database_list_changed
 

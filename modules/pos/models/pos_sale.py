@@ -557,9 +557,18 @@ class PosSale(Model):
         inv_date = None
         if committed_date:
             try:
-                inv_date = datetime.fromisoformat(committed_date).date()
+                # A bare date is the day itself; a moment (the register sends one, in UTC) is
+                # booked on the COMPANY's day of it — its UTC date is the neighbouring day's
+                # books for a few hours either side of midnight.
+                inv_date = date.fromisoformat(committed_date)
             except (ValueError, TypeError):
-                inv_date = None  # malformed timestamp → fall back to today (invoice still books)
+                try:
+                    printed = datetime.fromisoformat(committed_date)
+                except (ValueError, TypeError):
+                    printed = None  # malformed timestamp → fall back to today (invoice still books)
+                if printed is not None:
+                    register = await get_model("PosRegister").filter(id=register_id).first()
+                    inv_date = await company_date(printed, register.company_id if register else None)
         await cls.quote(
             register_id=register_id, session_id=session_id, lines=lines,
             customer_id=customer_id, order_discount_pct=order_discount_pct, sale_uuid=sale_uuid,
@@ -1464,7 +1473,7 @@ class PosSale(Model):
         # a real term, not "due today": the customer's terms, else the company's default,
         # and the due date from them — all on the invoice itself (compute_payment_terms,
         # compute_due_date), the same answer any other way of raising it gets.
-        invoice_date = invoice_date or date.today()
+        invoice_date = invoice_date or await company_today(self.company_id)
 
         FinancialDocument = get_model("FinancialDocument")
         # The invoice (and its posting) is a system consequence of the cashier's

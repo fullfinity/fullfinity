@@ -22,7 +22,7 @@ class Applicant(Model):
     _track = True
     _order_by = ["sequence ASC", "id DESC"]
     # Records read as "APP-2026-00014 - Marisol Vega" everywhere (breadcrumb, pickers,
-    # chatter), so the reference travels with the name instead of being a field the
+    # messages), so the reference travels with the name instead of being a field the
     # form has to show. Stored so name_search matches on either half.
     _name_field = "display_label"
     _collaborate = True

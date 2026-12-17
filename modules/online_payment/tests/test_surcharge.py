@@ -203,6 +203,25 @@ class TestSurchargeAccounting(OnlinePaymentTestBase):
         self.assertEqual(invoice.payment_status, "Paid")
 
 
+    async def test_payment_and_surcharge_dated_by_the_company_day(self):
+        """The Payment and its surcharge entry carry the COMPANY's day, not the server's:
+        near midnight the two differ, and the server's lands in the wrong day or period.
+        The moved clock is the company's only, so `date.today()` would not follow it."""
+        from datetime import date
+
+        from fullfinity.engine.base import company_today
+
+        with self.move_clock(days=2):
+            txn, _ = await self._post_with_adjustment(100.0, 103.0, 3.0)
+            today = await company_today(self.company.id)
+        self.assertNotEqual(today, date.today())
+        await txn.fetch_related("payment")
+        self.assertEqual(txn.payment.date, today)
+        line = await get_model("JournalEntryLine").filter(
+            label=f"Card surcharge - {txn.reference}").prefetch_related("entry").first()
+        self.assertIsNotNone(line)
+        self.assertEqual(line.entry.date, today)
+
 class TestSurchargeCurrencyPrecision(OnlinePaymentTestBase):
     """A quote is stated to the payment currency's own step — fils for a dinar, whole yen.
 

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+from datetime import datetime
+
 from fullfinity.engine.base import *
 
 
@@ -406,3 +408,32 @@ class WarehouseMrp(Model):
 
         await self._setup_manufacturing()
         return await Route.filter(code=code, warehouse=self.id).first()
+
+    async def _availability_supply_dates(cls, variant_ids, warehouse):
+        """Open manufacturing orders are supply too: their output lands by a produce-time
+        move, never a pending receipt, so the transfer-based answer cannot see them. The
+        earliest `scheduled_end` of an open order making the variant into the warehouse
+        counts — for a quote's line and for a sub-assembly on another order alike."""
+        result = await super()._availability_supply_dates(variant_ids, warehouse)
+        # Two stored columns, the variant as an FK id: loading the orders' computed fields
+        # would derive each one's own component availability just to read a date.
+        orders = await (
+            get_model("ManufacturingOrder")
+            .filter(
+                product_variant__in=list(variant_ids),
+                state__in=["Draft", "Confirmed", "In Progress"],
+                warehouse=warehouse,
+            )
+            .skip_calculated_fields()
+            .with_fields("product_variant", "scheduled_end")
+            .all()
+        )
+        for mo in orders:
+            when = mo.scheduled_end
+            if not when or not mo.product_variant_id:
+                continue
+            when = when.date() if isinstance(when, datetime) else when
+            vid = mo.product_variant_id
+            if vid not in result or when < result[vid]:
+                result[vid] = when
+        return result

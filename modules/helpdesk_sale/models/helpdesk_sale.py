@@ -8,8 +8,6 @@ un-invoiced time into a customer invoice. Time is logged on the shared `Timeshee
 ticket is the unit of work here, not a task.
 """
 
-from datetime import date
-
 from fullfinity.engine.base import *
 
 
@@ -270,7 +268,7 @@ class HelpdeskTicketBilling(Model):
                 company=company,
                 currency=company.currency,
                 journal=journal,
-                date=date.today(),
+                date=await company_today(company),
                 # Terms and due date follow the customer (FinancialDocument
                 # compute_payment_terms / compute_due_date) — "due today" overrode both.
                 reference=self.name,

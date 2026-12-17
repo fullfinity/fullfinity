@@ -163,13 +163,13 @@ class BarcodeRuleSet(Model):
         }
 
     @staticmethod
-    def _gs1_date(value):
+    def _gs1_date(value, current_year):
         """Decode a GS1 YYMMDD date value into an ISO date string.
 
         GS1 dates carry no century: the standard reads YY against a ±50-year window
-        around the current year, which is what keeps a 2-digit expiry unambiguous either
-        side of a century boundary. A DD of "00" means "end of month" in GS1 — it is
-        returned as the month's last day rather than rejected.
+        around the current year (`current_year`, the company's), which is what keeps a
+        2-digit expiry unambiguous either side of a century boundary. A DD of "00" means
+        "end of month" in GS1 — it is returned as the month's last day rather than rejected.
         """
         if not value or len(value) != 6 or not value.isdigit():
             return None
@@ -178,7 +178,7 @@ class BarcodeRuleSet(Model):
         if not 1 <= mm <= 12:
             return None
 
-        current = date.today().year
+        current = current_year
         century = current - (current % 100)
         year = century + yy
         if year - current > 50:
@@ -205,6 +205,7 @@ class BarcodeRuleSet(Model):
         Package = get_model("Package")
 
         product_id = None
+        current_year = (await company_today()).year
         for tok in tokens:
             type_, value = tok["type"], tok["value"]
             # A GTIN/SSCC with a broken mod-10 check digit is a misread — don't resolve it.
@@ -238,7 +239,7 @@ class BarcodeRuleSet(Model):
             elif type_ == "Weight":
                 result["weight"] = value if isinstance(value, (int, float)) else None
             elif type_ == "Expiry":
-                parsed = self._gs1_date(value)
+                parsed = self._gs1_date(value, current_year)
                 if parsed:
                     result["expiration_date"] = parsed
                 else:
@@ -248,7 +249,7 @@ class BarcodeRuleSet(Model):
                 # best-before) can be mapped to this type too, so it only fills the
                 # manufacturing date when the rule really is the production one.
                 if tok["ai"] == "11":
-                    parsed = self._gs1_date(value)
+                    parsed = self._gs1_date(value, current_year)
                     if parsed:
                         result["manufacturing_date"] = parsed
                     else:

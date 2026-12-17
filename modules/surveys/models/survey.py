@@ -163,12 +163,14 @@ class Survey(Model):
             survey.average_score = (sum(scored) / len(scored)) if scored else 0.0
 
             # Last 14 days of daily response counts (oldest→newest), for the card sparkline.
+            # Each day on the company's calendar: a response's day is the company's date of
+            # the instant it was created.
             days = 14
-            today = date.today()
+            today = await company_today()
             buckets = [0] * days
             for r in responses:
                 created = r.created_date
-                d = created.date() if isinstance(created, datetime) else created
+                d = await company_date(created) if isinstance(created, datetime) else created
                 if not d:
                     continue
                 delta = (today - d).days

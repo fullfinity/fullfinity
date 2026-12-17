@@ -403,6 +403,22 @@ class TestVarianceTriggersAndReversal(PurchaseVarianceBase):
         self.assertAlmostEqual(self._sum(revs[0], self.valuation, "credit"), 10.0, places=2)
         self.assertAlmostEqual(self._sum(revs[0], self.grir, "debit"), 10.0, places=2)
 
+    async def test_reversal_is_dated_by_the_company_day(self):
+        """The variance reversal a cancelled bill posts is dated by the company's day, not
+        the server's — the moved clock is the company's only, so a server date would not
+        follow it and the entry would land in the wrong period."""
+        from fullfinity.engine.base import company_today
+
+        po_line = await self._receive(10, 8.0)
+        bill = await self._bill_and_post(po_line, 10, 9.0)
+        with self.move_clock(days=3):
+            await bill.cancel()
+            today = await company_today(self.company.id)
+        self.assertNotEqual(today, date.today())
+        revs = await self._reversal_entry()
+        self.assertEqual(len(revs), 1)
+        self.assertEqual(revs[0].date, today)
+
     async def test_two_partial_bills_reconcile_their_shares(self):
         po_line = await self._receive(10, 8.0)
         await self._bill_and_post(po_line, 6, 9.0)

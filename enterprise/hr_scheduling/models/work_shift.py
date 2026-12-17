@@ -186,7 +186,7 @@ class WorkShift(Model):
                 record.end_datetime = record.end_datetime
                 record.role = record.role
                 continue
-            base_date = (record.start_datetime or utc_now()).date()
+            base_date = await company_date(record.start_datetime or utc_now(), record.company_id)
             start = _hour_dt(base_date, template.start_time)
             end = _hour_dt(base_date, template.end_time)
             if end <= start:
@@ -380,7 +380,7 @@ class WorkShift(Model):
         Runs as the current user, so record rules decide which shifts are visible. Called
         via the data-method path with no ids.
         """
-        d0 = _date.fromisoformat(str(date_from)[:10]) if date_from else _date.today()
+        d0 = _date.fromisoformat(str(date_from)[:10]) if date_from else await company_today()
         d1 = _date.fromisoformat(str(date_to)[:10]) if date_to else d0 + timedelta(days=7)
         days = [(d0 + timedelta(days=i)).isoformat() for i in range((d1 - d0).days)]
         cids = await cls._company_scope()
@@ -801,31 +801,46 @@ class WorkShift(Model):
         capacity = {}
         window_hours = max(0.0, (d1 - d0).days * 24.0)
 
-        for emp in await Employee.filter(emp_q).prefetch_related("work_schedule", "company").all():
-            bands = []
-            if emp.work_schedule:
-                sched_bands = await emp.work_schedule.nonworking_bands(date_from, date_to, company=emp.company)
-                bands.extend([[s, e] for s, e in sched_bands])
+        employees = await Employee.filter(emp_q).prefetch_related("work_schedule", "company").all()
+        emp_ids = [e.id for e in employees]
 
-            leaves = await TimeOffRequest.filter(
-                Q(employee=emp.id)
+        # Every read below covers ALL employees at once — the board asks for every row on
+        # each load, so a per-employee query here grows the cost of every click with
+        # headcount. Schedules are shared by many employees, so each (schedule, company)
+        # pair's off-hours are computed once.
+        schedule_bands = {}
+        leave_bands = {}
+        if emp_ids:
+            for lv in await TimeOffRequest.filter(
+                Q(employee__in=emp_ids)
                 & Q(state="Approved")
                 & Q(date_from__lt=d1)
                 & Q(date_to__gte=d0)
-            ).all()
-            for lv in leaves:
+            ).values("employee", "date_from", "date_to").all():
                 # Leave is stored as inclusive calendar dates; block whole days,
-                # clamped to the requested window.
-                start_day = max(lv.date_from, d0)
-                end_day = min(lv.date_to, d1 - timedelta(days=1))
+                # clamped to the requested window. Only the dates are needed — loading
+                # whole requests would also compute each one's balance fields.
+                start_day = max(lv["date_from"], d0)
+                end_day = min(lv["date_to"], d1 - timedelta(days=1))
                 if end_day < start_day:
                     continue
                 s = datetime.combine(start_day, datetime.min.time())
                 e = datetime.combine(end_day + timedelta(days=1), datetime.min.time())
-                bands.append([s, e])
+                leave_bands.setdefault(lv["employee"], []).append([s, e])
+        # Declared (approved) unavailability — recurring weekly windows + date ranges.
+        unavailable = await EmployeeAvailability.bands_by_employee(emp_ids, date_from, date_to)
 
-            # Declared (approved) unavailability — recurring weekly windows + date ranges.
-            bands.extend(await EmployeeAvailability.bands_for(emp.id, date_from, date_to))
+        for emp in employees:
+            bands = []
+            if emp.work_schedule:
+                key = (emp.work_schedule_id, emp.company_id)
+                if key not in schedule_bands:
+                    schedule_bands[key] = await emp.work_schedule.nonworking_bands(
+                        date_from, date_to, company=emp.company
+                    )
+                bands.extend([[s, e] for s, e in schedule_bands[key]])
+            bands.extend(leave_bands.get(emp.id, []))
+            bands.extend(unavailable.get(emp.id, []))
 
             merged = WorkSchedule.merge_time_bands(bands) if bands else []
             if merged:

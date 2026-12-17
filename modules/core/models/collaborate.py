@@ -505,7 +505,7 @@ class Message(Model):
         return pinned
 
     async def log_field_change(cls, model, document, vals, old_vals, create=False, _numbered=False, company=None):
-        """Write one change-log entry for a record — the chatter's "Change" line.
+        """Write one change-log entry for a record — the messages' "Change" line.
 
         The entry carries its content twice on purpose: `tracking_changes` is the
         structured record (field, source-language caption, raw values, currency) that a
@@ -865,7 +865,7 @@ class Message(Model):
         # nothing else on the host record is read. Without it, asking who follows a sale
         # order ran EVERY non-stored compute the order declares — the smart-button counts,
         # the tax rollup, and a delivery-chain walk that is a query per hop — 22 queries to
-        # return a list of contacts, on every form that carries a chatter.
+        # return a list of contacts, on every form that carries a message panel.
         rec = (
             await model_class.filter(id=document)
             .skip_calculated_fields()

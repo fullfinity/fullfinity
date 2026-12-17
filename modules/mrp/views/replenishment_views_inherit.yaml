@@ -17,3 +17,70 @@
         properties:
           label: Manufacturing BOM
           visible: Q(replenish_method='Manufacture')
+# The Replenishment screen: the bill of materials a Manufacture row builds from.
+- data_type: UiView
+  name: Replenishment List (Manufacturing)
+  identifier: replenishment_need_list_view_mrp_ext
+  type: List
+  model: ReplenishmentNeed
+  inherited_view: replenishment_need_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: replenish_method
+      position: after
+      value:
+        type: field
+        name: bom
+        properties:
+          default_hidden: true
+- data_type: UiView
+  name: Replenishment Form (Manufacturing)
+  identifier: replenishment_need_form_view_mrp_ext
+  type: Form
+  model: ReplenishmentNeed
+  inherited_view: replenishment_need_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: ordering
+        field: replenish_method
+      position: after
+      value:
+        type: field
+        name: bom
+        properties:
+          visible: Q(replenish_method='Manufacture')
+# The Why list: open the manufacturing order behind a line, for whoever may read one.
+- data_type: UiView
+  name: Replenishment Document List (Manufacturing)
+  identifier: replenishment_need_line_list_view_mrp_ext
+  type: List
+  model: ReplenishmentNeedLine
+  inherited_view: replenishment_need_line_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: open_document
+      position: after
+      value:
+        type: inlineButton
+        anchor: open_manufacturing_order
+        properties:
+          icon: ExternalLink
+          label: Open
+          method: action_open_document
+          visible: Q(manufacturing_order__isnull=False)
+          groups: [mrp_user_group]
+    - action: add
+      target:
+        anchor: open_manufacturing_order
+      position: after
+      value:
+        type: field
+        name: manufacturing_order
+        properties:
+          visible: false

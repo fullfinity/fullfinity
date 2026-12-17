@@ -223,7 +223,7 @@ class FinancialDocumentIntercompany(Model):
         )
 
     async def _intercompany_note(self, document, body):
-        """A note on a document's chatter, written for the company that keeps it."""
+        """A note on a document's messages, written for the company that keeps it."""
         with elevate():
             await get_model("Message").create_message(
                 body=body,

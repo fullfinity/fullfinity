@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-from datetime import datetime, date, timedelta
+from datetime import timedelta
 
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
@@ -753,7 +753,7 @@ class RepairOrder(Model):
 
         currency = await self._resolve_currency()
 
-        invoice_date = date.today()
+        invoice_date = await company_today(self.company_id)
         due_date = invoice_date
         if self.payment_terms:
             await self.payment_terms.fetch_related("lines")

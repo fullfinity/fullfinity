@@ -1,7 +1,6 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from collections import defaultdict
-from datetime import date
 
 from fullfinity.engine.base import *
 
@@ -133,7 +132,7 @@ class ForecastProfile(Model):
         configured method across the horizon, and upserts `Statistical`
         `DemandForecast` rows. Returns the number of rows written or updated.
         """
-        today = date.today()
+        today = await company_today(self.company_id)
         history_buckets = build_history_buckets(today, self.history_periods or 12, self.bucket)
         if not history_buckets:
             return 0

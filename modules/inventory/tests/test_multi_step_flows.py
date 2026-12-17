@@ -771,7 +771,9 @@ class TestMultiStepCarriesPackaging(MultiStepFlowBase):
 class TestMultiStepKeepsTheUnit(MultiStepFlowBase):
     """A demand written in Dozens stays in Dozens on every leg and every line it splits into."""
 
-    async def _dozen_delivery(self, code, stocked):
+    async def _dozen_delivery(self, code, stocked, second_bin=0):
+        """``second_bin`` puts that many units in a bin inside stock, so the demand is held
+        as two rows — one per bin — the way a pick spread across shelves is."""
         Transfer = get_model("Transfer")
         TransferPlan = get_model("TransferPlan")
         TransferType = get_model("TransferType")
@@ -779,6 +781,11 @@ class TestMultiStepKeepsTheUnit(MultiStepFlowBase):
         warehouse = await self._warehouse(code, delivery_steps="Three-Step")
         if stocked:
             await self._stock(warehouse.location_stock, stocked)
+        if second_bin:
+            bin_ = (await get_model("Location").create(
+                name=f"{code} Bin", location_type="Storage",
+                parent=warehouse.location_stock_id, warehouse=warehouse.id))[0]
+            await self._stock(bin_, second_bin)
         transfer_type = await TransferType.filter(code=f"{code}-OUT", warehouse=warehouse.id).first()
         shipment = await Transfer.create(
             transfer_type=transfer_type, warehouse=warehouse,
@@ -839,7 +846,7 @@ class TestMultiStepKeepsTheUnit(MultiStepFlowBase):
         re-derived in memory to the product's Units, and the next write to that line saved
         it — 7/12 of a Dozen became 7/12 of a unit."""
         TransferLine = get_model("TransferLine")
-        warehouse, pick = await self._dozen_delivery("DZP", 5)
+        warehouse, pick = await self._dozen_delivery("DZP", 5, second_bin=7)
         await self._assert_dozens(pick, "confirmed")
         first, second = await TransferLine.filter(transfer=pick.id).order_by("id").all()
         await first.update(packaging_qty=0)
@@ -877,7 +884,7 @@ class TestMultiStepKeepsTheUnit(MultiStepFlowBase):
         Units); the second, loaded on the same page, keeps its Dozen — in memory, as an
         assigned relation, and once it is written."""
         TransferLine = get_model("TransferLine")
-        warehouse, pick = await self._dozen_delivery("DZR", 5)
+        warehouse, pick = await self._dozen_delivery("DZR", 5, second_bin=7)
         first, second = await TransferLine.filter(transfer=pick.id).order_by("id").all()
         await TransferLine.recompute([first], "uom")
         await self.product.fetch_related("uom")

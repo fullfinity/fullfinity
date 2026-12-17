@@ -97,7 +97,7 @@ class PlanningRun(Model):
     name = Char(max_length=255, required=True, description="Name")
     run_date = Date(
         required=True,
-        default=lambda self: date.today(),
+        default=lambda self: company_today(),
         description="Run Date",
     )
     bucket = Selection(
@@ -400,33 +400,12 @@ class PlanningRun(Model):
         """Map product_id -> default action (Manufacture/Buy/Transfer) from the
         product's Supply route. Used when a target has no replenishment rule, so
         a manufactured product suggests Manufacture rather than a hardcoded Buy.
+        The same answer the Replenishment screen gives a product with no rule.
         """
-        product_ids = list({t["variant"].product_id for t in targets.values() if t["variant"].product_id})
-        if not product_ids:
-            return {}
-        Product = get_model("Product")
-        products = await Product.filter(id__in=product_ids).prefetch_related("routes", "routes__steps").all()
-
-        out = {}
-        for product in products:
-            supply_routes = sorted(
-                [r for r in (product.routes or []) if r.route_type == "Supply" and r.active],
-                key=lambda r: r.sequence,
-            )
-            action = None
-            for route in supply_routes:
-                actions = [s.action for s in (route.steps or [])]
-                if "Manufacture" in actions:
-                    action = "Manufacture"
-                elif "Buy" in actions:
-                    action = "Buy"
-                elif "Pull" in actions or "Push" in actions:
-                    action = "Transfer"
-                if action:
-                    break
-            if action:
-                out[product.id] = action
-        return out
+        methods = await get_model("ReplenishmentRule").default_methods(
+            [t["variant"].product_id for t in targets.values()]
+        )
+        return {product_id: method for product_id, method in methods.items() if method}
 
     async def _resolve_locations(self, targets):
         """Resolve a stock location for every target (rule location or wh stock)."""
@@ -823,7 +802,7 @@ class PlanningRun(Model):
             if company_id:
                 qs = qs.filter(company=company_id)
             run = await qs.order_by("run_date DESC", "id DESC").first()
-            today = date.today()
+            today = await company_today(company_id)
             if run is None:
                 run = await cls.create(
                     name="Current Plan",
@@ -905,7 +884,7 @@ class PlanningRun(Model):
         """
         SaleOrderLine = get_model("SaleOrderLine")
         ReplenishmentRule = get_model("ReplenishmentRule")
-        since = build_history_buckets(date.today(), 12, "Month")[0][0]
+        since = build_history_buckets(await company_today(company_id), 12, "Month")[0][0]
 
         sales_qs = SaleOrderLine.filter(
             PLANNED_PRODUCTS,

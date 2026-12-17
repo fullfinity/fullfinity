@@ -222,6 +222,73 @@ class TestMrpPlm(TestCase):
         self.assertEqual(byproduct.cost_share, 15.0)
         self.assertEqual([v.id for v in byproduct.variant_values], [f["Walnut"].id])
 
+    async def test_a_revision_carries_the_bill_and_its_operations_whole(self):
+        """A revision is the previous bill with only the change applied. It used to be rebuilt
+        from a list of fields, so an applied change dropped the bill's subcontractor and
+        reference, and each operation's Blocked By, alternative machines and instructions —
+        on a change that only altered one quantity. Blocked By must point at the REVISION's
+        own operations, not the superseded bill's."""
+        import base64
+
+        Contact = get_model("Contact")
+        WorkCenter = get_model("WorkCenter")
+        vendor = (await Contact.create(name="PLM Subcontractor"))[0]
+        spare = (await WorkCenter.create(
+            name="PLM Spare Station", capacity=1.0, cost_per_hour=40.0, time_efficiency=100.0,
+            company=self.company, currency=self.currency,
+        ))[0]
+        bom, line_a, _line_b, op1 = await self._bom_with_lines()
+        await bom.update(subcontractor=vendor.id, reference="EU Assembly")
+        pdf = f"spec.pdf;application/pdf;base64,{base64.b64encode(b'%PDF-1.4 spec').decode()}"
+        op2 = (await self.BomOperation.create(
+            bom=bom, name="Paint", sequence=20, work_center=self.work_center,
+            duration_per_unit=1.0, blocked_by=[["link", [op1.id]]],
+            alternative_work_centers=[["link", [spare.id]]],
+            worksheet="<p>Two coats</p>", worksheet_document=pdf,
+        ))[0]
+
+        eco = (await self.ECO.create(bom=bom, company=self.company))[0]
+        await self.EcoLine.create(eco=eco, target="Component", change_action="Update",
+                                  bom_line=line_a, quantity=7.0)
+        await eco.action_apply()
+
+        eco = await self.ECO.filter(id=eco.id).first()
+        new_bom = await self.Bom.filter(id=eco.new_bom_id).first()
+        self.assertEqual(new_bom.subcontractor_id, vendor.id)
+        self.assertEqual(new_bom.reference, "EU Assembly")
+        self.assertEqual(new_bom.version, 2)
+
+        ops = {o.name: o for o in await self.BomOperation.filter(bom=new_bom.id).prefetch_related(
+            "blocked_by", "alternative_work_centers").all()}
+        paint, assemble = ops["Paint"], ops["Assemble"]
+        self.assertNotEqual(paint.id, op2.id)
+        self.assertEqual([o.id for o in paint.blocked_by], [assemble.id])
+        self.assertEqual([w.id for w in paint.alternative_work_centers], [spare.id])
+        self.assertEqual(paint.worksheet, "<p>Two coats</p>")
+        self.assertIsNotNone(paint.worksheet_document)
+
+        # The superseded bill keeps its own routing.
+        old_paint = await self.BomOperation.filter(id=op2.id).prefetch_related("blocked_by").first()
+        self.assertEqual([o.id for o in old_paint.blocked_by], [op1.id])
+
+        lines = await self.BomLine.filter(bom=new_bom.id).all()
+        self.assertEqual({l.component_variant_id: l.quantity for l in lines},
+                         {self.comp_a_v.id: 7.0, self.comp_b_v.id: 1.0})
+
+    async def test_removing_an_operation_unhooks_its_lines_on_the_revision_only(self):
+        bom, line_a, _line_b, op1 = await self._bom_with_lines()
+        await line_a.update(operation=op1.id)
+        eco = (await self.ECO.create(bom=bom, company=self.company))[0]
+        await self.EcoLine.create(eco=eco, target="Operation", change_action="Remove", bom_operation=op1)
+        await eco.action_apply()
+
+        eco = await self.ECO.filter(id=eco.id).first()
+        self.assertEqual(await self.BomOperation.filter(bom=eco.new_bom_id).count(), 0)
+        copied = await self.BomLine.filter(bom=eco.new_bom_id, component_variant=self.comp_a_v.id).first()
+        self.assertIsNone(copied.operation_id)
+        original = await self.BomLine.filter(id=line_a.id).first()
+        self.assertEqual(original.operation_id, op1.id)
+
     async def test_future_effective_date_keeps_the_current_revision_in_force(self):
         """An ECO applied with next month's effective date must not change what is built
         today. Retiring the prior revision on apply left only the not-yet-effective one,
@@ -552,7 +619,7 @@ class TestMrpPlm(TestCase):
 
     async def test_reference_distinguishes_boms_for_one_product(self):
         """A product can carry several BoMs; without a reference every one of them shows
-        the same display name in every list, picker and chatter line."""
+        the same display name in every list, picker and message line."""
         plain = (await self.Bom.create(product=self.finished, quantity=1.0))[0]
         retail = (await self.Bom.create(product=self.finished, quantity=1.0,
                                         reference="Retail Kit"))[0]

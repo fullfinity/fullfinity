@@ -98,7 +98,9 @@ class TestReservationPolicy(TestCase):
         return lines
 
     async def test_the_reserved_reading_carries_its_own_colour(self):
-        """Red nothing, orange part, green all — so the grid can be scanned rather than read.
+        """A held row reads its plain quantity; only a row holding less than it says is
+        coloured — red when it holds nothing. How much of the ORDER is held is the demand
+        row's reading (see test_rows_only_for_held_stock).
 
         Blank on a receipt, where nothing is ever held and a colour would invent a problem.
         """
@@ -108,13 +110,10 @@ class TestReservationPolicy(TestCase):
         transfer = await self._confirmed_delivery(self.partial_type, 5)
         line = (await TransferLine.filter(transfer=transfer).all())[0]
         await line.compute_reserved_qty()
-        self.assertEqual(line.reserved_color, "green")
-        self.assertEqual(line.reserved_summary.split()[0], "5/5")
+        self.assertEqual(line.reserved_color, "")
+        self.assertEqual(line.reserved_summary.split()[0], "5")
 
-        # Nothing held. Note a LINE is never orange: it is split per reservation, so it
-        # either holds its whole quantity or none of it. Partial coverage of a DEMAND shows
-        # as two rows — one green, one red — which is why the colour lives on the line and
-        # the "partly reserved" reading lives on the transfer's own banner.
+        # Its claim gone (released behind the row's back): it holds nothing.
         await get_model("StockReservation").release_for_document("Transfer", transfer.id)
         line = await TransferLine.filter(id=line.id).first()
         await line.compute_reserved_qty()
@@ -257,10 +256,9 @@ class TestReservationPolicy(TestCase):
     async def test_unreserve_leaves_the_same_screen_as_a_confirm_with_no_stock(self):
         """Two routes to "nothing is held" must not show two different screens.
 
-        Confirming with no stock left a row reading 0/N; Unreserve DELETED every row. Same
-        state, one grid with work on it and one blank. Unreserve used to be how "nothing is
-        reserved" got said — back when a line only existed for stock already secured — and
-        that stopped being true once every unit got a row.
+        A row on a transfer that reserves exists for stock held, so confirming with no stock
+        leaves no rows — and Unreserve, which lets every claim go, leaves none either. The
+        demand stays on its plan both ways, and reserving again brings exactly one row back.
         """
         Transfer = get_model("Transfer")
         TransferLine = get_model("TransferLine")
@@ -272,21 +270,16 @@ class TestReservationPolicy(TestCase):
 
         await transfer.action_unreserve_stock()
 
-        after = await TransferLine.filter(transfer=transfer).all()
-        self.assertEqual(len(after), 1, "the work stays; only the claim on stock goes")
-        self.assertEqual(after[0].id, before[0].id, "and it is the same row")
-        self.assertIsNone(after[0].reservation_id)
-        self.assertIsNone(after[0].lot_id, "the lot named stock this transfer no longer holds")
-        self.assertAlmostEqual(after[0].planned_qty, 5, places=2, msg="still 5 units to move")
+        self.assertEqual(await TransferLine.filter(transfer=transfer).all(), [])
+        plan = await get_model("TransferPlan").filter(transfer=transfer.id).first()
+        self.assertAlmostEqual(plan.quantity, 5, places=2, msg="the demand stays")
 
         transfer = await Transfer.filter(id=transfer.id).first()
         self.assertEqual(transfer.state, "Waiting")
 
-        # And it goes back, into the same row rather than beside it.
         await transfer.reserve_available_stock()
         again = await TransferLine.filter(transfer=transfer).all()
-        self.assertEqual(len(again), 1, "reserving fills the waiting row, it does not add one")
-        self.assertEqual(again[0].id, before[0].id)
+        self.assertEqual(len(again), 1)
         self.assertIsNotNone(again[0].reservation_id)
 
     async def test_the_banner_says_nothing_when_nothing_is_held(self):
@@ -331,15 +324,10 @@ class TestReservationPolicy(TestCase):
         self.assertFalse(transfer.is_fully_reserved)
 
         # The 5 that were available are reserved regardless — confirmation never fails.
-        # The other 5 get a line too: every unit that has to move is on the grid, and the
-        # line reports whether stock is behind it. Coverage is read from the reservations,
-        # not from the row count.
+        # Only they get a row; the other 5 stay on the demand, which reports them.
         lines = await get_model("TransferLine").filter(transfer=transfer).all()
-        self.assertAlmostEqual(sum(line.planned_qty for line in lines), 10.0, places=2)
-        self.assertAlmostEqual(
-            sum(line.planned_qty for line in lines if line.reservation_id), 5.0, places=2,
-            msg="only the available 5 are actually held",
-        )
+        self.assertAlmostEqual(sum(line.planned_qty for line in lines), 5.0, places=2)
+        self.assertTrue(all(line.reservation_id for line in lines))
 
     async def test_strict_refuses_validation_while_short(self):
         """The bug this guards: picking the reserved part moved the transfer to In Progress,

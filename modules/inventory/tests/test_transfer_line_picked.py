@@ -84,8 +84,16 @@ class TestTransferLinePicked(TestCase):
         self.assertEqual((await self._reread(line)).done_qty, 3)
 
     async def test_a_line_with_nothing_held_cannot_be_ticked(self):
+        """A delivery's rows exist for stock held, but one can still hold nothing — a row
+        added by hand. Ticking it would ship goods that are not there."""
         transfer = await self._delivery(8)
-        held, (waiting,) = await self._lines(transfer)
+        held, none = await self._lines(transfer)
+        self.assertEqual(none, [], "the unheld part of the demand has no row")
+        waiting = (await get_model("TransferLine").create(
+            transfer=transfer.id, transfer_plan=held[0].transfer_plan_id,
+            product_variant=self.variant.id, planned_qty=3, uom=held[0].uom_id,
+            source_location=held[0].source_location_id, dest_location=held[0].dest_location_id,
+        ))[0]
         waiting = await self._reread(waiting)
         self.assertFalse(waiting.can_pick)
         self.assertTrue((await self._reread(held[0])).can_pick)

@@ -134,17 +134,25 @@
 # =============================================================================
 # Field Service Order — Dispatch board (ResourceTimeline)
 # =============================================================================
-# Dispatch board: one row per technician (everyone in Field Service, booked or not) with
-# the day's jobs as bars, and each technician's off-hours, holidays and leave shaded. Drag a job along a row to reschedule it, onto another row to
-# reassign it, or out of "Unassigned" to dispatch it; drag its edge to change the
-# estimated duration (the end is computed from it). Enterprise ResourceTimeline view.
+# Dispatch board: one row per member of a Field Service team — the crew, kept in Setup →
+# Teams, so the rows are the same every week and office staff (who hold the Field Service
+# roles too) are not among them. Anyone else sent on a job shows only while they have one,
+# marked "Not on a crew". Organize By → Team groups the rows by crew; picking a team in the
+# Browse panel narrows them to its members. Drag a job along a row to reschedule it, onto
+# another row to reassign it, or out of "Unassigned" to dispatch it; drag its edge to change
+# the estimated duration (the end is computed from it). Day view shades each technician's
+# off-hours, holidays and leave. Enterprise ResourceTimeline view.
 - data_type: UiView
   name: field_service_order_board_view
   identifier: field_service_order_board_view
   type: ResourceTimeline
   model: FieldServiceOrder
   arch:
-  - resource_filter: Q(groups__identifier='field_service_onsite_group')
+  - resource_filter: Q(field_service_teams__active=True)
+    resource_groups:
+      team: field_service_teams
+    outside:
+      label: Not on a crew
     live: true
     availability_method: board_unavailability
     prevent_overlap: true

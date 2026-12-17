@@ -2,12 +2,13 @@
 from fullfinity.engine.base import *
 from fullfinity.engine.action_builder import get_action
 from fullfinity.engine.jinja_filters import format_localized
-from datetime import datetime, timedelta
+from datetime import timedelta
 from collections import defaultdict
 
 
-async def _cumulative_daily_totals(base_filter):
-    """`[(day_label, debit_to_date, credit_to_date)]` for the last 7 days — 3 queries.
+async def _cumulative_daily_totals(base_filter, today):
+    """`[(day_label, debit_to_date, credit_to_date)]` for the 7 days up to `today` (the
+    journal's company's) — 3 queries.
 
     Each point is a RUNNING total (everything posted up to that day), which used to be asked
     for literally: a debit sum and a credit sum per day, fourteen round trips for one
@@ -19,7 +20,6 @@ async def _cumulative_daily_totals(base_filter):
     recordset and an underscore attribute read is delegated to the FIRST record.
     """
     JournalEntryLine = get_model("JournalEntryLine")
-    today = datetime.today().date()
     days = [today - timedelta(days=offset) for offset in range(7)][::-1]
     first = days[0]
 
@@ -170,17 +170,17 @@ class Journal(Model):
             else:
                 return 30
 
-    def categorize_dues_by_week(self, documents):
+    def categorize_dues_by_week(self, documents, today):
         """
         Categorizes financial documents into different periods based on their due dates.
 
         Args:
             documents (List[FinancialDocument]): List of financial document instances.
+            today (date): The journal's company's today.
 
         Returns:
             List[dict]: A list of dictionaries with categorized due amounts.
         """
-        today = datetime.today().date()
         start_of_week = today - timedelta(days=today.weekday())  # Monday of this week
         next_week_start = start_of_week + timedelta(weeks=1)
 
@@ -216,6 +216,7 @@ class Journal(Model):
         for record in self:
             await record.fetch_related("company")
             company_filter = Q(company=record.company) if record.company else Q()
+            today = await company_today(record.company_id)
 
             if record.type == "Sale":
                 documents = (
@@ -223,21 +224,21 @@ class Journal(Model):
                     .filter(Q(type__in=["Customer Invoice", "Credit Note"]) & Q(state="Posted") & company_filter)
                     .all()
                 )
-                record.overview_chart_data = record.categorize_dues_by_week(documents)
+                record.overview_chart_data = record.categorize_dues_by_week(documents, today)
             elif record.type == "Purchase":
                 documents = (
                     await get_model("FinancialDocument")
                     .filter(Q(type__in=["Vendor Bill", "Debit Note"]) & Q(state="Posted") & company_filter)
                     .all()
                 )
-                record.overview_chart_data = record.categorize_dues_by_week(documents)
+                record.overview_chart_data = record.categorize_dues_by_week(documents, today)
 
             elif record.type == "Bank" or record.type == "Cash":
                 await record.fetch_related("default_account")
                 base_filter = Q(account=record.default_account) & Q(entry__state="Posted")
                 if record.company:
                     base_filter = base_filter & Q(company=record.company)
-                series = await _cumulative_daily_totals(base_filter)
+                series = await _cumulative_daily_totals(base_filter, today)
                 record.overview_chart_data = [
                     {"day": label, "Balance": debit - credit} for label, debit, credit in series
                 ]
@@ -246,7 +247,7 @@ class Journal(Model):
                 base_filter = Q(entry__journal__type__eq="Miscellaneous") & Q(entry__state="Posted")
                 if record.company:
                     base_filter = base_filter & Q(company=record.company)
-                series = await _cumulative_daily_totals(base_filter)
+                series = await _cumulative_daily_totals(base_filter, today)
                 record.overview_chart_data = [
                     {"day": label, "Total": debit} for label, debit, _credit in series
                 ]

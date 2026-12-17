@@ -9,7 +9,7 @@ class ProjectTaskStage(Model):
     name = Char(max_length=100, required=True, description="Stage Name", translate=True)
     identifier = Char(max_length=100, unique=True, description="Identifier")
     sequence = Integer(default=10)
-    fold = Boolean(default=False, description="Folded in Kanban")
+    fold = Boolean(default=False, description="Collapsed by Default")
 
     # BLANK MEANS SHARED — the same convention `company` uses. A stage with no project is
     # the organisation's standard workflow and appears on every project's board; a stage
@@ -28,12 +28,13 @@ class ProjectTaskStage(Model):
     )
 
     # Semantic flags
-    is_done = Boolean(default=False, description="Is Done Stage")
-    is_cancelled = Boolean(default=False, description="Is Cancelled Stage")
+    is_done = Boolean(default=False, description="Done", hint="Tasks moved to this stage count as done.")
+    is_cancelled = Boolean(default=False, description="Cancelled", hint="Tasks moved to this stage count as cancelled.")
 
 
 class ProjectTask(Model):
     _verbose_name = "Task"
+    _global_search = True
     _order_by = ["sequence ASC", "planned_start ASC"]
     _collaborate = True
     _track = True

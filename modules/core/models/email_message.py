@@ -491,7 +491,7 @@ class EmailMessage(Model):
         It lives here for the same reason `_resolve_signoff` does. A "view this online" link
         is chrome every customer-facing document wants, and putting it in each email template
         would mean seven bodies to keep in step, nothing at all for an ad-hoc message typed
-        into the chatter, and no link on a body a customer has since edited.
+        into the record's messages, and no link on a body a customer has since edited.
         """
         return None
 

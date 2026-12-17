@@ -138,7 +138,7 @@ class CurrencySyncIntegration(Model):
                 considered.append(company)
 
                 last = integration.rate_last_synced
-                if respect_window and last and last.date() >= date.today():
+                if respect_window and last and last.date() >= utc_now().date():  # server-date: the sync slot is a UTC hour, so "already synced" counts UTC days
                     skipped.append(company)
                     continue
 
@@ -214,7 +214,9 @@ class CurrencySyncIntegration(Model):
             as_of = date.fromisoformat(str(payload.get("date") or ""))
         except ValueError:
             raise UserError(t("The rate service sent rates in an unexpected form. No rates were changed."))
-        if as_of > date.today() + timedelta(days=1):
+        # The rate service dates its rates by the ECB's publishing day (CET), not by any
+        # company's day, so this sanity bound is on that calendar; a day's slack covers every zone.
+        if as_of > utc_now().date() + timedelta(days=1):  # server-date: rates carry the ECB's publishing day
             # A day ahead is the date line; anything further is a clock or a bug, and a
             # rate dated in the future would be used by no document until then.
             raise UserError(t("The rate service sent rates in an unexpected form. No rates were changed."))

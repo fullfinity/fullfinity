@@ -292,7 +292,7 @@
         - type: field
           name: bom
           properties:
-            filter: Q(active=True) & Q(product=product_variant__product)
+            filter: Q(active=True) & Q(product__variants=product_variant)
             readonly: Q(state__neq='Draft')
         - type: field
           name: subcontractor
@@ -547,20 +547,25 @@
   - content:
     - type: field
       name: product_variant
-    # Hidden, but requested so the row hydrates its UoM — the `quantity` and
-    # `available_qty` cells read it to render their unit suffix (a suffix has no
-    # option list to fall back on, so the UoM must be serialized onto the row).
+    # Hidden, but requested so the row hydrates its UoM — the `quantity` cell reads it to
+    # render its unit suffix (a suffix has no option list to fall back on, so the UoM must
+    # be serialized onto the row).
     - type: field
       name: uom
       properties:
         visible: false
     - type: field
       name: quantity
+    # One compact indicator, as on a quote's lines: a status-tinted icon that opens the
+    # available / on hand / reserved / incoming / expected breakdown. Beside the quantity it
+    # answers ("can we supply this many?"). Hidden for an unstocked component.
     - type: field
-      name: available_qty
+      name: stock_summary
       properties:
+        widget: SummaryIndicator
+        nolabel: true
+        icon: PackageSearch
         readonly: true
-        label: Available
     - type: field
       name: has_component_routes
       properties:

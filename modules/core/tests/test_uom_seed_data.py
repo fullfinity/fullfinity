@@ -15,6 +15,21 @@ from fullfinity.engine.base import UserError, ValidationError, get_model
 from fullfinity.modules.core.migrations import correct_seeded_uom_factors, make_unit_uom_whole
 
 
+async def _legacy(env, identifier, **columns):
+    """Put a unit into a state an older release saved, behind the ORM.
+
+    Several of these states (Gram at factor 1000, Units at 0.001) are ones the unit form now
+    refuses, which is the point: the migrations exist to repair rows written before it did.
+    """
+    UoM = get_model("UoM")
+    await UoM.flush("UoM")
+    sets = ", ".join(f"{name} = ${i}" for i, name in enumerate(columns, start=2))
+    unit_id = await env.conn.fetchval(
+        f"UPDATE uom SET {sets} WHERE identifier = $1 RETURNING id", identifier, *columns.values()
+    )
+    env.invalidate_cached("UoM", unit_id)
+
+
 # identifier -> (factor, rounding)
 EXPECTED = {
     "uom_kg": (1.0, 0.001),
@@ -102,10 +117,8 @@ class TestUoMSeedMigration(TestCase):
 
     async def test_migration_corrects_inverted_factors(self):
         UoM = get_model("UoM")
-        gram = await UoM.filter(identifier="uom_g").first()
-        unit = await UoM.filter(identifier="uom_unit").first()
-        await gram.update(factor=1000.0, rounding=0.001)
-        await unit.update(rounding=0.001)
+        await _legacy(self.env, "uom_g", factor=1000.0, rounding=0.001)
+        await _legacy(self.env, "uom_unit", rounding=0.001)
 
         await correct_seeded_uom_factors(self.env)
 
@@ -149,8 +162,7 @@ class TestUnitWholeNumberMigration(TestCase):
 
     async def test_migration_rounds_unit_to_whole(self):
         UoM = get_model("UoM")
-        unit = await UoM.filter(identifier="uom_unit").first()
-        await unit.update(rounding=0.01)
+        await _legacy(self.env, "uom_unit", rounding=0.01)
 
         await make_unit_uom_whole(self.env)
 
@@ -185,8 +197,7 @@ class TestUoMChainedMigrations(TestCase):
 
     async def test_old_database_replays_to_the_seeded_value(self):
         UoM = get_model("UoM")
-        unit = await UoM.filter(identifier="uom_unit").first()
-        await unit.update(rounding=0.001)
+        await _legacy(self.env, "uom_unit", rounding=0.001)
 
         await correct_seeded_uom_factors(self.env)
         await make_unit_uom_whole(self.env)

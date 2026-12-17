@@ -115,7 +115,7 @@ function goAfterLogin(redirect) {
  * 1. Website theme (if installed) - uses --theme-* CSS variables
  * 2. App-like styling (fallback) - matches React app's monochrome theme
  */
-registry.component('LoginForm', function({ currentDb, siteName = '', siteAddress = '', notice = null }) {
+registry.component('LoginForm', function({ currentDb, siteName = '', siteAddress = '', notice = null, signupUrl = null }) {
   // ?email= fills the address in, for a page that sends someone here to sign in to an account it
   // already knows (a signup confirmed in another browser). Only a starting value: they can change it.
   const [email, setEmail] = useState(() => new URLSearchParams(window.location.search).get('email') || '');
@@ -541,6 +541,13 @@ registry.component('LoginForm', function({ currentDb, siteName = '', siteAddress
           <a href="/forgot-password" style=${styles.link}>${t('Forgot your password?')}</a>
         </p>
 
+        <!-- Only when self-registration is on (Settings → Allow User Signup). -->
+        ${signupUrl && html`
+          <p style="text-align: center; margin: 0.75rem 0 0;">
+            <a href=${signupUrl} style=${styles.link}>${t('New here? Create an account')}</a>
+          </p>
+        `}
+
         <!-- Extension slot: alternate sign-in actions (SSO, etc.) contributed by other modules -->
         ${altActions.length > 0 && html`
           <div style="margin-top: 1.25rem;">
@@ -640,6 +647,116 @@ registry.component('SetPassword', function () {
              value=${confirm} onInput=${(e) => setConfirm(e.target.value)} />
       <button type="submit" disabled=${busy} aria-busy=${busy}>${busy ? t('Setting…') : t('Set password')}</button>
     </form>
+  `;
+});
+
+// Self-registration (Settings → Allow User Signup). Posting creates nothing: the server emails a
+// single-use link and the account is made only when it is followed (SignupConfirm), so the form
+// ends on "check your inbox" with a way to have the link sent again. `open` is false when
+// signup is switched off, and the page says so instead of offering a form that would refuse.
+registry.component('SignupForm', function ({ open = false }) {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  // The server's "check your inbox" sentence, once a link has been sent.
+  const [sent, setSent] = useState('');
+  const [altchaToken, setAltchaToken] = useState('');
+  // Bumped after every post: each proof is single-use (see AltchaWidget).
+  const [altchaNonce, setAltchaNonce] = useState(0);
+
+  if (!open) {
+    return html`<div class="msg error">${t('Signing up is not available here. Ask the company for an account.')}</div>`;
+  }
+
+  async function submit(e) {
+    if (e) e.preventDefault();
+    if (!altchaToken) {
+      setError(t('Please wait for the verification to complete.'));
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const data = await api.request('/auth/signup', {
+        method: 'POST',
+        body: { name, email, password, altcha: altchaToken },
+      });
+      setSent((data && data.message) || '');
+    } catch (err) {
+      setError(err.message || t('Could not sign you up.'));
+    } finally {
+      setBusy(false);
+      setAltchaNonce((n) => n + 1);
+    }
+  }
+
+  if (sent) {
+    return html`
+      <div>
+        <div class="msg ok" role="status">${sent}</div>
+        <p class="sub" style="margin-top:14px;">${t("No email? Check your spam folder, or send the link again. Each new link replaces the one before.")}</p>
+        <${AltchaWidget} onVerified=${setAltchaToken} nonce=${altchaNonce} />
+        <button type="button" disabled=${busy} aria-busy=${busy} onClick=${submit}>
+          ${busy ? t('Sending…') : t('Send the link again')}
+        </button>
+        ${error && html`<div class="msg error" role="alert">${error}</div>`}
+      </div>
+    `;
+  }
+
+  return html`
+    <form onSubmit=${submit}>
+      <label for="signup-name">${t('Name')}</label>
+      <input id="signup-name" type="text" autocomplete="name" dir="auto"
+             value=${name} onInput=${(e) => setName(e.target.value)} />
+      <label for="signup-email">${t('Email')}</label>
+      <input id="signup-email" type="email" autocomplete="email" required dir="auto"
+             value=${email} onInput=${(e) => setEmail(e.target.value)} />
+      <label for="signup-password">${t('Password')}</label>
+      <input id="signup-password" type="password" autocomplete="new-password" minlength="8" required
+             value=${password} onInput=${(e) => setPassword(e.target.value)} />
+      <div style="margin-top:14px;"><${AltchaWidget} onVerified=${setAltchaToken} nonce=${altchaNonce} /></div>
+      <button type="submit" disabled=${busy} aria-busy=${busy}>${busy ? t('Sending…') : t('Sign up')}</button>
+      ${error && html`<div class="msg error" role="alert">${error}</div>`}
+    </form>
+  `;
+});
+
+// The page the confirmation email links to (/confirm-signup?token=…). Opening it spends nothing
+// — mail scanners open links before the person does — so the account is created only when the
+// button is pressed, which posts the token to /auth/signup/confirm.
+registry.component('SignupConfirm', function () {
+  const token = new URLSearchParams(window.location.search).get('token') || '';
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function confirm() {
+    setBusy(true);
+    setError('');
+    try {
+      const data = await api.request('/auth/signup/confirm', { method: 'POST', body: { token } });
+      goAfterLogin(data && data.redirect);
+    } catch (err) {
+      setError(err.message || t('This confirmation link is invalid or has expired. Please sign up again.'));
+      setBusy(false);
+    }
+  }
+
+  if (error) {
+    return html`
+      <div>
+        <div class="msg error" role="alert">${error}</div>
+        <div class="links"><a href="/signup">${t('Sign up again')}</a></div>
+      </div>
+    `;
+  }
+
+  return html`
+    <button type="button" disabled=${busy || !token} aria-busy=${busy} onClick=${confirm}>
+      ${busy ? t('Confirming…') : t('Confirm my email')}
+    </button>
   `;
 });
 

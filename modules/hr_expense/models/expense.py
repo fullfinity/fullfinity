@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.utils import round_float, round_money
-from datetime import date
 
 
 async def _rate_for(company_id, currency_id, on_date, required=True):
@@ -12,7 +11,7 @@ async def _rate_for(company_id, currency_id, on_date, required=True):
     if not (company_id and currency_id):
         return None
     return await get_model("CurrencyRate").get_rate(
-        currency_id, company_id, on_date or date.today(), required=required
+        currency_id, company_id, on_date or await company_today(company_id), required=required
     )
 
 
@@ -64,7 +63,7 @@ class Expense(Model):
         on_delete="RESTRICT",
         description="Category",
     )
-    date = Date(default=lambda self: date.today(), description="Date")
+    date = Date(default=lambda self: company_today(), description="Date")
     amount = Monetary(default=0.0, currency_field="currency", description="Amount (net)")
     tax = ManyToOne(
         "Tax", related_name="expenses", on_delete="SET NULL", description="Tax",

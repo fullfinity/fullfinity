@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-from datetime import datetime, time, timedelta
+from datetime import timedelta
 
 from fullfinity.engine.base import *
 from fullfinity.engine.jinja_filters import format_localized
@@ -67,15 +67,16 @@ class ProjectsOverview(Model):
 
     async def _trend(cls, today, company_ids):
         # Read through the ORM, so a user limited to some projects' tasks counts only those,
-        # and a task's day is the day it was created on the READER's clock.
+        # and a task's day is the company's day it was created on (the bounds and DateTrunc
+        # alike — a day compared with a date-and-time field is the company's).
         start = today - timedelta(days=29)
         task_cid = Q(project__company__id__in=company_ids) if company_ids else Q()
         rows = await (
             get_model("ProjectTask")
             .filter(
                 task_cid
-                & Q(created_date__gte=datetime.combine(start, time.min))
-                & Q(created_date__lt=datetime.combine(today + timedelta(days=1), time.min))
+                & Q(created_date__gte=start)
+                & Q(created_date__lt=today + timedelta(days=1))
             )
             .order_by()
             .annotate(day=DateTrunc("day", "created_date"), total=Count("id"))

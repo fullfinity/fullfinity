@@ -447,7 +447,7 @@ class Tender(Model):
         """
         Agreement = get_model("PurchaseAgreement")
         AgreementLine = get_model("PurchaseAgreementLine")
-        today = date.today()
+        today = await company_today(self.company_id)
         if self.agreement_valid_to and _as_date(self.agreement_valid_to) < today:
             raise UserError("The agreement's Valid To date has already passed.")
 
@@ -746,7 +746,7 @@ class TenderVendor(Model):
                 # No rate on file means no honest figure in the tender's currency.
                 amount = await CurrencyRate.convert(
                     amount, rfq.currency_id, target, record.tender.company_id,
-                    _as_date(rfq.date) or date.today(), required=False,
+                    _as_date(rfq.date) or await company_today(record.tender.company_id), required=False,
                 )
             record.quoted_total = amount or 0.0
 

@@ -16,6 +16,6 @@ class EventStage(Model):
     name = Char(max_length=255, required=True, description="Name", translate=True)
     sequence = Integer(default=10, description="Sequence")
     is_default = Boolean(default=False, description="Default", hint="New tracks land in this stage.")
-    fold = Boolean(default=False, description="Folded", hint="Collapse this column on the board by default.")
+    fold = Boolean(default=False, description="Collapsed by Default", hint="Collapse this column on the board by default.")
 
     tracks = OneToMany(related_model="EventTrack", related_name="stage", description="Tracks")

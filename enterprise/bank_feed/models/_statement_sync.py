@@ -18,7 +18,7 @@ own balance is held against the latest statement's running balance
 Underscore-prefixed so it stays out of model discovery — it's a plain helper.
 """
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
@@ -85,10 +85,11 @@ async def _sync_bank_account(account) -> int:
         return 0
     currency_id = currency.id if currency else None
 
+    # The window is counted in the account's company's days — the bank books in its local day.
     if account.last_synced:
-        date_from = account.last_synced.date() - timedelta(days=_OVERLAP_DAYS)
+        date_from = await company_date(account.last_synced, account.company_id) - timedelta(days=_OVERLAP_DAYS)
     else:
-        date_from = date.today() - timedelta(days=_FIRST_LOOKBACK_DAYS)
+        date_from = await company_today(account.company_id) - timedelta(days=_FIRST_LOOKBACK_DAYS)
 
     try:
         result = await integration.fetch_bank_transactions(account, date_from=date_from)

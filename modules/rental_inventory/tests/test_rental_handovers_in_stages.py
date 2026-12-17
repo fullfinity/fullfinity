@@ -99,6 +99,26 @@ class TestSwapByName(TrackedRentalBase):
             await self._swap(line, lots["PMP-1"], lots["PMP-2"])
         self.assertEqual(await self._units_out(second), {"PMP-2": 1.0})
 
+    async def test_a_replacement_held_for_another_pickup_is_refused(self):
+        """The replacement is on the shelf but promised to another rental's pickup. The
+        swap's transfer can hold none of it, so it is refused by name — not recorded whole
+        while the unit stays behind."""
+        variant, lots = await self._tracked("Swap Drill", "Serial", {"DRL-1": 1, "DRL-2": 1})
+        first = await self._picked_up(await self._order(variant, qty=1.0), [lots["DRL-1"]])
+        second = await self._order(variant, qty=1.0)
+        await second.action_confirm()
+        second = await self._reload(second)
+        second_line = await self.RentalOrderLine.filter(order=second.id).first()
+        await second._pick_up({second_line.id: 1.0})
+
+        line = await self.RentalOrderLine.filter(order=first.id).first()
+        # Refused by name. (The request's transaction undoes the half already written —
+        # bringing DRL-1 home — which a test, sharing one transaction, cannot show.)
+        with self.assertRaises(UserError) as refused:
+            await self._swap(line, lots["DRL-1"], lots["DRL-2"])
+        self.assertIn("DRL-2", str(refused.exception))
+        self.assertEqual(await self._units_out(await self._reload(second)), {})
+
     async def test_untracked_units_swap_without_moving_stock(self):
         variant = await self._rentable(name="Swap Cone")
         await self._stock(variant, 5)

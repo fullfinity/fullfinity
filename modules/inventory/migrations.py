@@ -571,3 +571,91 @@ async def label_movements_in_stock_units(env):
         "AND s.uom_id <> p.uom_id"
     )
     logger.info("Relabelled movements in stock units: moves %s, layers %s, ledger %s", moves, layers, ledger)
+
+
+async def drop_waiting_operation_rows(env):
+    """`data` id=62: an open transfer that reserves keeps operation rows only for stock held.
+
+    A row on such a transfer used to exist for every unit of demand, held or not, so a
+    shortfall showed as a second row of the same product reading "0/…". The demand row now
+    reports it ("1.83/2 Dozens") and Reserve Stock gives rows to what it holds, so those
+    placeholders are removed: rows on an open delivery or internal transfer (not a receipt,
+    not a return coming in, not a type that reserves nothing) with no live reservation and
+    nothing picked. Their demand stays on its plan, untouched. A row a quality check names
+    is left alone. Idempotent; a no-op where no such row exists.
+    """
+    has_quality = await env.conn.fetchval("SELECT to_regclass('qualitycheck') IS NOT NULL")
+    quality_clause = (
+        "AND NOT EXISTS (SELECT 1 FROM qualitycheck q WHERE q.transfer_line_id = l.id)"
+        if has_quality else ""
+    )
+    deleted = await env.conn.fetch(
+        f"""
+        DELETE FROM transferline AS l
+         USING transfer AS t, transfertype AS tt
+         WHERE l.transfer_id = t.id
+           AND tt.id = t.transfer_type_id
+           AND t.state IN ('Waiting', 'Ready', 'In Progress')
+           AND tt.move_type <> 'Receipt'
+           AND COALESCE(tt.reservation_policy, 'Strict') <> 'None'
+           AND (
+                NOT COALESCE(t.is_return, false)
+                OR EXISTS (
+                    SELECT 1 FROM location src
+                     WHERE src.id = t.source_location_id
+                       AND src.location_type IN ('Storage', 'Group', 'Transit')
+                )
+           )
+           AND l.transfer_plan_id IS NOT NULL
+           AND COALESCE(l.done_qty, 0) = 0
+           AND NOT EXISTS (
+                SELECT 1 FROM stockreservation r
+                 WHERE r.id = l.reservation_id
+                   AND r.state IN ('Reserved', 'Partially Consumed')
+           )
+           {quality_clause}
+        RETURNING l.id
+        """
+    )
+    if deleted:
+        logger.info("Removed %d operation rows that held no stock", len(deleted))
+
+
+async def restate_allocation_in_stock_units(env):
+    """Recalculate every demand row's Allocation figures in the product's own unit.
+
+    Wanted, Reserved, Incoming and Short were stored in the unit each order was taken in, so
+    an order in Dozens read "0.17 Dozens" for 2 units and a product's group total added
+    dozens to units. They are now in the stock unit; this restates the rows already stored.
+    Through the model's own calculation (`recompute`), page by page. Idempotent: a second
+    run computes the same values.
+    """
+    TransferPlan = get_model("TransferPlan")
+    ids = await TransferPlan.filter().include_archived().order_by("id ASC").values_list("id", flat=True).all()
+    fields = ("allocation_wanted", "allocation_held", "allocation_incoming", "allocation_short",
+              "allocation_status")
+    for start in range(0, len(ids), 500):
+        page = await TransferPlan.filter(id__in=ids[start:start + 500]).include_archived().all()
+        await TransferPlan.recompute(page, *fields)
+    logger.info("Restated the Allocation figures of %d demand row(s) in stock units", len(ids))
+
+
+async def place_count_lines_in_their_location(env):
+    """`data` id=65: every count line says which bin it counted.
+
+    A count line now carries its own location, so one count can cover several bins (a cycle
+    count, or a location with bins under it). Lines written before that counted the count's
+    own location, so they take it. Idempotent; touches only lines with none.
+    """
+    updated = await env.conn.fetch(
+        """
+        UPDATE inventorycountline AS l
+           SET location_id = c.location_id
+          FROM inventorycount AS c
+         WHERE l.inventory_count_id = c.id
+           AND l.location_id IS NULL
+        RETURNING l.id
+        """
+    )
+    if updated:
+        logger.info("Placed %d count line(s) in their count's location.", len(updated))

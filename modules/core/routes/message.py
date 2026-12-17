@@ -132,7 +132,7 @@ class MessageController(Controller):
         """Pin/unpin one internal note on a record's thread — `{message_id, pinned}`.
 
         The message is loaded through the ORM, so the reader's own access decides what
-        can be pinned: the chatter record rule scopes a Message to documents the user
+        can be pinned: the message record rule scopes a Message to documents the user
         may read. Whether it may be pinned *at all* is `Message.set_pinned`'s call.
         """
         message_id = int(request_body.get("message_id") or 0)

@@ -11,6 +11,7 @@ from . import cost_layer
 from . import cost_layer_recost
 from . import cost_pool_change
 from . import costing_method_wizard
+from . import count_request
 from . import import_count_lines_wizard
 from . import inventory_count
 from . import inventory_overview
@@ -26,6 +27,7 @@ from . import product
 from . import product_category_inventory
 from . import product_packaging
 from . import product_variant
+from . import replenishment_need
 from . import replenishment_rule
 from . import route
 from . import route_step
@@ -46,3 +48,4 @@ from . import transfer_put_in_pack_wizard
 from . import transfer_type
 from . import transfer_validate_wizard
 from . import warehouse
+from . import warehouse_availability

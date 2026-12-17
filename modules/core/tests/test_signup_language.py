@@ -32,9 +32,21 @@ class SignupLanguageTest(TestCase):
         await french.update(active=False)
 
     async def _sign_up(self, email, accept_language):
-        request = SimpleNamespace(headers={"accept-language": accept_language} if accept_language else {})
-        with patch.object(auth, "_require_altcha", lambda payload: None):
+        request = SimpleNamespace(headers={"accept-language": accept_language} if accept_language else {},
+                                  cookies={}, client=None)
+        User = get_model("User")
+        sent = {}
+        original = User._send_signup_confirmation
+
+        async def capture(**kwargs):
+            sent["token"] = kwargs["token"]
+            return await original(**kwargs)
+
+        # The account exists once its emailed link is followed (`confirm_signup`).
+        with patch.object(auth, "_require_altcha", lambda payload: None), \
+                patch.object(User, "_send_signup_confirmation", capture):
             await auth.create_user(auth.UserAuth(email=email, password="s3cret-pass"), request=request)
+        await auth.confirm_signup(auth.SignupConfirm(token=sent["token"]), request=request)
         user = await get_model("User").filter(email=email).prefetch_related("language", "contact").first()
         await user.contact.fetch_related("language")
         return user

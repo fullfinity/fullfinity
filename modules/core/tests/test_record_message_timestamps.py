@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """
-A chatter message must come back WITH the time it was posted.
+A message must come back WITH the time it was posted.
 
 The Messages panel dates every entry from `created_date`, and that stamp does NOT ride along
 for free: an explicit field list adds only `id` and the display-name fields, so a field set
@@ -20,7 +20,7 @@ from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model
 
 
-class TestChatterMessageTimestamps(TestCase):
+class TestRecordMessageTimestamps(TestCase):
     @classmethod
     async def setUpClass(cls):
         await super().setUpClass()
@@ -36,7 +36,7 @@ class TestChatterMessageTimestamps(TestCase):
 
         Message = get_model("Message")
         Contact = get_model("Contact")
-        doc = await Contact.create(name="Chatter Timestamp Doc")
+        doc = await Contact.create(name="Message Timestamp Doc")
 
         for body in ("first post", "second post"):
             await Message.create_message(
@@ -65,13 +65,13 @@ class TestChatterMessageTimestamps(TestCase):
         )
         rows = result["data"]
         # Both posts plus the "Record Created" tracking entry the record's creation logged.
-        self.assertEqual(len(rows), 3, "expected the record's whole chatter back")
+        self.assertEqual(len(rows), 3, "expected the record's whole message history back")
 
         for row in rows:
             self.assertIn(
                 "created_date",
                 row,
-                "the chatter payload must carry created_date — without it the panel dates "
+                "the message payload must carry created_date — without it the panel dates "
                 "every message 'a few seconds ago'",
             )
             self.assertIsNotNone(row["created_date"], "created_date came back empty")

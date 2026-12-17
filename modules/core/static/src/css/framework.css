@@ -49,6 +49,33 @@
   @media (prefers-reduced-motion: reduce) {
     .ff-skeleton { animation: none; background: color-mix(in srgb, currentColor 10%, transparent); }
   }
+
+  /* A form island before its script has run: the rows its module declared
+     (`placeholders.json`, drawn by the server — engine/island_placeholders.py), at the form's
+     height, so the card is not empty and does not jump when the form arrives. A theme whose
+     inputs are taller or rounder sets the variables; the island replaces all of this on mount. */
+  .ff-island-placeholder {
+    display: flex; flex-direction: column;
+    gap: var(--ff-placeholder-gap, 1rem);
+    margin-block-end: var(--ff-placeholder-gap, 1rem);
+  }
+  .ff-ph-row { display: block; }
+  .ff-ph-label { width: 6.5em; }
+  .ff-ph-control,
+  .ff-ph-button,
+  .ff-ph-check {
+    height: var(--ff-placeholder-control-height, 2.75rem);
+    border-radius: var(--ff-placeholder-radius, var(--theme-radius, 0.5rem));
+  }
+  .ff-ph-textarea { height: calc(var(--ff-placeholder-control-height, 2.75rem) * 2.6); }
+  .ff-ph-stars { width: 8.5em; height: 1.5em; }
+  .ff-ph-cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ff-placeholder-gap, 1rem); }
+  .ff-ph-inline { display: flex; gap: 0.5rem; }
+  .ff-ph-inline > .ff-ph-control { flex: 1; }
+  .ff-ph-inline > .ff-ph-button { width: 9em; }
+  @media (max-width: 575.98px) {
+    .ff-ph-cols { grid-template-columns: 1fr; }
+  }
 }
 
 /* A picture's box while its image is on the way: the box keeps its own size, shape and colour,

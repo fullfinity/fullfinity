@@ -12,7 +12,7 @@ connect is a plain OAuth redirect the provider *builds* — no server round-trip
 it. The wire protocol lives in `_truelayer_api.py`.
 """
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 from fullfinity.engine.base import *
@@ -241,8 +241,13 @@ class TrueLayerBankFeed(Model):
 
         client = (await self._truelayer_client())
         token = await self._truelayer_access_token(connection)
-        date_to = date.today().isoformat()
-        df = (date_from or date.today()).isoformat()
+        # TrueLayer's window, not a date anyone reads: its documented date-range error does
+        # not say whether a `to` past the UTC day is refused, and a company ahead of UTC would
+        # send one every evening. The UTC day can never be in its future, and a transaction
+        # dated later is fetched by the next sync, whose window starts from an overlap.
+        utc_day = utc_now().date()  # server-date: TrueLayer's window; never a day past UTC
+        date_to = utc_day.isoformat()
+        df = min(date_from or utc_day, utc_day).isoformat()
 
         try:
             page = await client.get_transactions(

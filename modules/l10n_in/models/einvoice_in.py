@@ -14,7 +14,6 @@ e-invoice portal (imported from its signed reply), and the e-way bill number (en
 """
 import base64
 import json
-from datetime import date
 
 from fullfinity.engine.base import *
 from fullfinity.engine.utils import is_zero, round_float
@@ -353,7 +352,7 @@ class IndiaEwayBillWizard(Model):
             raise UserError(t("An e-way bill number has 12 digits."))
         await self.fetch_related("document")
         with elevate():
-            await self.document.update(in_eway_bill_no=digits, in_eway_bill_date=self.eway_bill_date or date.today())
+            await self.document.update(in_eway_bill_no=digits, in_eway_bill_date=self.eway_bill_date or await company_today(self.document.company_id))
         return {"type": "notify", "message": t("E-way bill {number} recorded.", number=digits), "color": "green"}
 
     async def _in_eway_payload(self):

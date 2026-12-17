@@ -9,9 +9,9 @@ class CrmStage(Model):
     sequence = Integer(default=10)
     name = Char(max_length=255, index=True, description="Stage Name", translate=True)
     probability = Float(default=0, description="Probability (%)")
-    is_won = Boolean(default=False, description="Is Won Stage")
-    is_lost = Boolean(default=False, description="Is Lost Stage")
-    fold = Boolean(default=False, description="Folded by default in Kanban")
+    is_won = Boolean(default=False, description="Won", hint="Deals moved to this stage count as won.")
+    is_lost = Boolean(default=False, description="Lost", hint="Deals moved to this stage count as lost.")
+    fold = Boolean(default=False, description="Collapsed by Default")
 
     # BLANK MEANS SHARED, as on ProjectTaskStage and on `company` throughout: a stage with
     # no team is the company's standard pipeline and appears for everyone, while a stage

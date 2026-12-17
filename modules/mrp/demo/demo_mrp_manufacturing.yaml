@@ -218,12 +218,14 @@
 # The raw components are purchased; the finished desk is manufactured.
 # ══════════════════════════════════════════════════════════════════════
 
-# ── Raw materials ──
+# ── Raw materials ── bought and consumed by the build, never sold: not on a quote, the shop
+# or the register.
 - data_type: Product
   identifier: demo_product_oak_top
   name: Solid Wood Desk Top (raw)
   default_code: RAW-OAK-TOP
   cost_price: 145.00
+  sale_allowed: false
   purchase_allowed: true
   image: images/product_oak_top.png
   apply_once: true
@@ -237,6 +239,7 @@
   name: Height-Adjustable Steel Frame
   default_code: RAW-STL-FRM
   cost_price: 190.00
+  sale_allowed: false
   purchase_allowed: true
   image: images/product_steel_frame.png
   apply_once: true
@@ -250,6 +253,7 @@
   name: Desk Assembly Hardware Pack
   default_code: RAW-HW-PACK
   cost_price: 18.00
+  sale_allowed: false
   purchase_allowed: true
   image: images/product_desk_hardware.png
   apply_once: true
@@ -339,7 +343,9 @@
   identifier: demo_product_hardwax_oil
   name: Hardwax Oil (250 ml)
   default_code: RAW-OIL-HWX
+  image: images/product_hardwax_oil.png
   cost_price: 12.00
+  sale_allowed: false
   purchase_allowed: true
   apply_once: true
 - data_type: ProductVariant
@@ -456,3 +462,19 @@
 # static YAML record can carry. The hook seeds component stock and drives a spread
 # of orders through Draft → Confirmed → In Progress → Done (+ a cancellation) with
 # back-dated dates, so the app opens on a live, historically-plausible shop floor.
+
+# ── Replenishment: the Complete Workstation Kit running short, so Manufacturing →
+# Replenishment opens on a row to review. It waits there rather than being ordered by the
+# daily run.
+
+- data_type: ReplenishmentRule
+  identifier: demo_replenish_workstation_kit
+  product_variant: demo_variant_workstation_kit
+  warehouse: demo_warehouse_main
+  minimum_qty: 120.0
+  maximum_qty: 160.0
+  quantity_multiple: 10.0
+  replenish_method: Manufacture
+  lead_days: 3
+  order_automatically: false
+  apply_once: true

@@ -56,6 +56,12 @@ UNITLESS_QUANTITIES = {
     # carries its own unit, so there is no single unit to print beside the number.
     "SubscriptionChangePlanWizard.quantity",
     "Subscription.scheduled_quantity",
+    # A line's number of PACKS: the Packaging cell beside it names the pack, and the
+    # product's unit belongs to the quantity it multiplies out to, not to the pack count.
+    "PurchaseOrderLine.packaging_qty",
+    "SaleOrderLine.packaging_qty",
+    "TransferLine.packaging_qty",
+    "TransferPlan.packaging_qty",
 }
 
 

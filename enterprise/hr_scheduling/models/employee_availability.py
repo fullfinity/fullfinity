@@ -190,14 +190,22 @@ class EmployeeAvailability(Model):
     async def bands_for(cls, employee_id, date_from, date_to):
         """Merged ``[start_dt, end_dt]`` bands from every **approved** availability rule
         for ``employee_id`` over ``[date_from, date_to)``. Consumed by the board shading."""
-        if not (employee_id and date_from and date_to):
+        if not employee_id:
             return []
+        return (await cls.bands_by_employee([employee_id], date_from, date_to)).get(employee_id, [])
+
+    async def bands_by_employee(cls, employee_ids, date_from, date_to):
+        """``bands_for`` for many employees in ONE query: ``{employee_id: [[s, e], ...]}``,
+        omitting employees with no approved rule. The board asks this for every row at
+        once, so its cost stays flat as headcount grows."""
+        ids = [i for i in employee_ids if i]
+        if not (ids and date_from and date_to):
+            return {}
         d0 = _date.fromisoformat(str(date_from)[:10])
         d1 = _date.fromisoformat(str(date_to)[:10])
-        rules = await cls.filter(Q(employee=employee_id) & Q(state="Approved")).all()
-        out = []
-        for rule in rules:
-            out.extend(rule._rule_bands(d0, d1))
+        out = {}
+        for rule in await cls.filter(Q(employee__in=ids) & Q(state="Approved")).all():
+            out.setdefault(rule.employee_id, []).extend(rule._rule_bands(d0, d1))
         return out
 
     async def _overlaps(cls, employee_id, start_dt, end_dt):

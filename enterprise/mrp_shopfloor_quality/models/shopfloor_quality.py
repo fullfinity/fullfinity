@@ -49,7 +49,7 @@ class ShopfloorQuality(Model):
         """Every quality check on a work order, in generation order — the inspection panel's
         data source (and what each `ui_check_*` write returns a fresh row of)."""
         checks = await self._checks_for(work_order_id)
-        return [await self._check_dict(c) for c in checks]
+        return [await c.kiosk_row() for c in checks]
 
     # =========================================================================
     # WRITE — the completion gate + per-check operator actions
@@ -72,50 +72,28 @@ class ShopfloorQuality(Model):
             }
         return await super().ui_done(work_order_id)
 
+    # Each records through the check's own kiosk methods (shared with the barcode scanner)
+    # and returns the fresh row, so the panel updates in place.
+
     @Model.client_callable
     async def ui_check_pass(self, check_id, note=None):
-        check = await self._get_open_check(check_id)
-        if note is not None:
-            check.note = note
-        check.state = "Pass"
-        await check.save()
-        return await self._check_dict(check)
+        return await (await self._get_check(check_id)).kiosk_pass(note)
 
     @Model.client_callable
     async def ui_check_fail(self, check_id, note=None):
-        check = await self._get_open_check(check_id)
-        if note is not None:
-            check.note = note
-        check.state = "Fail"
-        await check.save()
-        return await self._check_dict(check)
+        return await (await self._get_check(check_id)).kiosk_fail(note)
 
     @Model.client_callable
     async def ui_check_measure(self, check_id, value, note=None):
-        """Record a measurement; the check evaluates itself Pass/Fail against its tolerance."""
-        check = await self._get_open_check(check_id)
-        if note is not None:
-            check.note = note
-        check.measured_value = value
-        check.evaluate()
-        await check.save()
-        return await self._check_dict(check)
+        return await (await self._get_check(check_id)).kiosk_measure(value, note)
 
     @Model.client_callable
     async def ui_check_ack(self, check_id):
-        """Acknowledge an Instruction check (a read-and-confirm step)."""
-        check = await self._get_open_check(check_id)
-        check.state = "Pass"
-        await check.save()
-        return await self._check_dict(check)
+        return await (await self._get_check(check_id)).kiosk_acknowledge()
 
     @Model.client_callable
     async def ui_check_override(self, check_id, reason):
-        """Release a failed mandatory check as a deviation/concession (records who + why)."""
-        check = await self._get_check(check_id)
-        check.override_reason = reason or ""
-        await check.action_override()  # raises if the reason is blank
-        return await self._check_dict(check)
+        return await (await self._get_check(check_id)).kiosk_override(reason)
 
     # =========================================================================
     # Helpers
@@ -145,50 +123,3 @@ class ShopfloorQuality(Model):
         if not check:
             raise MissingError(t("Quality check {check_id} not found.", check_id=check_id))
         return check
-
-    async def _get_open_check(self, check_id):
-        """A check the operator may still record a result on.
-
-        An overridden check has had its disposition DECIDED — a manager released the failure
-        as a concession, with a reason, and (for a blocking one) an alert to answer for it.
-        Re-stamping the result on top of that would leave the record claiming Pass while the
-        override reason and the alert say it failed: the state field is deliberately left
-        writable for the rework/disposition flow, so the guard belongs here. The way back
-        from a failure is rework, which re-opens the check properly and tallies it."""
-        check = await self._get_check(check_id)
-        if check.overridden:
-            raise UserError(
-                t(
-                    "{check} was already released by override — its result is on record. "
-                    "Send it back for rework to re-inspect.",
-                    check=check.name or "",
-                )
-            )
-        return check
-
-    async def _check_dict(self, check):
-        await check.fetch_related("uom", "control_point")
-        return {
-            "id": check.id,
-            "name": check.name,
-            # The control point's title is what the operator recognizes ("Assembly Fit &
-            # Finish"); `name` is the QC-00001 reference, useful but not a heading.
-            "title": check.control_point.name if check.control_point else check.name,
-            "check_type": check.check_type,
-            "instruction": check.instruction or "",
-            "tolerance_min": check.tolerance_min,
-            "tolerance_max": check.tolerance_max,
-            "uom": check.uom.name if check.uom else "",
-            "state": check.state,
-            "measured_value": check.measured_value,
-            "is_mandatory": check.is_mandatory,
-            "gate_policy": check.gate_policy,
-            "overridden": check.overridden,
-            "override_reason": check.override_reason or "",
-            "blocks_release": check.blocks_release,
-            "note": check.note or "",
-            # Granting a concession is a separate authority from inspecting (see
-            # QualityCheck.action_override). Report it so the panel doesn't offer an operator
-            # an override box that the write will refuse — the gate still runs server-side.
-            "can_override": check.user_can_override(),
-        }

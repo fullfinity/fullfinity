@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import base64
 import json
-from datetime import date, timedelta
+from datetime import timedelta
 
 from fullfinity.engine.base import *
 from fullfinity.engine.utils import is_zero, round_float
@@ -17,13 +17,13 @@ _B2CL_ABOVE = 100000.0
 _NIL_RATED = "india_gst_nil"
 
 
-def _month_start():
-    first = date.today().replace(day=1)
+async def _month_start():
+    first = (await company_today()).replace(day=1)
     return (first - timedelta(days=1)).replace(day=1)
 
 
-def _month_end():
-    return date.today().replace(day=1) - timedelta(days=1)
+async def _month_end():
+    return (await company_today()).replace(day=1) - timedelta(days=1)
 
 
 def _r(amount):

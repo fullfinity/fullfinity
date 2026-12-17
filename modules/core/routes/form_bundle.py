@@ -2,7 +2,7 @@
 """One request for everything a record Form opens with.
 
 A Form used to open with FIVE requests — the record, its attachments, its followers, its
-pending activities and its chatter page — four of which describe the collaboration panel
+pending activities and its message page — four of which describe the collaboration panel
 the user has not looked at yet. Each one is a full round trip, so the cost of opening a
 record was set by the network, not by the server: measured against a demo deployment, the
 five handlers together did ~70ms of work inside a ~1.4s wall clock.
@@ -55,7 +55,7 @@ class FormBundlePayload(BaseModel):
     # Field list for the `activities` slice. Omitted falls back to the server's own set;
     # a caller that names fields gets exactly the rows its own query would have returned.
     activities_fields: Optional[List[str]] = None
-    # First page of the chatter thread; the panel paginates from the messages endpoint.
+    # First page of the message thread; the panel paginates from the messages endpoint.
     messages_limit: Optional[int] = 20
 
 

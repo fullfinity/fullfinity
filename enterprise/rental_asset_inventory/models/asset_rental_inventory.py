@@ -22,7 +22,7 @@ class AssetRentalInventory(Model):
         on_delete="RESTRICT",
         description="Serial Number",
         hint="The unit this asset is. A serial lost on rent disposes of exactly its asset.",
-        filter="Q(product=rental_variant__product) & Q(lot_type='Serial')",
+        filter="Q(product__variants=rental_variant) & Q(lot_type='Serial')",
     )
 
     @Model.validate("rental_lot", "rental_variant")

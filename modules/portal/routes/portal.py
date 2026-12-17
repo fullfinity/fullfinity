@@ -38,6 +38,7 @@ from fullfinity.engine.i18n import t_plural
 from fullfinity.engine.action_builder import resolve_inheritance
 from fullfinity.engine.q_expression_utils import eval_q
 from fullfinity.engine.controller import Controller, route, register_noninternal_home
+from fullfinity.engine.module_registry import finish_public_page
 from fullfinity.engine.exceptions import AccessError, InternalError, MissingError, ORMError, UserError
 from fullfinity.engine.utils import bounded_int, image_url
 from fullfinity.engine.module_registry import (
@@ -1634,6 +1635,8 @@ class PortalController(Controller):
         await self.resolve_navbar_actions(render_context)
         base_template = jinja_env.from_string(base_template_content)
         html_content = base_template.render(rendered_blocks=[full_portal_html], **render_context)
+        # Its islands' placeholders and script preloads, as every page drawn on this template.
+        html_content = finish_public_page(html_content, render_context)
 
         # Templates translate explicitly via the {{ t('…') }} global (context["t"]).
         return await self._build_response(request, html_content, request_context)
@@ -1889,7 +1892,7 @@ class PortalController(Controller):
         internal by definition — neither is something the customer wrote or was written to,
         and both read as noise in a thread whose whole purpose is the exchange with them.
         That holds for an internal user too: signing in to the backend and opening a portal
-        page shows what the CUSTOMER sees, not a second chatter — which is how the audit
+        page shows what the CUSTOMER sees, not a second message history — which is how the audit
         trail (and, worse, internal notes) ended up on this page.
 
         Portal and magic-link users are additionally scoped to the messages they sent or

@@ -107,6 +107,22 @@ class TestRepairBilling(TestCase):
         order = await get_model("RepairOrder").filter(id=order.id).first()
         self.assertEqual(order.invoices_count, 1)
 
+    async def test_invoice_is_dated_by_the_company_day(self):
+        """The invoice is dated by its company's day, not the server's: with only the company's
+        clock moved, a server-date invoice would carry the real date and miss the period."""
+        from datetime import date
+
+        from fullfinity.engine.base import company_today
+
+        order = await self._repaired(await self._order_with_labor())
+        with self.move_clock(days=3):
+            await order.action_create_invoice()
+            today = await company_today(order.company_id)
+        self.assertNotEqual(today, date.today())
+        ids = await order._invoice_ids()
+        invoice = await get_model("FinancialDocument").filter(id__in=list(ids)).first()
+        self.assertEqual(invoice.date, today)
+
     async def test_an_invoiced_repair_cannot_be_cancelled(self):
         order = await self._repaired(await self._order_with_labor())
         await order.action_create_invoice()

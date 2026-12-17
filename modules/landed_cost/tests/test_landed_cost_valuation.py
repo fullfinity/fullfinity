@@ -270,3 +270,37 @@ class TestLandedCostValuation(LandedCostValuationBase):
 
         self.assertEqual(await self._gl(self.valuation), round(100.0 + expected, 2))
         self.assertEqual(await self._sub(), (round(100.0 + expected, 2), 10.0))
+
+
+class TestLandedCostIsDatedOnTheCompanysDay(LandedCostValuationBase):
+    """The capitalization entry carries the company's day, not the UTC date of its moment.
+
+    The cost enters the goods at a moment (an instant), and the entry used to be dated with
+    that instant's UTC date — for a few hours either side of midnight the neighbouring day,
+    and at a month's end the neighbouring period. The company here is placed in whichever
+    far zone has a different date from UTC right now, so the test cannot pass by the clock.
+    """
+
+    async def test_the_entry_is_dated_the_companys_day(self):
+        from fullfinity.engine.base import as_company, company_today, utc_now
+
+        zone = "Pacific/Kiritimati" if utc_now().hour >= 10 else "Pacific/Pago Pago"
+        await self.company.update(timezone=zone)
+        today = await company_today(self.company.id)
+        self.assertNotEqual(today, utc_now().date())
+
+        await self._variant("FIFO")
+        transfer = await get_model("Transfer").create(
+            transfer_type=self.receipt_type, warehouse=self.warehouse,
+            source_location=self.supplier_loc, dest_location=self.stock_loc,
+        )
+        await get_model("TransferMove").record(
+            product_variant=self.variant, quantity=5, source_location=self.supplier_loc,
+            dest_location=self.stock_loc, move_type="Receipt", unit_cost=10.0, transfer=transfer,
+        )
+        # Raised while acting for its own company, as a user in that company raises it.
+        with as_company(self.company.id):
+            lc = await self._landed_cost(transfer, 20.0)
+        lc = await get_model("LandedCost").filter(id=lc.id).prefetch_related("journal_entry").first()
+        self.assertEqual(lc.date, today)
+        self.assertEqual(lc.journal_entry.date, today)

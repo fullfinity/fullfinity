@@ -123,10 +123,16 @@ class RelationPickerScopeTest(TestCase):
         bad = self._check("Q(email=contact_email)")  # no such field on SaleOrder
         assert len(bad) == 1 and bad[0][3] == "SaleOrder" and bad[0][4] == "contact_email"
 
-    async def test_right_side_traverses_relations(self):
-        assert self._check("Q(email=contact__email)") == []
+    async def test_right_side_reads_a_relation_only_by_its_id(self):
+        # The screen holds a relation as {id, display_name}: the fields behind it are missing
+        # while it is picked and stale once it is changed, so the picker would silently stop
+        # filtering. The id is always there.
+        assert self._check("Q(id=contact__id)") == []
+        bad = self._check("Q(email=contact__email)")
+        assert [b[0] for b in bad] == ["picker-scope-unfollowable"] and bad[0][4] == "contact"
+        # A path that doesn't exist is still reported as a break (and as unfollowable).
         bad = self._check("Q(email=contact__nope)")
-        assert len(bad) == 1 and bad[0][4] == "nope"
+        assert {b[0] for b in bad} == {"picker-scope-value", "picker-scope-unfollowable"}
 
     async def test_literals_and_runtime_globals_are_not_field_refs(self):
         # Each of these would be a false positive that blocks a legitimate commit.

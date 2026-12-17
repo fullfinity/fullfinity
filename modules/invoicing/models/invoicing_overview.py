@@ -5,7 +5,7 @@ from fullfinity.engine.action_builder import get_action
 from fullfinity.engine.Q import Count
 
 from ._fiscal import fiscal_months, fiscal_year_label
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 from dateutil.relativedelta import relativedelta
 
 
@@ -71,7 +71,7 @@ class InvoicingOverview(Model):
         cid = Q(company__id__in=company_ids) if company_ids else Q()
         currency = await get_user_company_currency(None)
 
-        today = datetime.today().date()
+        today = await company_today()
 
         # KPIs (AR/AP totals, overdue, draft counts)
         kpi_result = await cls._compute_all_kpis(today, cid, currency)
@@ -151,7 +151,7 @@ class InvoicingOverview(Model):
         The books' year, not the calendar's: a company whose year runs April to March
         compares April with April, and its "this year" is the one its reports close.
         """
-        today = datetime.today().date()
+        today = await company_today()
         Configuration = get_model("Configuration")
         start, end = await Configuration.fiscal_year(today)
         last_start, last_end = await Configuration.fiscal_year(start - timedelta(days=1))
@@ -210,7 +210,7 @@ class InvoicingOverview(Model):
 
     async def _compute_cashflow_chart(cls, cid, currency):
         """Cash and bank balance at the end of each of the last 7 days."""
-        today = datetime.today().date()
+        today = await company_today()
         start_date = today - timedelta(days=6)
         days = [start_date + timedelta(days=offset) for offset in range(7)]
 
@@ -269,16 +269,14 @@ class InvoicingOverview(Model):
 
     async def action_view_overdue_ar(self):
         """View overdue receivables."""
-        today = datetime.today().date().isoformat()
         return await get_action(
             identifier="financial_document_customer_invoice_action",
-            global_filter=f"Q(state='Posted') & Q(total_due__gt=0) & Q(due_date__lt='{today}')",
+            global_filter="Q(state='Posted') & Q(total_due__gt=0) & Q(due_date__lt=D('today'))",
         )
 
     async def action_view_overdue_ap(self):
         """View overdue payables."""
-        today = datetime.today().date().isoformat()
         return await get_action(
             identifier="financial_document_vendor_bill_action",
-            global_filter=f"Q(state='Posted') & Q(total_due__gt=0) & Q(due_date__lt='{today}')",
+            global_filter="Q(state='Posted') & Q(total_due__gt=0) & Q(due_date__lt=D('today'))",
         )

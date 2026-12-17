@@ -23,8 +23,8 @@ class BoardColumn(Model):
     fold = Boolean(default=False, description="Collapsed by Default")
     is_done = Boolean(
         default=False,
-        description="Completes the Card",
-        hint="Cards in this column count as finished. A board can have more than one.",
+        description="Done",
+        hint="Cards moved to this column count as done. A board can have more than one.",
     )
     # 0 is off rather than a nullable "no limit": a limit is a number, and "how many at
     # once" reads more clearly as zero-means-unbounded than as an empty box.

@@ -264,3 +264,29 @@ changes:
   action: remove_anchor
   anchor: action_generate_variants
   rehome_to: null
+# An open transfer that reserves keeps operation rows only for stock it holds.
+- id: 62
+  module: inventory
+  model: null
+  action: data
+  hook: fullfinity.modules.inventory.migrations:drop_waiting_operation_rows
+  fixture: fullfinity/modules/inventory/tests/test_rows_only_for_held_stock.py
+- id: 63
+  module: inventory
+  model: ReplenishmentRule
+  action: delete
+  field: needs_replenishment
+# Allocation figures are in the product's own unit; restate the rows stored in the order's.
+- id: 64
+  module: inventory
+  model: null
+  action: data
+  hook: fullfinity.modules.inventory.migrations:restate_allocation_in_stock_units
+  fixture: fullfinity/modules/inventory/tests/test_allocation_units.py
+# A count line names its own bin; lines written before that counted the count's location.
+- id: 65
+  module: inventory
+  model: null
+  action: data
+  hook: fullfinity.modules.inventory.migrations:place_count_lines_in_their_location
+  fixture: fullfinity/modules/inventory/tests/test_cycle_counting.py

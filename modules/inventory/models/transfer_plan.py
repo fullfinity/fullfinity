@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
-from fullfinity.engine.utils import is_zero
+from fullfinity.engine.utils import round_float
 
 
 async def _resolve_putaway(dest_location, product, product_variant, quantity):
@@ -161,7 +161,7 @@ class TransferPlan(Model):
         description="Lot/Serial",
         on_delete="RESTRICT",
         hint="Optional: specific lot to use. For outbound, auto-selected by FIFO/FEFO.",
-        filter="Q(product=product_variant__product)",
+        filter="Q(product__variants=product_variant)",
     )
 
     # A new line STARTS on the transfer's own locations and is edited from there, rather
@@ -204,13 +204,14 @@ class TransferPlan(Model):
         description="Packaging",
         on_delete="SET NULL",
         hint="Product packaging unit (e.g., Box of 12)",
-        filter="Q(product=product_variant__product)",
+        filter="Q(product__variants=product_variant)",
     )
     packaging_qty = Float(
         precision=3,
         description="Packs",
         hint="Number of packs. Quantity = packs × pack size.",
-        suffix_field="uom",
+        # A count of PACKS — no unit after it. The Packaging cell beside it names the pack,
+        # and the product's unit belongs to the quantity this multiplies out to.
         calculate="compute_from_packaging",
         store=True,
         readonly=False,
@@ -303,6 +304,27 @@ class TransferPlan(Model):
         suffix_field="uom",
         calculate="compute_line_totals",
         store=False,
+    )
+    # How much of what was asked for is held, in ONE reading — "1.83/2 Dozens". The
+    # operation rows on a transfer that reserves exist only for stock held, so this is the
+    # one place the gap between demand and stock is shown. Blank where nothing is ever held
+    # (a receipt, a return coming in, a type that reserves nothing): there it would report
+    # an absence that is not a shortfall.
+    reserved_summary = Char(
+        max_length=64,
+        readonly=True,
+        calculate="compute_reserved_summary",
+        store=False,
+        description="Reserved",
+        hint="How much of this demand has stock held for it.",
+    )
+    # The same as a colour: nothing held red, part of it orange, all of it green.
+    reserved_color = Char(
+        max_length=16,
+        readonly=True,
+        calculate="compute_reserved_summary",
+        store=False,
+        description="Reserved Status Colour",
     )
 
     async def _parent_transfer(self):
@@ -405,6 +427,39 @@ class TransferPlan(Model):
             record.reserved_quantity = held
             record.unreserved_quantity = max(0, record.quantity - held)
             record.done_qty = done.get(record.id, 0.0)
+
+    @Model.calculate("quantity", "uom", "transfer")
+    async def compute_reserved_summary(self):
+        # Held quantities for the whole page in one aggregate (see compute_line_totals).
+        await get_model("TransferPlan").compute_line_totals(self)
+        # Everything `_reserves_stock` reads, for the page at once, so the per-transfer
+        # answer below is served from what is already loaded.
+        await self.fetch_related("uom", "transfer__transfer_type", "transfer__source_location")
+        reserves = {}
+        for record in self:
+            transfer = record.transfer
+            if transfer is None or not record.id:
+                record.reserved_summary = ""
+                record.reserved_color = ""
+                continue
+            if transfer.id not in reserves:
+                reserves[transfer.id] = await transfer._reserves_stock()
+            if not reserves[transfer.id]:
+                record.reserved_summary = ""
+                record.reserved_color = ""
+                continue
+            # At the unit's own precision: 22 units of a Dozen demand read 1.83, not 1.83333.
+            rounding = record.uom.rounding if record.uom else None
+            demand = round_float(record.quantity, rounding=rounding)
+            held = round_float(min(record.reserved_quantity, record.quantity), rounding=rounding)
+            unit = record.uom.name if record.uom else ""
+            record.reserved_summary = f"{held:g}/{demand:g} {unit}".strip()
+            if held <= 0:
+                record.reserved_color = "red"
+            elif held < demand:
+                record.reserved_color = "orange"
+            else:
+                record.reserved_color = "green"
 
     async def demand_link_vals(self):
         """The demand-origin links to carry onto a plan DERIVED from this one.
@@ -525,6 +580,21 @@ class TransferPlan(Model):
     # went Ready holding a twelfth of what it owed, and MTO procurement concluded it was
     # covered and raised nothing. Convert at the boundary, in both directions.
     # =========================================================================
+
+    # A plan is demand or supply on the Replenishment screen: one appearing or going
+    # re-projects its product. (`update` is deliberately not overridden — that would cost every
+    # plan write its batched calculated fields; quantity edits are caught when the transfer is
+    # confirmed or cancelled, when the screen opens, and by the daily run.)
+    async def create(cls, records):
+        result = await super().create(records)
+        await get_model("ReplenishmentNeed").queue_refresh({plan.product_variant_id for plan in result})
+        return result
+
+    async def delete(cls, records):
+        variants = {plan.product_variant_id for plan in records}
+        result = await super().delete(records)
+        await get_model("ReplenishmentNeed").queue_refresh(variants)
+        return result
 
     async def get_qty_in_product_uom(self, qty: float = None) -> float:
         """Convert a quantity from this plan's UoM to the variant's stock UoM.
@@ -658,8 +728,7 @@ class TransferPlan(Model):
 
     async def _explode_vals(self, allow_partial=False):
         """What `explode` creates: reserves this plan's stock and returns the values of the
-        lines that carry it — one per reservation, plus one for whatever could not be
-        reserved — without creating them. Reservation stays per plan (one plan's hold
+        lines that carry it — one per reservation — without creating them. Reservation stays per plan (one plan's hold
         changes what is free for the next); only the line writes are batched."""
         await self.fetch_related(
             "transfer", "product_variant", "uom", "lot", "owner", "source_location", "dest_location"
@@ -787,35 +856,10 @@ class TransferPlan(Model):
             )
             lines.append(line)
 
-        # Whatever could NOT be reserved still has to move, so it still gets a row. A line
-        # is what the operator picks against and what carries a lot or a split; the
-        # reservation is a separate fact the line reports (`reserved_summary`). Leaving the
-        # remainder off the grid is what made a transfer's Operations tab disagree with its
-        # own demand — nothing at all when no stock was found, four rows out of ten when
-        # some was — and left "is any of this covered?" answerable only by counting rows,
-        # which is what let a delivery holding nothing show READY.
-        held = sum(line["planned_qty"] for line in lines)
-        remainder = (self.quantity) - held
-        rounding = self.uom.rounding if self.uom else None
-        if remainder > 0 and not is_zero(remainder, rounding=rounding):
-            lines.append(
-                dict(
-                    transfer=self.transfer,
-                    transfer_plan=self,
-                    product_variant=self.product_variant,
-                    planned_qty=remainder,
-                    uom=self.uom,
-                    # No lot: nothing was found to name. On a tracked product the operator
-                    # picks one once there is stock to pick from.
-                    owner=self.owner,
-                    source_location=self.source_location or source_location,
-                    dest_location=self.dest_location or self.transfer.dest_location,
-                    description=self.description,
-                    packaging=self.packaging_id,
-                    packaging_qty=await self.packs_for(await self.get_qty_in_product_uom(remainder)),
-                )
-            )
-
+        # Whatever could NOT be reserved gets no row. A row on a transfer that reserves is
+        # a claim — what a picker takes from a shelf — and the uncovered part has no shelf
+        # yet. It stays on this plan, which reports it ("1.83/2 Dozens"), and Reserve Stock
+        # or the sweep gives it rows once stock is there to hold.
         return lines
 
     async def release_and_re_explode(self):
@@ -844,9 +888,12 @@ class TransferPlan(Model):
         if existing_lines:
             await TransferLine.delete(existing_lines)
 
-        # Re-explode with current quantity
-        await self.fetch_related("transfer", "transfer__transfer_type")
-        reservation_policy = self.transfer.transfer_type.reservation_policy or "Strict"
-        allow_partial = reservation_policy == "Partial"
-
-        return await self.explode(allow_partial=allow_partial)
+        # Rebuild them the way confirmation built them, by the one method that decides
+        # what rows a demand starts with — so a re-explode never reserves on a transfer
+        # that does not, nor helps a "To Order" plan to free stock.
+        await self.fetch_related("transfer")
+        await self.transfer.fetch_related("lines")
+        vals = await self.transfer._plan_line_vals(self)
+        if not vals:
+            return []
+        return list(await TransferLine.create(vals))

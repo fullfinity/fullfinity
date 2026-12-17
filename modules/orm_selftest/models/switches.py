@@ -51,10 +51,10 @@ class OrmOrdered(Model):
 
 
 class OrmTracked(Model):
-    """`_track = True` — field changes are logged to the record's chatter."""
+    """`_track = True` — field changes are logged to the record's messages."""
 
     _verbose_name = "ORM Tracked"
-    # An ORM fixture: `state` exists to be tracked into chatter, not to lock anything. The
+    # An ORM fixture: `state` exists to be tracked into the record's messages, not to lock anything. The
     # freeze primitive is exercised by its own zoo model (computes.py).
     _controlled_edits = []
     _track = True
@@ -137,6 +137,8 @@ class OrmLinked(Model):
         through_fields=("node", "peer"),
         description="Peers",
     )
+    # A count over the REVERSE side, which is read from the other end of the same link table.
+    peer_of_count = Integer(aggregate=Count("peer_of"), store=False, description="Peer Of Count")
 
 
 class FkOrmLinkedPeer(Model):

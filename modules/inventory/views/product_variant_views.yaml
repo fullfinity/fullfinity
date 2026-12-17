@@ -88,6 +88,10 @@
           hint: Click on Adjust Quantity to correct this variant's on-hand count to match what's physically in stock.
           method: action_adjust_quantity
           visible: Q(track_inventory=True)
+          # Correcting stock is the warehouse's job, as on the product form: the variant
+          # form is shared with sales, purchasing and the shop, who read stock levels only
+          # through inventory, and the wizard reads them.
+          groups: [inventory_user_group]
     # This variant's BoMs (its own + the product-wide ones), not the template's total.
     - action: add
       target:

@@ -103,103 +103,43 @@ class ManufacturingOrderLine(Model):
         for record in self:
             record.has_component_routes = count > 0
 
-    # Availability (computed from stock)
-    available_qty = Float(
-        default=0.0,
-        description="Available Qty",
-        calculate="compute_available_qty",
+    # Can the order's warehouse supply this component? The breakdown behind the line's stock
+    # indicator — the same payload, from the same calculation, as a quote's lines
+    # (`Warehouse.stock_availability`). Null for an unstocked component, so the icon hides.
+    stock_summary = JSON(
+        calculate="compute_stock_summary",
         store=False,
-        precision="uom__rounding",
-        suffix_field="uom",
+        description="Availability",
+        hint="Available, on hand, reserved and incoming stock of this component at the order's "
+             "warehouse, and when more is expected if it is short.",
     )
 
-    @Model.calculate()
-    async def compute_available_qty(self):
-        """Free stock for this component at the order's source location.
-
-        Free means on hand MINUS what other documents are already holding — the same
-        arithmetic `StockLevel.reserved_quantity` does, and it has to be: a column that
-        counts reserved stock as available says a component is there and then the order
-        reserves nothing when it is confirmed. (It said exactly that for a long time: the
-        reservation query asked for `state="Active"`, which is not one of this model's
-        states, so it matched no rows and every reservation in the system was invisible
-        here. A "Partially Consumed" hold keeps only its unconsumed remainder, hence the
-        second sum.)
-
-        Two grouped queries for the whole page rather than two per line — a manufacturing
-        order's component list is exactly the case where "per record" multiplies, and the
-        lines of one order all share a source location. Keyed by POSITION, not by `id`:
-        the grid is computed for an unsaved order too, where every row's id is None.
-        """
-        records = [record for record in self]
-        for record in records:
-            record.available_qty = 0
-
-        await self.fetch_related(
-            "product_variant",
-            "uom",
-            "manufacturing_order",
-            "manufacturing_order__source_location",
-            "manufacturing_order__warehouse",
-            "manufacturing_order__warehouse__location_stock",
+    @Model.calculate(
+        "product_variant",
+        "quantity",
+        "uom",
+        "manufacturing_order",
+        "manufacturing_order__warehouse",
+    )
+    async def compute_stock_summary(self):
+        """Whether the order's warehouse can supply each component, for the whole grid at
+        once. Positional, so it answers for an unsaved order too (its rows have no ids) —
+        which is when the planner is deciding whether to raise it at all."""
+        lines = list(self)
+        await self.fetch_related("product_variant", "uom", "manufacturing_order", "manufacturing_order__warehouse")
+        answers = await get_model("Warehouse").stock_availability(
+            [
+                (
+                    line.product_variant,
+                    line.quantity,
+                    line.uom,
+                    line.manufacturing_order.warehouse if line.manufacturing_order else None,
+                )
+                for line in lines
+            ]
         )
-        scoped = {}
-        for position, record in enumerate(records):
-            mo = record.manufacturing_order
-            if not record.product_variant or not mo:
-                continue
-            # On a NEW order the source location is not filled in until the record is
-            # created (`ManufacturingOrder.create` stamps the warehouse's stock location),
-            # and the grid is on screen well before that — so read the same fallback the
-            # save is about to apply. Without it every row read "0 available" until the
-            # first save, which is worse than advisory: it reads as "nothing is in stock".
-            location = mo.source_location or (mo.warehouse and mo.warehouse.location_stock)
-            if not location:
-                continue
-            scoped[position] = (record.product_variant.id, location.id)
-        if not scoped:
-            return
-
-        variants = {variant for variant, _location in scoped.values()}
-        locations = {location for _variant, location in scoped.values()}
-
-        async def _totals(model_name, extra, aggregates):
-            """{(variant, location): {alias: total}} for the whole page in one query."""
-            rows = (
-                await get_model(model_name)
-                .filter(product_variant__in=list(variants), location__in=list(locations), **extra)
-                .order_by()
-                .annotate(**{alias: Sum(field) for alias, field in aggregates.items()})
-                .group_by("product_variant__id", "location__id")
-                .all()
-            )
-            return {
-                (row["product_variant__id"], row["location__id"]): {
-                    alias: (row.get(alias) or 0) for alias in aggregates
-                }
-                for row in rows
-            }
-
-        on_hand = await _totals("StockLevel", {}, {"on_hand": "quantity"})
-        # The states that still HOLD stock, as everywhere else reservations are counted.
-        held = await _totals(
-            "StockReservation",
-            {"state__in": ["Reserved", "Partially Consumed"]},
-            {"held": "quantity", "used": "quantity_consumed"},
-        )
-
-        for position, record in enumerate(records):
-            key = scoped.get(position)
-            if not key:
-                continue
-            hold = held.get(key, {})
-            reserved = (hold.get("held") or 0) - (hold.get("used") or 0)
-            free = max(0, (on_hand.get(key, {}).get("on_hand") or 0) - reserved)
-            # Stock arithmetic is in the VARIANT's stocking unit; this column is labelled with
-            # the LINE's UoM (carried from the BoM, which may state grams of a product stocked
-            # in kg). Report it in the unit it is labelled with, or it reads as a thousandfold
-            # surplus sitting next to the demand it answers.
-            record.available_qty = await record.product_variant.from_stock_uom(free, record.uom)
+        for line, answer in zip(lines, answers):
+            line.stock_summary = answer[1] if answer else None
 
     @Model.calculate("product_variant")
     async def compute_uom(self):

@@ -627,26 +627,24 @@
         not_applicable: Q(packaging__isnull=True)
         na_reason: Not ordered in packs
         visible_setting: Q(inventory_use_packaging=True)
-    # Held out of planned in ONE reading — "18/60 Unit". Both numbers are readonly and describe one
-    # measurement, so a column each spent width to say what a ratio says better, and the
-    # quantity ALONE was what made a line with nothing behind it look identical to a fully
-    # covered one. `Text`, not NumberInput: the cell is a reading, not an input.
+    # What this row holds. A row on a transfer that reserves exists for stock it holds, so
+    # it normally reads its plain quantity; it reads "0/5" (red) or "3/5" (orange) only when
+    # it holds less — a lot cleared, a row added by hand. How much of the ORDER is held is
+    # the Demand tab's Reserved column, and the shortage banner above this grid says so.
+    # `Text`, not NumberInput: the cell is a reading, not an input.
     #
     # `planned_qty` stays out of the grid beside it — it is what the split wizard and the
-    # reservation sync write, and a column bound to it would be a second copy of the number
-    # left of the slash.
+    # reservation sync write, and a column bound to it would be a second copy of the figure.
     #
-    # Not on a receipt or a return: nothing is ever held there, so a column headed
-    # "Reserved" reading "80 Units" told the reader something false. Those documents show
-    # the plain quantity instead (next column).
+    # Not on a receipt or a return: nothing is ever held there. Those documents show the
+    # plain quantity instead (next column).
     - type: field
       name: reserved_summary
       properties:
         widget: Text
         readonly: true
         visible: Q(_parent.state__neq='Done') & Q(_parent.transfer_type__move_type__neq='Receipt') & Q(_parent.is_return=False)
-        # Red nothing held, orange part, green all — the ratio is what a picker scans down
-        # the grid for, and a colour answers it without reading either number.
+        # Only a row holding less than it says is coloured: red nothing, orange part.
         color_field: reserved_color
     - type: field
       name: reserved_color
@@ -771,6 +769,7 @@
         name: route
         properties:
           readonly: Q(transfer_state__neq='Draft')
+          visible_setting: Q(inventory_use_routes=True)
   - type: row
     content:
     - type: column
@@ -862,6 +861,21 @@
         visible_setting: Q(inventory_use_packaging=True)
     - type: field
       name: quantity
+    # How much of the demand is held — "1.83/2 Dozens". The Reservations tab lists only
+    # stock held, so this is where a shortage shows. Open transfers only: in Draft nothing
+    # is reserved yet, and once Done the question is over. Blank (and so empty) on a
+    # transfer that reserves nothing — the compute says so; no `visible:` can, since a
+    # return's policy is decided by where it ships from.
+    - type: field
+      name: reserved_summary
+      properties:
+        widget: Text
+        readonly: true
+        color_field: reserved_color
+        visible: Q(_parent.state__in=['Waiting','Ready','In Progress']) & Q(_parent.transfer_type__move_type__neq='Receipt')
+    - type: field
+      name: reserved_color
+      properties: {visible: false}
     # The roll-up of what has actually been handled, across however many operation lines
     # this one demand became. Shown once there IS something to report: gated on Draft alone
     # it appeared the moment the transfer was confirmed and read 0 on every row until

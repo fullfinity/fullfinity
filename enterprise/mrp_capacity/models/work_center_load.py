@@ -24,15 +24,15 @@ def _classify(load_pct, overload):
     return "high"
 
 
-def _parse_anchor(anchor):
+def _parse_anchor(anchor, today):
     """Anchor (the timeline origin) arrives as 'YYYY-MM-DD' from the view; fall
-    back to today when absent or unparseable."""
+    back to ``today`` (the company's day) when absent or unparseable."""
     if not anchor:
-        return date.today()
+        return today
     try:
         return datetime.strptime(anchor[:10], "%Y-%m-%d").date()
     except (ValueError, TypeError):
-        return date.today()
+        return today
 
 
 def _buckets_for(bucket, anchor, today):
@@ -81,8 +81,8 @@ class WorkCenterLoad(Model):
         starting at ``anchor`` (the view passes its live timeline params)."""
         WorkCenter = get_model("WorkCenter")
 
-        today = date.today()
-        origin = _parse_anchor(anchor)
+        today = await company_today()
+        origin = _parse_anchor(anchor, today)
         ranges = _buckets_for(bucket if bucket in ("Day", "Week", "Month") else "Day", origin, today)
         buckets = [
             {"label": label, "sublabel": sub, "weekend": wk, "today": cur}

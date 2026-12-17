@@ -7,7 +7,7 @@ This is the portal's answer: a magic-link token for the record the message is an
 which lets the customer open the live document without an account.
 
 Answering here rather than in each email template is what makes the link universal — it
-reaches ad-hoc chatter mail, a body the customer has since edited, and every document type
+reaches mail sent ad hoc from a record, a body the customer has since edited, and every document type
 a module publishes to the portal, with no per-template work and nothing to keep in step.
 """
 

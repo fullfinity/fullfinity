@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
-from datetime import date, datetime, time, timedelta
+from datetime import timedelta
 
 from fullfinity.engine.base import *
 from fullfinity.engine.jinja_filters import format_localized
@@ -40,7 +40,7 @@ class FieldServiceOverview(Model):
 
     async def _compute(cls, env, company_ids=None):
         Order = get_model("FieldServiceOrder")
-        today = date.today()
+        today = await company_today()
         tomorrow = today + timedelta(days=1)
         cid = Q(company__id__in=company_ids) if company_ids else Q()
         open_states = Q(state__in=["Scheduled", "En Route", "On Site"])
@@ -63,15 +63,16 @@ class FieldServiceOverview(Model):
 
     async def _trend(cls, today, company_ids):
         # Read through the ORM, so record rules and archiving apply to the chart as they do
-        # to the KPIs beside it, and a job's day is the day it was created on the READER's clock.
+        # to the KPIs beside it, and a job's day is the company's day it was created on (the
+        # bounds and DateTrunc alike — a day compared with a date-and-time field is the company's).
         start = today - timedelta(days=29)
         cid = Q(company__id__in=company_ids) if company_ids else Q()
         rows = await (
             get_model("FieldServiceOrder")
             .filter(
                 cid
-                & Q(created_date__gte=datetime.combine(start, time.min))
-                & Q(created_date__lt=datetime.combine(today + timedelta(days=1), time.min))
+                & Q(created_date__gte=start)
+                & Q(created_date__lt=today + timedelta(days=1))
             )
             .order_by()
             .annotate(day=DateTrunc("day", "created_date"), total=Count("id"))

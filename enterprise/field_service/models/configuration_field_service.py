@@ -62,11 +62,11 @@ class ConfigurationFieldService(Model):
     # === Map & Geocoding ===
     field_service_map_tile_url = Char(
         max_length=255,
-        default="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        default="https://tiles.openfreemap.org/styles/positron",
         description="Map Tile URL",
         company_scoped=True, groups=["field_service_manager_group"],
-        hint="Leaflet raster tile URL template. Defaults to OpenStreetMap; point at "
-        "your own tile server or a keyed provider for production traffic.",
+        hint="A map style URL, or a tile URL containing {z}/{x}/{y}. Defaults to "
+        "OpenFreeMap, which is free to use; set it to use another map provider.",
     )
     field_service_leaflet_js_url = Char(
         max_length=255,

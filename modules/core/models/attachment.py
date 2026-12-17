@@ -85,7 +85,7 @@ class Attachment(Model):
         """`{attachment_id: signed_url}` for a batch of attachments, in ONE query.
 
         A filestore URL is HMAC-signed, so a client cannot build one — it has to ask. That
-        turned every payload carrying attachment *ids* (a chatter thread's author avatars,
+        turned every payload carrying attachment *ids* (a message thread's author avatars,
         a followers list) into one extra request per distinct picture, each a full round
         trip after the payload had already landed. A route that serves pictures resolves
         them here instead and sends URLs.

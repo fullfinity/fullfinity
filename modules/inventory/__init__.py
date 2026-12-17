@@ -733,3 +733,6 @@ async def _create_demo_inventory():
             **assignee,
         )
         await consumables_count[0].action_start()
+
+    # Rank the products by what the demo's deliveries consumed, as the weekly job would.
+    await Product.classify_for_cycle_counting()

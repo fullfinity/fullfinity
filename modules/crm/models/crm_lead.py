@@ -20,8 +20,16 @@ _SCORE_THRESHOLD_KEYS = (
 )
 
 
+async def _company_days_since(moment, company_id):
+    """Whole days from an instant (a naive-UTC `Datetime` value) to today, both read on the
+    company's calendar."""
+    day = await company_date(moment, company_id) if isinstance(moment, datetime) else moment
+    return (await company_today(company_id) - day).days
+
+
 class CrmLead(Model):
     _verbose_name = "Lead"
+    _global_search = True
     _collaborate = True
     _track = True
     _follow_fields = ["user", "contact"]  # the salesperson and the customer follow the lead
@@ -417,41 +425,27 @@ class CrmLead(Model):
             record.expected_revenue = (amount * prob) / 100
 
     async def compute_days_in_stage(self):
-        """Days since the stage last changed.
+        """Days since the stage last changed, counted on the lead's company's calendar.
 
-        Counted from UTC, because that is what the stamp holds: `date_stage_changed` and
-        `created_date` are naive UTC (see the `utc_now()` writes below), and `date.today()`
-        is the server's LOCAL date. Differencing the two is wrong by a day for every hour
-        the two calendars disagree — east of UTC, every lead read between local midnight
-        and the offset showed a day it had not spent in the stage.
+        `date_stage_changed` and `created_date` are naive UTC instants (see the `utc_now()`
+        writes below), so each is read as the company's date of that instant and differenced
+        with the company's today — never the server's or the UTC date, which disagree with
+        the company's for every hour its time zone is away from UTC.
         """
         for record in self:
-            if record.date_stage_changed:
-                stage_date = record.date_stage_changed
-                if isinstance(stage_date, datetime):
-                    stage_date = stage_date.date()
-                delta = utc_now().date() - stage_date
-                record.days_in_stage = delta.days
+            stamp = record.date_stage_changed or record.created_date
+            if stamp:
+                record.days_in_stage = await _company_days_since(stamp, record.company_id)
             else:
-                # Fall back to created_date if no stage change recorded
-                if record.created_date:
-                    created = record.created_date
-                    if isinstance(created, datetime):
-                        created = created.date()
-                    delta = utc_now().date() - created
-                    record.days_in_stage = delta.days
-                else:
-                    record.days_in_stage = 0
+                record.days_in_stage = 0
 
     async def compute_days_since_last_activity(self):
-        """Days since the last activity — counted from UTC, as `compute_days_in_stage` is."""
+        """Days since the last activity — on the company's calendar, as `compute_days_in_stage` is."""
         for record in self:
             if record.date_action_last:
-                last_activity = record.date_action_last
-                if isinstance(last_activity, datetime):
-                    last_activity = last_activity.date()
-                delta = utc_now().date() - last_activity
-                record.days_since_last_activity = delta.days
+                record.days_since_last_activity = await _company_days_since(
+                    record.date_action_last, record.company_id
+                )
             else:
                 record.days_since_last_activity = None
 
@@ -501,7 +495,7 @@ class CrmLead(Model):
             readiness_weight = weights["crm_score_weight_readiness"]
             priority_weight = weights["crm_score_weight_priority"]
             # Calculate sub-scores (0-100 each)
-            engagement_score = record._calculate_engagement_score()
+            engagement_score = await record._calculate_engagement_score()
             quality_score = record._calculate_quality_score()
             readiness_score = record._calculate_readiness_score()
             priority_score = record._calculate_priority_score()
@@ -521,7 +515,7 @@ class CrmLead(Model):
             else:
                 record.lead_score = 0
 
-    def _calculate_engagement_score(self):
+    async def _calculate_engagement_score(self):
         """Score based on meetings and recent activity (0-100)"""
         score = 0
 
@@ -535,9 +529,7 @@ class CrmLead(Model):
         days = self.days_since_last_activity
         if days is None:
             created = self.created_date
-            if isinstance(created, datetime):
-                created = created.date()
-            days = (utc_now().date() - created).days if created else 0
+            days = await _company_days_since(created, self.company_id) if created else 0
         if days <= 1:
             score += 50
         elif days <= 7:

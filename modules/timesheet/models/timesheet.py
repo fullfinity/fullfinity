@@ -1,6 +1,4 @@
 # SPDX-License-Identifier: Apache-2.0
-from datetime import date
-
 from fullfinity.engine.base import *
 
 
@@ -70,7 +68,7 @@ class Timesheet(Model):
     )
     date = Date(
         required=True,
-        default=lambda self: date.today(),
+        default=lambda self: company_today(),
         description="Date",
     )
     hours = Float(default=0.0, required=True, description="Hours")

@@ -4,6 +4,15 @@
   type: List
   model: InventoryCount
   arch:
+  - type: actionButton
+    anchor: action_start_todays_count
+    properties:
+      icon: CalendarCheck
+      hint: Click on Start Today's Count to create a count of the bins due today, most urgent first.
+      method: action_start_todays_count
+      label: Start Today's Count
+      visible_setting: Q(inventory_cycle_counting=True)
+      primary: true
   - content:
     - type: field
       name: name
@@ -17,8 +26,15 @@
       name: assigned_to
     - type: field
       name: line_count
+    # Not on a blind count still under way: how many lines disagree is itself the answer.
     - type: field
       name: discrepancy_count
+      properties:
+        visible: Q(is_blind=False)
+    - type: field
+      name: is_blind
+      properties:
+        visible: false
     - type: field
       name: state
       properties:
@@ -116,6 +132,11 @@
         properties:
           visible_setting: Q(inventory_use_multi_locations=True)
       - type: field
+        name: bins
+        properties:
+          visible_setting: Q(inventory_use_multi_locations=True)
+          readonly: Q(state__neq='Draft')
+      - type: field
         name: company
     - type: column
       title: Products to Count
@@ -181,9 +202,22 @@
       properties:
         visible: false
     - type: field
+      name: location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+        readonly: true
+    - type: field
       name: product_variant
       properties:
         readonly: true
+    - type: field
+      name: request_reason
+      properties:
+        widget: Badge
+        colors:
+          Short Pick: orange
+          Bin Emptied: blue
+          Negative Stock: red
     - type: field
       name: lot
       properties:
@@ -199,16 +233,33 @@
       properties:
         visible_setting: Q(inventory_use_packages=True)
         readonly: true
+    # A cycle count is blind until it is done: the counter never sees the system's figure,
+    # so what they enter is what they found, not what they were told to expect.
     - type: field
       name: expected_qty
       properties:
         readonly: true
+        visible: Q(_parent.count_type__neq='Cycle') | Q(_parent.state='Done')
     - type: field
       name: counted_qty
+    - type: field
+      name: needs_recount
+      properties:
+        widget: Badge
+        labels: {'true': Count Again}
+        colors: {'true': orange}
+        visible: Q(needs_recount=True)
+    - type: field
+      name: first_count
+      properties:
+        readonly: true
+        default_hidden: true
+        visible: Q(_parent.count_type='Cycle')
     - type: field
       name: difference
       properties:
         readonly: true
+        visible: Q(_parent.count_type__neq='Cycle') | Q(_parent.state='Done')
 - data_type: UiView
   name: inventory_count_search_view
   identifier: inventory_count_search_view

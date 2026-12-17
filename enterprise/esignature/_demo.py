@@ -9,11 +9,11 @@ of which declarative YAML can express. So demo records are seeded here in code
 exercise of the whole pipeline: generate → place fields → send → sign → stamp.
 """
 import base64
-from datetime import date, timedelta
+from datetime import timedelta
 
 import fitz
 
-from fullfinity.engine.base import get_model, get_user_company
+from fullfinity.engine.base import company_today, get_model, get_user_company
 from fullfinity.engine.middleware import get_param, set_param
 
 from .models import _pdf_overlay as ov
@@ -168,7 +168,7 @@ async def seed_demo(env):
     nova = await _contact("demo_customer_nova_tech")
     expired, _ours, _theirs = await _nda_request(
         "Mutual NDA — Nova Tech", "All at once", nova, "Nova Tech", company, owner,
-        expiration_date=date.today() - timedelta(days=3),
+        expiration_date=await company_today(company) - timedelta(days=3),
     )
     await expired.action_send()
     await SignatureRequest.cron_expire()

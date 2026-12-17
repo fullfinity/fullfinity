@@ -115,6 +115,29 @@ class TestInvoicing(SaleBase):
             await ticket._create_invoice()
 
 
+    async def test_invoice_is_dated_by_the_company_day(self):
+        """The invoice drafted from billable time is dated by its company's day, not the
+        server's (the moved clock is the company's only)."""
+        from datetime import date
+
+        from fullfinity.engine.base import company_today
+
+        customer = await self._contact("inv_day_cust")
+        variant = await self._service_product()
+        if not variant:
+            self.skipTest("no product variant available")
+        company = await get_model("Company").filter().first()
+        ticket = await self._ticket(contact=customer, company=company)
+        await ticket.update(service_product=variant, rate_per_hour=120.0)
+        await self._log(ticket, 1.5, billable=True)
+
+        with self.move_clock(days=3):
+            invoice = await ticket._create_invoice()
+            today = await company_today(company.id)
+        self.assertNotEqual(today, date.today())
+        self.assertEqual(invoice.date, today)
+
+
 class TestCreateInvoiceButton(SaleBase):
     """The button OPENS the invoice it drafted. It used to return the invoice record, which
     the screen cannot act on: the agent was left on the ticket with no sign of an invoice."""

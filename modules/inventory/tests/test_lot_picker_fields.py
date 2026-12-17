@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The transfer line's lot picker must ship the value its filter refers to.
+"""The transfer line's lot picker scopes by the row's own variant, and an embedded view's
+field references reach the host through its relation.
 
-`transfer_line_list_view` filters the Lot picker with `Q(product=product_variant__product)`
-— "lots of this line's product". The client resolves that path against the serialized row,
-and a reference it cannot resolve turns the whole filter into "match nothing": the picker
-opens empty, with no error to explain it. So the composed view has to request the path.
+The lot picker filters with `Q(product__variants=product_variant)` — on the searched side,
+reading only the row's own variant. A filter reaching THROUGH the row (`product_variant__product`)
+silently stopped filtering on a new or changed row, which holds a just-picked variant as its
+id and name only.
 
 The line list is normally reached EMBEDDED in the Transfer form, where the host's fetch list
-is the one being built — so the path has to arrive there rooted at the relation that reaches
-it (`lines__…`), and still be usable by the embedded view on its own. Unrooted, it reads as a
-field on the host and fails that record's fetch outright.
+is the one being built — so a path the list reads through a relation has to arrive there
+rooted at the relation that reaches it (`lines__…`), and still be usable by the embedded view
+on its own. Unrooted, it reads as a field on the host and fails that record's fetch outright.
 """
 
 from fullfinity.engine.testing import TestCase
@@ -24,25 +25,31 @@ class TestLotPickerFilterFields(TestCase):
         self.assertIsNotNone(view, f"{identifier} must exist")
         return await process_views(view.arch, view_model=model, view_type=view_type)
 
-    async def test_lot_filter_reference_is_requested(self):
-        _arch, fields = await self._process("transfer_line_list_view", "TransferLine", "List")
-        self.assertIn(
-            "product_variant__product",
-            fields,
-            "the lot picker's filter names this path — without it the row carries no product "
-            "for the client to substitute, and the picker silently lists nothing",
-        )
+    async def test_lot_picker_scopes_by_the_row_s_own_variant(self):
+        """The lot picker's filter reads the row's OWN variant, on the searched side
+        (`Q(product__variants=product_variant)`), not a path through it: a new or changed
+        row holds a just-picked variant as its id and name only, so a filter reaching
+        through it to the product silently stopped filtering."""
+        arch, fields = await self._process("transfer_line_list_view", "TransferLine", "List")
+        lot = self._field_node(arch, "lot")
+        self.assertIsNotNone(lot, "the line list has a lot picker")
+        picker_filter = (lot.get("properties") or {}).get("filter") or ""
+        self.assertIn("product_variant", picker_filter)
+        self.assertNotIn("product_variant__", picker_filter)
+        self.assertIn("product_variant", fields)
 
     async def test_embedded_reference_is_rooted_at_the_host(self):
         arch, fields = await self._process("transfer_form_view", "Transfer", "Form")
 
+        # The line list reads its unit's precision through a relation (`uom__rounding`);
+        # embedded in the transfer form it must be fetched through the host's relation.
         self.assertIn(
-            "lines__product_variant__product",
+            "lines__uom__rounding",
             fields,
             "an embedded view's field reference must reach the host through its relation",
         )
         self.assertNotIn(
-            "product_variant__product",
+            "uom__rounding",
             fields,
             "unrooted, this reads as a field on Transfer and fails the whole record fetch",
         )
@@ -51,7 +58,7 @@ class TestLotPickerFilterFields(TestCase):
         # opened standalone.
         embedded = self._embedded_line_view(arch)
         self.assertIsNotNone(embedded, "the transfer form embeds its line list")
-        self.assertIn("product_variant__product", embedded["fields"])
+        self.assertIn("uom__rounding", embedded["fields"])
 
     async def test_host_fetch_accepts_the_composed_field_list(self):
         """The end of the line: these fields go straight into the record query, where an
@@ -59,6 +66,22 @@ class TestLotPickerFilterFields(TestCase):
         Transfer = get_model("Transfer")
         _arch, fields = await self._process("transfer_form_view", "Transfer", "Form")
         await Transfer.filter().with_fields(*fields).first()
+
+    def _field_node(self, node, name):
+        """The first `field` node bound to `name` in a processed arch."""
+        if isinstance(node, dict):
+            if node.get("type") == "field" and node.get("name") == name:
+                return node
+            for value in node.values():
+                found = self._field_node(value, name)
+                if found:
+                    return found
+        elif isinstance(node, list):
+            for item in node:
+                found = self._field_node(item, name)
+                if found:
+                    return found
+        return None
 
     def _embedded_line_view(self, node):
         """Find the embedded TransferLine list view inside a processed Form arch."""

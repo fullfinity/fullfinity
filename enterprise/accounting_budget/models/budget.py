@@ -1,14 +1,13 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
-from datetime import date
 
 
 async def _current_fiscal_year(edge):
     """The current fiscal year's first (`edge=0`) or last (`edge=1`) day for the company acted
     for. A budget covers the company's fiscal year, not January to December
     (`Configuration.fiscal_year`)."""
-    bounds = await get_model("Configuration").fiscal_year(date.today())
+    bounds = await get_model("Configuration").fiscal_year(await company_today())
     return bounds[edge]
 
 class Budget(Model):

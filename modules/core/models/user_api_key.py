@@ -120,14 +120,14 @@ class UserApiKey(Model):
             key = await cls.filter(key_hash=hash_key(presented)).include_archived().first()
             if not key or not key.active:
                 return None
-            if key.expires_on and key.expires_on < datetime.utcnow().date():
-                return None
-
             # An archived owner must not authenticate — deactivating the account is the one
             # action an admin expects to cut off everything it holds.
             User = get_model("User")
             owner = await User.filter(id=key.user_id).include_archived().first()
             if not owner or not owner.active:
+                return None
+            # Expired by the owner's company's day — no user context exists yet to say whose.
+            if key.expires_on and key.expires_on < await company_today(owner.default_company_id):
                 return None
 
             now = datetime.utcnow()

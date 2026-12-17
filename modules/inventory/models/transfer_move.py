@@ -704,4 +704,21 @@ class TransferMove(Model):
                         if result_package and result_package.location_id != dest_location.id:
                             await result_package.update(location=dest_location)
 
+        # A move that took the last of a product out of a bin asks for the bin to be
+        # confirmed empty — the cheapest count there is, and the one that catches stock the
+        # system still believes is somewhere it is not. Not for a count's own adjustment:
+        # that IS the count.
+        if (
+            source_location
+            and source_location.location_type == "Storage"
+            and move_type not in ("Adjustment", "Receipt", "Dropship")
+            and not skip_stock_level_update
+            and await get_model("Configuration").get_config("inventory_cycle_counting")
+        ):
+            left = await StockLevel.filter(
+                product_variant=product_variant.id, location=source_location.id,
+            ).sum("quantity")
+            if not left:
+                await get_model("CountRequest").raise_for(source_location, product_variant, "Bin Emptied")
+
         return move

@@ -6,7 +6,7 @@ from fullfinity.engine.action_builder import get_action
 from fullfinity.engine.currency_convert import amount_in
 from fullfinity.engine.Q import Count, DateTrunc, Sum
 from collections import defaultdict
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 
 
 class InventoryOverview(Model):
@@ -61,6 +61,12 @@ class InventoryOverview(Model):
     backorders_count = Integer(description="Backorders", store=False)
     pending_counts = Integer(description="Pending Counts", store=False)
 
+    # Cycle counting
+    bins_to_count = Integer(description="Bins to Count Today", store=False)
+    # Blank until a count has been validated: "no answer yet" is not 0% accurate.
+    count_accuracy = Integer(nullable=True, description="Count Accuracy", store=False)
+    count_accuracy_by_group = JSON(description="Count Accuracy by Product Group", store=False)
+
     # Chart Data (JSON fields)
     movement_trends = JSON(description="Movement Trends", store=False)
     transfers_by_state = JSON(description="Transfers by State", store=False)
@@ -110,6 +116,9 @@ class InventoryOverview(Model):
         self.movement_trends = kpis["movement_trends"]
         self.transfers_by_state = kpis["transfers_by_state"]
         self.top_products = kpis["top_products"]
+        self.bins_to_count = kpis["bins_to_count"]
+        self.count_accuracy = kpis["count_accuracy"]
+        self.count_accuracy_by_group = kpis["count_accuracy_by_group"]
         self.replenishment_needed = kpis["replenishment_needed"]
 
     async def _compute_all_kpis(cls, env, warehouse_id=None, company_ids=None):
@@ -133,7 +142,7 @@ class InventoryOverview(Model):
         Warehouse = get_model("Warehouse")
 
         currency = await get_user_company_currency(None)
-        today = datetime.today().date()
+        today = await company_today()
         pending_states = ["Draft", "Waiting", "Ready", "In Progress"]
 
         # Build warehouse filter for transfers
@@ -272,6 +281,8 @@ class InventoryOverview(Model):
                 Q(state__in=["Draft", "In Progress"]) & company_filter
             ).count()
 
+        kpis.update(await cls._compute_cycle_counting(warehouse_id, company_ids))
+
         # === CHARTS ===
 
         kpis["movement_trends"] = await cls._compute_movement_trends(env, today, storage_loc_ids, company_ids)
@@ -299,10 +310,10 @@ class InventoryOverview(Model):
             )
         if company_ids:
             filter_q &= Q(company__id__in=company_ids)
-        # A move's moment is stored in UTC and bucketed on the READER's calendar day, so the
-        # window is read a day wider on each side; only the 30 days drawn below are kept.
-        filter_q &= Q(move_date__gte=datetime.combine(start_date - timedelta(days=1), time.min))
-        filter_q &= Q(move_date__lt=datetime.combine(today + timedelta(days=2), time.min))
+        # The company's days: a day compared with a date-and-time field is the company's, and
+        # so is the day DateTrunc buckets a move by.
+        filter_q &= Q(move_date__gte=start_date)
+        filter_q &= Q(move_date__lt=today + timedelta(days=1))
 
         totals = await (
             get_model("TransferMove")
@@ -335,6 +346,58 @@ class InventoryOverview(Model):
             )
 
         return data
+
+    async def _compute_cycle_counting(cls, warehouse_id=None, company_ids=None):
+        """Bins due today, and how often the system was right over the last 90 days.
+
+        Accuracy is the share of counted rows whose FIRST count matched the system — a
+        recount that then agrees still means the system was wrong, or the count was. Only
+        lines stamped with a counting group (validated since cycle counting began recording) are read.
+        """
+        empty = {"bins_to_count": 0, "count_accuracy": None, "count_accuracy_by_group": []}
+        if not await get_model("Configuration").get_config("inventory_cycle_counting"):
+            return empty
+        InventoryCount = get_model("InventoryCount")
+        warehouses = get_model("Warehouse").filter()
+        if warehouse_id:
+            warehouses = warehouses.filter(id=warehouse_id)
+        elif company_ids:
+            warehouses = warehouses.filter(company__in=list(company_ids))
+        bins = 0
+        for warehouse in await warehouses.all():
+            bins += len((await InventoryCount.cycle_count_plan(warehouse))["bins"])
+
+        lines = get_model("InventoryCountLine").filter(
+            inventory_count__state="Done",
+            inventory_count__end_date__gte=utc_now() - timedelta(days=90),
+            count_group__isnull=False,
+        )
+        if warehouse_id:
+            # Every bin under the warehouse's stock location — a bin added under it need not
+            # name the warehouse itself.
+            stock = (await get_model("Warehouse").filter(id=warehouse_id).prefetch_related(
+                "location_stock").first()).location_stock
+            lines = lines.filter(location__parent_path__startswith=stock.parent_path)
+        elif company_ids:
+            lines = lines.filter(inventory_count__company__in=list(company_ids))
+        rows = await lines.order_by().annotate(n=Count("id")).group_by("count_group", "matched").all()
+        totals, right = defaultdict(int), defaultdict(int)
+        for row in rows:
+            totals[row["count_group"]] += row["n"]
+            if row["matched"]:
+                right[row["count_group"]] += row["n"]
+        counted = sum(totals.values())
+        return {
+            "bins_to_count": bins,
+            "count_accuracy": round(100 * sum(right.values()) / counted) if counted else None,
+            "count_accuracy_by_group": [
+                {"group": name, "Accuracy": round(100 * right[name] / totals[name])}
+                for name in ("Top", "Regular", "Slow") if totals[name]
+            ],
+        }
+
+    async def action_start_todays_count(self):
+        return await get_model("InventoryCount").action_start_todays_count()
 
     async def _compute_transfers_by_state(cls, env, warehouse_id=None, company_ids=None):
         """Transfers counted per state, in workflow order."""
@@ -428,59 +491,42 @@ class InventoryOverview(Model):
 
         return sorted_products
 
-    async def _low_stock_rules(cls, warehouse_id=None, company_ids=None):
-        """Active replenishment rules whose location holds less than their minimum, as
-        (rule, on-hand) pairs, the largest shortfall first.
-
-        On-hand is the location's whole stock of the variant — every lot, owner and
-        package row summed — which is what the rule itself reports as its current
-        quantity (`StockLevel.get_quantity`). One grouped query serves every rule.
-        """
-        filter_q = Q(active=True)
+    def _needs_filter(cls, warehouse_id=None, company_ids=None):
+        """The Replenishment rows this overview covers."""
+        filter_q = Q()
         if warehouse_id:
             filter_q &= Q(warehouse__id=warehouse_id)
         if company_ids:
-            filter_q &= Q(warehouse__company__id__in=company_ids)
-        rules = await get_model("ReplenishmentRule").filter(filter_q).prefetch_related("product_variant", "product_variant__product").all()
-        if not rules:
-            return []
-
-        on_hand = await (
-            get_model("StockLevel")
-            .filter(
-                Q(product_variant__id__in=list({rule.product_variant_id for rule in rules}))
-                & Q(location__id__in=list({rule.location_id for rule in rules}))
-            )
-            .sum_by("quantity", "product_variant__id", "location__id")
-        )
-
-        short = []
-        for rule in rules:
-            current = float(on_hand.get((rule.product_variant_id, rule.location_id), 0.0))
-            if current < rule.minimum_qty:
-                short.append((rule, current))
-        short.sort(key=lambda pair: pair[0].minimum_qty - pair[1], reverse=True)
-        return short
+            filter_q &= Q(company__id__in=company_ids)
+        return filter_q
 
     async def _compute_replenishment_needed(cls, env, warehouse_id=None, company_ids=None):
-        """The ten replenishment rules furthest below their minimum."""
+        """The ten products to order soonest — the top of the Replenishment screen."""
+        needs = await (
+            get_model("ReplenishmentNeed")
+            .filter(cls._needs_filter(warehouse_id, company_ids))
+            .prefetch_related("product_variant", "product_variant__product")
+            .order_by("order_by_date ASC", "product_variant ASC")
+            .limit(10)
+            .all()
+        )
         items = []
-        for rule, current in (await cls._low_stock_rules(warehouse_id, company_ids))[:10]:
-            variant = rule.product_variant
+        for need in needs:
+            variant = need.product_variant
             items.append(
                 {
-                    "id": rule.id,
+                    "id": need.id,
                     "product": (variant.product.name if variant and variant.product else None) or "Unknown",
-                    "current": current,
-                    "min": float(rule.minimum_qty),
-                    "suggested": float(rule.maximum_qty) - current if rule.maximum_qty else 0,
+                    "current": float(need.on_hand_qty),
+                    "min": float(need.minimum_qty or 0.0),
+                    "suggested": float(need.suggested_qty),
                 }
             )
         return items
 
     async def _count_low_stock(cls, env, warehouse_id=None, company_ids=None):
-        """Count the replenishment rules below their minimum."""
-        return len(await cls._low_stock_rules(warehouse_id, company_ids))
+        """How many products the Replenishment screen says to order."""
+        return await get_model("ReplenishmentNeed").filter(cls._needs_filter(warehouse_id, company_ids)).count()
 
     # === QUICK ACTIONS ===
 
@@ -490,11 +536,11 @@ class InventoryOverview(Model):
             raise UserError("No product specified.")
         return await get_action(identifier="product_action", model="Product", record_id=item_id)
 
-    async def action_open_replenishment_rule(self, item_id=None, **kwargs):
-        """Open the replenishment rule behind a row of the overview lists."""
+    async def action_open_replenishment_need(self, item_id=None, **kwargs):
+        """Open the Replenishment row behind a line of the overview list."""
         if not item_id:
-            raise UserError("No replenishment rule specified.")
-        return await get_action(identifier="replenishmentrule_action", model="ReplenishmentRule", record_id=item_id)
+            raise UserError(t("No product specified."))
+        return await get_action(identifier="replenishment_need_action", model="ReplenishmentNeed", record_id=item_id)
 
     async def action_new_receipt(self):
         """Create a new receipt transfer."""
@@ -579,16 +625,14 @@ class InventoryOverview(Model):
         )
 
     async def action_view_low_stock(self):
-        """View replenishment rules for low stock items."""
+        """Open the Replenishment screen (this warehouse's rows, when one is chosen)."""
         if self.warehouse:
             await self.fetch_related("warehouse")
             return await get_action(
-                identifier="replenishmentrule_action",
+                identifier="replenishment_need_action",
                 global_filter=f"Q(warehouse__id={self.warehouse.id})",
             )
-        return await get_action(
-            identifier="replenishmentrule_action",
-        )
+        return await get_action(identifier="replenishment_need_action")
 
     async def action_view_expiring(self):
         """View lots expiring soon."""

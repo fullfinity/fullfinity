@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: Apache-2.0
-from datetime import date
 
 from fullfinity.engine.base import *
 from fullfinity.engine.utils import is_zero, round_money
@@ -201,7 +200,8 @@ class EquipmentFleet(Model):
             distance = (max(odos) - min(odos)) if len(odos) >= 2 else 0.0
 
             contracts = await Contract.filter(vehicle=record).all()
-            contract_cost = sum(self._contract_incurred(c) for c in contracts)
+            today = await company_today(record.company_id)
+            contract_cost = sum(self._contract_incurred(c, today) for c in contracts)
 
             record.total_fuel_cost = fuel
             record.distance_covered = distance
@@ -212,16 +212,15 @@ class EquipmentFleet(Model):
     # Approximate calendar length of one billing period, in days.
     _RECURRENCE_DAYS = {"Monthly": 30.44, "Quarterly": 91.31, "Yearly": 365.25}
 
-    def _contract_incurred(self, contract):
+    def _contract_incurred(self, contract, today):
         """Cost incurred on a contract so far: the full amount for a one-time cost,
         else the per-period amount times the number of periods elapsed from its start
-        up to today (or its end date, whichever is sooner)."""
+        up to `today` — the vehicle's company's — or its end date, whichever is sooner."""
         amount = contract.amount
         if not amount:
             return 0.0
         if contract.recurrence == "One-time" or not contract.start_date:
             return amount
-        today = date.today()
         as_of = min(contract.end_date, today) if contract.end_date else today
         elapsed_days = (as_of - contract.start_date).days
         if elapsed_days <= 0:

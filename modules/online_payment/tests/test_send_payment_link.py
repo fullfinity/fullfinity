@@ -60,7 +60,7 @@ class TestSendPaymentLinkWizard(OnlinePaymentTestBase):
         result = await wizard.action_send_email()
 
         self.assertEqual(result["type"], "send_message")
-        # Logged against the invoice, so the customer's copy lands in its chatter.
+        # Logged against the invoice, so the customer's copy lands in its messages.
         self.assertEqual(result["model"], "FinancialDocument")
         self.assertEqual(result["record_id"], invoice.id)
 

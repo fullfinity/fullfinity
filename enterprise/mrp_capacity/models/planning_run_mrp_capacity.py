@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
-from datetime import date, timedelta
+from datetime import timedelta
 
 from fullfinity.engine.base import *
 
@@ -71,7 +71,7 @@ class PlanningRunMrpCapacity(Model):
 
         # Compare against the remaining capacity over the lookahead window.
         WorkCenter = get_model("WorkCenter")
-        today = date.today()
+        today = await company_today(self.company_id)
         for wc_id, minutes in added_minutes.items():
             wc = await WorkCenter.filter(id=wc_id).first()
             if not wc:

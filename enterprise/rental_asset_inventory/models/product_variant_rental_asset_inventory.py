@@ -1,7 +1,6 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
-from datetime import date
 
 
 class ProductVariantRentalAssetInventory(Model):
@@ -133,7 +132,7 @@ class ProductVariantRentalAssetInventory(Model):
                 await CostLayer.post_inventory_entry(
                     company=company,
                     journal=await CostLayer._resolve_inventory_journal(company.id),
-                    date=date.today(),
+                    date=await company_today(company),
                     reference=label,
                     lines=[
                         {"account": assets[0].asset_account, "debit": from_stock_value, "credit": 0.0, "label": label},

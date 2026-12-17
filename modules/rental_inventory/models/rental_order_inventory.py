@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.engine.utils import is_zero
 
 
 class RentalOrderInventory(Model):
@@ -372,6 +373,8 @@ class RentalOrderInventory(Model):
             condition_by_plan[plan.id] = condition
             lot_by_plan[plan.id] = lot_id
         await transfer.action_confirm()
+        if event == "Pickup":
+            await self._assert_named_units_held(transfer)
         await transfer.fetch_related("lines")
         for move_line in transfer.lines or []:
             vals = {"done_qty": move_line.planned_qty}
@@ -386,6 +389,30 @@ class RentalOrderInventory(Model):
             skip_validate_wizard=True, create_backorder=False, rental_swap=event == "Pickup"
         ).action_validate()
         return transfer
+
+    async def _assert_named_units_held(self, transfer):
+        """A replacement goes out as the units it NAMES, and the transfer has rows only for
+        stock it could hold. Anything named it could not hold — the unit is promised to
+        another document, or not on the shelf — would otherwise be left behind while the
+        swap is recorded whole, so it is refused here, naming what is not free."""
+        await transfer.fetch_related("plans")
+        plans = list(transfer.plans or [])
+        if not plans:
+            return
+        await get_model("TransferPlan").compute_line_totals(RecordList(plans))
+        await RecordList(plans).fetch_related("product_variant", "lot", "uom")
+        for plan in plans:
+            rounding = plan.uom.rounding if plan.uom else None
+            if is_zero(plan.unreserved_quantity, rounding=rounding):
+                continue
+            raise UserError(
+                t(
+                    "{product} {unit} is not free to go out: it is held for another "
+                    "document or not on the shelf.",
+                    product=plan.product_variant.name,
+                    unit=plan.lot.name if plan.lot else "",
+                )
+            )
 
     async def _on_swapped(self, line, quantity, condition):
         """A unit with a serial or lot number is swapped by name: the one coming back returns

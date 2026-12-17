@@ -7,9 +7,9 @@
   - editable: false
     content:
     - type: field
-      name: code
-    - type: field
       name: name
+    - type: field
+      name: code
     - type: field
       name: component_type
       properties: {widget: Badge}
@@ -139,19 +139,10 @@
       - type: field
         name: contract
     - type: column
-      title: Period
-      anchor: period
-      content:
-      # A leave salary advance takes its period from the time off it pays.
-      - type: field
-        name: date_from
-        properties: {required: "Q(settlement_type__neq='Leave Advance')", readonly: "Q(settlement_type='Leave Advance')"}
-      - type: field
-        name: date_to
-        properties: {required: "Q(settlement_type__neq='Leave Advance')", readonly: "Q(settlement_type='Leave Advance')"}
-    - type: column
       title: Settlement
       anchor: settlement
+      # Before Period: the type decides what the rest of the rail asks for — a leave
+      # advance takes its dates from the time off it pays.
       content:
       - type: field
         name: settlement_type
@@ -176,6 +167,17 @@
       - type: field
         name: departure_reason
         properties: {visible: "Q(settlement_type__eq='Termination')"}
+    - type: column
+      title: Period
+      anchor: period
+      content:
+      # A leave salary advance takes its period from the time off it pays.
+      - type: field
+        name: date_from
+        properties: {required: "Q(settlement_type__neq='Leave Advance')", readonly: "Q(settlement_type='Leave Advance')"}
+      - type: field
+        name: date_to
+        properties: {required: "Q(settlement_type__neq='Leave Advance')", readonly: "Q(settlement_type='Leave Advance')"}
     # Only meaningful once the figures are final — a slip that can still be recomputed
     # has nothing to settle against.
     - type: column
@@ -338,7 +340,7 @@
   arch:
   - type: actionButton
     anchor: action_generate
-    properties: {label: Generate Payslips, icon: Users, method: action_generate, visible: Q(state__eq='Draft'), primary: true, hint: Click on Generate Payslips to create a draft payslip for every employee on a running contract this period.}
+    properties: {label: Generate Payslips, icon: Users, method: action_generate, visible: Q(state__eq='Draft'), primary: true, hint: "Click on Generate Payslips to create a draft payslip for every employee whose contract covers this period, or only those in the departments and employees chosen."}
   - type: actionButton
     anchor: action_compute
     properties: {icon: Calculator, method: action_compute, visible: "Q(state__in=['Draft', 'Computed'])", hint: "Click on Compute to work out gross, deductions and net for every payslip in this batch."}
@@ -373,6 +375,16 @@
       - type: field
         name: date_to
         properties: {required: true}
+    - type: column
+      title: Who is Paid
+      anchor: scope
+      content:
+      - type: field
+        name: departments
+        properties: {placeholder: All departments}
+      - type: field
+        name: employees
+        properties: {placeholder: All employees}
   - type: tabs
     content:
     - type: tab
@@ -383,7 +395,8 @@
       content:
       - type: field
         name: payslips
-        properties: {view: payslip_list_view}
+        # Generate adds the rows; a draft that should not be in the run can be taken out.
+        properties: {view: payslip_list_view, create: false, delete: Q(state='Draft')}
       - type: row
         content:
         - type: column

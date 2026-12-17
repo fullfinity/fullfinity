@@ -11,7 +11,7 @@ two entities → translate → eliminate intercompany → carve out NCI → comp
 """
 from datetime import date
 
-from fullfinity.engine.base import get_model, elevate
+from fullfinity.engine.base import company_today, elevate, get_model
 from fullfinity.engine.middleware import get_param, set_param
 
 _FLAG = "accounting_consolidation_demo_seeded"
@@ -102,7 +102,7 @@ async def seed_demo(env):
     if not all([bank, equity, revenue, expense, receivable, payable]):
         return
 
-    year = date.today().year
+    year = (await company_today(parent.id)).year
     d_open = date(year, 1, 1)
     d_mid = date(year, 4, 15)
     d_close = date(year, 6, 30)

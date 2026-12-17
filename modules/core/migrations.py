@@ -1630,3 +1630,31 @@ async def make_company_logos_public(env):
            AND id::text IN (SELECT image::text FROM company WHERE image IS NOT NULL)
         """
     )
+
+
+async def refine_coarse_unit_roundings(env):
+    """`data` id=81: a unit too coarse to hold one base unit gets a rounding that can.
+
+    The unit form now refuses a rounding coarser than `base.rounding / factor` (see
+    `UoM._check_precision`); a database that saved one before then still converts through
+    it, silently — Dozens at whole dozens turned a 22-unit pick into 2 Dozens and dropped a
+    2-unit shortfall as 0 Dozens. Each such unit is set to the largest power of ten within
+    its bound, `max(base rounding, 1) / factor` (Dozens: 0.01). Idempotent, and a no-op
+    where every unit is already fine.
+    """
+    rows = await env.conn.fetch(
+        """
+        UPDATE uom AS u
+           SET rounding = power(10, floor(log(greatest(b.rounding, 1) / u.factor)))
+          FROM uom AS b
+         WHERE b.category_id = u.category_id
+           AND b.is_base_uom
+           AND NOT u.is_base_uom
+           AND u.factor > 0
+           AND b.rounding > 0
+           AND u.rounding > (greatest(b.rounding, 1) / u.factor) * (1 + 1e-9)
+        RETURNING u.name, u.rounding
+        """
+    )
+    for row in rows:
+        logger.info("Unit %s rounding refined to %s to hold one base unit", row["name"], row["rounding"])

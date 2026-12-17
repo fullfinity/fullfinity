@@ -13,14 +13,14 @@ class MaintenanceStage(Model):
 
     sequence = Integer(default=10)
     name = Char(max_length=255, index=True, required=True, description="Stage Name", translate=True)
-    fold = Boolean(default=False, description="Folded by default in Kanban")
+    fold = Boolean(default=False, description="Collapsed by Default")
     is_done = Boolean(
         default=False,
-        description="Closing Stage",
-        hint="Requests in this stage are considered completed (repaired or scrapped).",
+        description="Closed",
+        hint="Requests moved to this stage count as closed, whether repaired or scrapped.",
     )
     is_scrap = Boolean(
         default=False,
-        description="Scrap Stage",
-        hint="A closing stage that marks the equipment as scrapped instead of returning it to service.",
+        description="Scrapped",
+        hint="Used with Closed: the equipment is retired instead of returned to service.",
     )

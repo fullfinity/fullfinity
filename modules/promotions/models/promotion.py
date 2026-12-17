@@ -667,14 +667,16 @@ class Promotion(Model):
         Scoped to the companies whose promotions actually changed state around now, so a
         tenant with no seasonal promotions does no work.
         """
-        # Every day some company is on: from UTC-12 (yesterday's date) to UTC+14 (tomorrow's),
-        # plus the day before each — a repricing it did not need is harmless, a missed one is not.
-        utc_day = utc_now().date()
-        days = [utc_day + timedelta(days=offset) for offset in (-2, -1, 0, 1)]
+        # Starting today or ending yesterday, each on its own company's day (`D("today")`
+        # judges every row on its company's calendar), with a margin either side: a repricing
+        # it did not need is harmless, a missed one is not.
+        def around_today(field):
+            return Q(**{f"{field}__gte": D("today", days=-2)}) & Q(**{f"{field}__lte": D("today", days=1)})
+
         turning = await cls.filter(
             Q(trigger="Automatic"),
             Q(active=True),
-            Q(date_start__in=days) | Q(date_end__in=days),
+            around_today("date_start") | around_today("date_end"),
         ).all()
         if not turning:
             return

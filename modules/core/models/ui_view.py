@@ -314,7 +314,7 @@ def _validate_q_rhs_against_record(
 ) -> None:
     """Validate the RIGHT-hand side of a picker scope against the record being edited.
 
-    `filter: Q(product=product_variant__product)` compares a field of the TARGET (left) with
+    `filter: Q(product__variants=product_variant)` compares a field of the TARGET (left) with
     a value read off the record on screen (right). `_validate_q_expression` checks the left;
     this checks the right, against the model whose form is drawing the picker. Without it a
     typo'd right half is invisible — the query still runs and simply matches nothing, so the
@@ -324,13 +324,20 @@ def _validate_q_rhs_against_record(
     model and are skipped — the shared parser in reference_surfaces decides which is which,
     so the static gate and this save-time check can't drift.
     """
-    from fullfinity.engine.reference_surfaces import q_value_field_paths
+    from fullfinity.engine.reference_surfaces import q_value_field_paths, unfollowable_value_paths
 
     if not isinstance(expr, str) or "Q(" not in expr:
         return
     for path in q_value_field_paths(expr):
         _validate_field_ref_exists(
             path, model_fields, model_name, current_env, "filter value", expr, view_identifier
+        )
+    for path in unfollowable_value_paths(expr, model_fields):
+        raise ValidationError(  # i18n: diagnostic
+            f"View '{view_identifier}': filter {expr} reads '{path}' off the record being "
+            f"edited, which the screen holds as an id and a name only — while it is picked or "
+            f"changed the picker silently stops filtering. Traverse on the target side instead "
+            f"(Q(product__variants=product_variant), not Q(product=product_variant__product))."
         )
 
 

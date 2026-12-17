@@ -106,7 +106,7 @@ class SendPaymentLinkWizard(Model):
         """Open the email composer with the payment link's message ready to send.
 
         The message is logged against the invoice, so the customer's copy lands in that
-        document's chatter rather than on the link record nobody looks at.
+        document's messages rather than on the link record nobody looks at.
         """
         await self.fetch_related("payment_link", "financial_document")
 

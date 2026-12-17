@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
-import datetime
 import logging
 
 logger = logging.getLogger(__name__)
@@ -178,7 +177,7 @@ class Activity(Model):
     _verbose_name = "Activity"
     name = Char(description="Title", max_length=200, required=True)
     description = Text(description="Notes")
-    deadline = Date(description="Due Date", required=True, default=lambda self: datetime.date.today())
+    deadline = Date(description="Due Date", required=True, default=lambda self: company_today())
     activity_type = ManyToOne(
         # RESTRICT: a type classifies activities; deleting it must not delete them.
         "ActivityType", related_name="activities", on_delete="RESTRICT", required=True, description="Type"

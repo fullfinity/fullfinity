@@ -198,7 +198,7 @@ class SaleOrderInventory(Model):
         buffer_days = await Configuration.get_config(
             "sales_delivery_buffer_days", self.company_id
         )
-        return date.today() + timedelta(days=lead + (buffer_days or 0))
+        return await company_today(self.company_id) + timedelta(days=lead + (buffer_days or 0))
 
     @Model.calculate("lines", "lines__product_variant", "company", "state")
     async def compute_commitment_date(self):
@@ -335,7 +335,7 @@ class SaleOrderInventory(Model):
         anyone made, so it is safe to replace with the real earliest date. A future date was
         chosen deliberately and is left exactly as it is.
         """
-        if self.commitment_date is None or self.commitment_date <= date.today():
+        if self.commitment_date is None or self.commitment_date <= await company_today(self.company_id):
             earliest = await self._earliest_delivery_date()
             if self.commitment_date is None or earliest > self.commitment_date:
                 await self.update(commitment_date=earliest)
@@ -491,7 +491,7 @@ class SaleOrderInventory(Model):
             warehouse=self.warehouse.id,
             source_location=transfer_type.default_source_location.id if transfer_type.default_source_location else None,
             contact=delivery_contact.id if delivery_contact else None,
-            scheduled_date=self.commitment_date or date.today(),
+            scheduled_date=self.commitment_date or await company_today(self.company_id),
             origin=self.name,
             # The leg the ORDER raises. Every following leg inherits it via
             # Transfer.flow_carried_values, so the whole flow names this order.

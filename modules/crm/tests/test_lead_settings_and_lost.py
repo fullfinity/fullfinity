@@ -139,7 +139,7 @@ class TestScoringSettings(TestCase):
             lead = await CrmLead.new({"name": "Untouched", "created_date": created})
             await lead.hydrate_calculated_fields(only_fields={"meetings_count", "days_since_last_activity"})
             self.assertIsNone(lead.days_since_last_activity)
-            scores.append(lead._calculate_engagement_score())
+            scores.append(await lead._calculate_engagement_score())
         fresh, stale = scores
         self.assertLess(stale, fresh)
 

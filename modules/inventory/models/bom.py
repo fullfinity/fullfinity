@@ -2,6 +2,7 @@
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.action_builder import get_action
+from fullfinity.engine.utils import is_zero, round_float
 
 
 class Bom(Model):
@@ -112,7 +113,7 @@ class Bom(Model):
 
     # A product may have several BoMs at once — a kit and a manufacturing bill, one per
     # variant, a rework route — and with the display name coming from `product` alone they
-    # are indistinguishable in every list, picker and chatter line. This is the label that
+    # are indistinguishable in every list, picker and message line. This is the label that
     # tells them apart. Optional: a product with a single BoM needs no name for it.
     reference = Char(
         max_length=64,
@@ -195,6 +196,81 @@ class Bom(Model):
         variant = self.product_variant
         if variant and (not self.product or variant.product_id != self.product.id):
             self.product_variant = None
+
+    # =========================================================================
+    # A NEW UNIT KEEPS THE RECIPE
+    # =========================================================================
+
+    async def update(cls, records, **vals):
+        """Changing a saved bill's unit keeps what the bill means.
+
+        A bill reads "this quantity, in this unit, takes these components", so the unit is
+        part of every line's meaning: a bill for 1 desk taking 1 top, switched to Dozens,
+        used to say 1 dozen desks take 1 top — every order then built from a twelfth of the
+        parts, and nothing on screen said so. Here the unit change carries the recipe across:
+
+        * the old quantity is restated in the new unit when that is a whole number (1 Dozen
+          → 12 Units), and the components stand as they are;
+        * otherwise the quantity stays and the components are rescaled (1 Unit → 1 Dozen
+          takes 12 tops).
+
+        A component edited in the same save is left as typed — it was written against the
+        new unit. Changing the quantity or the product in the same save says what the bill
+        now is, so the components follow the quantity given and nothing else is guessed.
+        """
+        if "uom" not in vals or "product" in vals:
+            return await super().update(records, **vals)
+
+        UoM = get_model("UoM")
+        new_uom = vals["uom"]
+        if new_uom is not None and not isinstance(new_uom, Model):
+            new_uom = await UoM.filter(id=new_uom).first()
+        edited = _edited_line_ids(vals.get("lines"))
+
+        plans = []
+        for bom in records:
+            if not bom.id or not new_uom:
+                continue
+            await bom.fetch_related("uom")
+            old_uom = bom.uom
+            if not old_uom or old_uom.id == new_uom.id or old_uom.category_id != new_uom.category_id:
+                continue
+            # One new unit, in old units (a Dozen is 12 Units).
+            per_new = await new_uom.convert(1.0, old_uom, round_result=False)
+            old_qty = bom.quantity
+            if "quantity" in vals:
+                new_qty = vals["quantity"]
+                restate = None
+            else:
+                restated = old_qty / per_new
+                whole = round_float(restated, digits=0)
+                restate = whole if whole >= 1 and is_zero(restated - whole, digits=6) else None
+                new_qty = restate or old_qty
+            # How far each component must move for the bill to mean what it did.
+            line_factor = new_qty * per_new / old_qty
+            plans.append((bom, per_new, line_factor, restate))
+
+        result = await super().update(records, **vals)
+
+        BomLine = get_model("BomLine")
+        for bom, per_new, line_factor, restate in plans:
+            if restate is not None:
+                # No `uom` in these vals, so this does not come back through the rescale.
+                await bom.update(quantity=restate)
+            if not is_zero(line_factor - 1.0, digits=9):
+                lines = await BomLine.filter(bom=bom.id).all()
+                for line in lines:
+                    if line.id in edited:
+                        continue
+                    await line.update(quantity=line.quantity * line_factor)
+            await bom._rescale_for_unit(per_new)
+        return result
+
+    async def _rescale_for_unit(self, per_new):
+        """Restate what this bill counts PER UNIT for a new unit worth ``per_new`` of the
+        old one. Nothing in the base bill is per unit; manufacturing extends this for its
+        operations' time per unit."""
+        return None
 
     # =========================================================================
     # VALIDATIONS
@@ -667,3 +743,21 @@ class Bom(Model):
     # goes away. Every consumer asks it directly — `product.track_inventory and not
     # product.is_kit` at the stock/valuation sites, `Q(is_kit=False)` in count-sheet
     # filters, `_plan_procurement_trigger` for supply timing.
+
+
+def _edited_line_ids(commands):
+    """Ids of the existing lines a save writes to (``edit``/``delete``/``unlink``/``set``):
+    those carry what the user typed against the new unit, so they are not rescaled."""
+    ids = set()
+    for command in commands or []:
+        if not isinstance(command, (list, tuple)) or not command:
+            continue
+        verb = command[0]
+        if verb in ("edit", "delete", "unlink") and len(command) >= 2:
+            target = command[1]
+            for item in target if isinstance(target, (list, tuple)) else [target]:
+                if isinstance(item, int):
+                    ids.add(item)
+        elif verb == "set" and len(command) >= 2:
+            ids.update(i for i in command[1] if isinstance(i, int))
+    return ids

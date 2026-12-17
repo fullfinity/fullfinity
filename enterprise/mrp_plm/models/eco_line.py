@@ -64,7 +64,7 @@ class EcoLine(Model):
 
     async def get_display_name(self):
         # No name of its own — read as the change it makes ("Add · Dock Station"),
-        # so a line identifies itself in a chatter entry or a picker without the
+        # so a line identifies itself in a message entry or a picker without the
         # reader having to open it.
         for record in self:
             if record.target == "Operation":

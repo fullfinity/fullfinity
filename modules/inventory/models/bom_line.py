@@ -163,6 +163,20 @@ class BomLine(Model):
             line.variant_rule = t("{used_for} · {matches}", used_for=parts[0], matches=parts[1]) \
                 if len(parts) == 2 else (parts[0] if parts else "")
 
+    def required_qty(self, ratio):
+        """How much of this line making ``ratio`` times the bill's quantity requires, in the
+        line's own unit — the one answer every order built from the bill reads.
+
+        Rounded UP to what that unit can hold. One desk from a bill written per dozen needs
+        1/12 of a desk top; a top counted in whole Units cannot be split, so the order needs
+        one. Scaled exactly, the order asked for 0.08 Units, which the screen showed as 0 and
+        nobody could pick — the build went ahead short of a part, and nothing said so.
+        """
+        qty = self.quantity * ratio
+        if qty <= 0 or not self.uom:
+            return qty
+        return self.uom.round_qty(qty, method="UP")
+
     def is_byproduct_output(self):
         """Whether this line is something the bill PRODUCES rather than consumes. Nothing in
         a plain bill is; manufacturing adds by-products."""

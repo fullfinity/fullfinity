@@ -66,6 +66,7 @@ class ImportCountLinesWizard(Model):
         lines = (
             await InventoryCountLine.filter(inventory_count=self.inventory_count)
             .prefetch_related(
+                "location",
                 "product_variant",
                 "product_variant__product",
                 "lot",
@@ -86,6 +87,7 @@ class ImportCountLinesWizard(Model):
         writer.writerow(
             [
                 "Identifier",
+                "Bin",
                 "Product",
                 "Variant",
                 "Lot/Serial",
@@ -95,6 +97,10 @@ class ImportCountLinesWizard(Model):
                 "Counted Qty",  # This is what users fill in
             ]
         )
+
+        # A blind count's sheet leaves the expected column empty: the counter is to write down
+        # what they find, not check it against the system's figure.
+        blind = self.inventory_count.count_type == "Cycle"
 
         # Data rows
         for line in lines:
@@ -112,12 +118,13 @@ class ImportCountLinesWizard(Model):
             writer.writerow(
                 [
                     line.identifier,
+                    line.location.complete_name if line.location else "",
                     product_name,
                     variant_name,
                     lot_name,
                     owner_name,
                     package_name,
-                    line.expected_qty,
+                    "" if blind else line.expected_qty,
                     line.counted_qty,  # Pre-fill with current value (0 or existing)
                 ]
             )
@@ -210,6 +217,13 @@ class ImportCountLinesWizard(Model):
                 errors.append(
                     t("Row {row}: Line '{identifier}' not found in this count", row=row_num, identifier=identifier)
                 )
+                continue
+
+            # A row handed back as the template gave it was not counted — the template
+            # pre-fills each line's current figure. Writing it would mark the line counted
+            # NOW and compare that old figure with today's stock, posting every move made
+            # since the count started; left alone, the line is settled at validation.
+            if counted_qty == line.counted_qty:
                 continue
 
             # Update the counted quantity

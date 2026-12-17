@@ -370,15 +370,12 @@ class WorkOrder(Model):
         if not consuming or consuming.state in ["Done", "Cancelled"]:
             return []
 
-        TransferLine = get_model("TransferLine")
         recorded = []
         for plan in outstanding:
             wanted = (consumed_by_plan or {}).get(plan.id, plan.quantity)
-            remaining = wanted
-            for line in await TransferLine.filter(transfer_plan=plan.id).order_by("id ASC").all():
-                take = min(line.planned_qty, remaining) if remaining > 0 else 0
-                await line.update(done_qty=take)
-                remaining -= take
+            # The plan's rows hold only reserved stock; what was used beyond them gets a
+            # row of its own rather than vanishing (TransferPlan.record_consumed).
+            await plan.record_consumed(consuming, wanted, manufacturing_order=mo.id)
             await plan.update(components_consumed=True)
             recorded.append(plan.id)
 

@@ -1,7 +1,6 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
-from datetime import date
 
 
 class RentalOrderAsset(Model):
@@ -27,7 +26,7 @@ class RentalOrderAsset(Model):
                 if units <= 0 or not line.product_variant_id:
                     continue
                 for asset in await self._fleet_assets_lost(line, units):
-                    await asset.update(disposal_date=date.today(), sale_proceeds=0.0)
+                    await asset.update(disposal_date=await company_today(asset.company_id), sale_proceeds=0.0)
                     await asset.action_dispose()
 
     async def _fleet_assets_lost(self, line, units):

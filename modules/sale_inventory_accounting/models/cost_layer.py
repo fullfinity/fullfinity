@@ -53,7 +53,7 @@ class CostLayerSaleInventoryAccounting(Model):
             for line in move.transfer.lines or []:
                 if not line.sale_line or line.product_variant_id != move.product_variant_id:
                     continue
-                when = move.move_date.date()
+                when = await company_date(move.move_date, company)  # the company's day of the move
                 dates[line.sale_line.id] = max(dates.get(line.sale_line.id, when), when)
         for sale_line_id, when in sorted(dates.items()):
             invoiced = await get_model("FinancialDocumentLine").filter(

@@ -1,14 +1,45 @@
 # Field Service demo — a crew, tags, and jobs spread across the dispatch pipeline
 # (scheduled, en route, on site, done) with real site coordinates so the map shows
 # pins on first run. References anchor demo records from core/product/sales/inventory
-# only (customers, product variants, the main warehouse). Jobs ship unassigned —
-# assign yourself as technician to try the offline "My Jobs" client.
+# only (customers, product variants, the main warehouse). Three technicians carry the
+# week's work, so the dispatch board shows real rows; today's installation ships
+# unassigned — drag it to a technician, or assign yourself to try the offline
+# "My Jobs" client.
+#
+# The technicians have no work schedule on purpose: today's jobs are pinned to the
+# install time (@now), and any fixed working hours would shade some of them as
+# off-hours depending on when the demo is installed.
+
+# ── Technicians ──
+# Three of the demo workspace's colleagues (core demo) work in the field. These records
+# only ADD the role (`link`): core owns the people, and re-applying this on an update can
+# never undo anything set on them.
+- data_type: User
+  identifier: demo_staff_dilan
+  groups:
+  - - link
+    - - field_service_onsite_group
+- data_type: User
+  identifier: demo_staff_marcus
+  groups:
+  - - link
+    - - field_service_onsite_group
+- data_type: User
+  identifier: demo_staff_ethan
+  groups:
+  - - link
+    - - field_service_onsite_group
 
 # ── Team ──
 - data_type: FieldServiceTeam
   identifier: demo_fs_team_metro
   name: Metro Crew
   color: '#FDE388'
+  members:
+  - - set
+    - - demo_staff_dilan
+      - demo_staff_marcus
+      - demo_staff_ethan
   apply_once: true
 
 # ── Tags ──
@@ -92,6 +123,7 @@
   service_latitude: 40.7061
   service_longitude: -74.0087
   team: demo_fs_team_metro
+  technician: demo_staff_marcus
   scheduled_date: '@now-1h'
   duration: 1.5
   en_route_lat: 40.7128
@@ -127,6 +159,7 @@
   service_latitude: 40.7527
   service_longitude: -73.9772
   team: demo_fs_team_metro
+  technician: demo_staff_ethan
   scheduled_date: '@now-2h'
   duration: 3.0
   en_route_lat: 40.7480
@@ -151,6 +184,7 @@
   service_latitude: 40.7223
   service_longitude: -73.9874
   team: demo_fs_team_metro
+  technician: demo_staff_dilan
   scheduled_date: '@now-1d'
   duration: 2.0
   service_description: "Mount and calibrate a glass whiteboard wall."
@@ -182,4 +216,42 @@
   uom: uom_unit
   unit_price: 75.00
   billable: true
+  apply_once: true
+
+# ── Job 5: tomorrow's inspection (Summit Works) ──
+- data_type: FieldServiceOrder
+  identifier: demo_fs_order_summit_inspection
+  state: Scheduled
+  priority: Normal
+  contact: demo_customer_summit_works
+  service_address: demo_customer_summit_works
+  service_latitude: 40.7411
+  service_longitude: -73.9897
+  team: demo_fs_team_metro
+  technician: demo_staff_dilan
+  scheduled_date: '@today+1d+14h'
+  duration: 2.0
+  service_description: "Quarterly inspection of the office UPS units and server-room cooling."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_fs_tag_inspection]]]
+  apply_once: true
+
+# ── Job 6: a warranty call later in the week (Vanguard Law) ──
+- data_type: FieldServiceOrder
+  identifier: demo_fs_order_vanguard_warranty
+  state: Scheduled
+  priority: High
+  contact: demo_customer_vanguard_law
+  service_address: demo_customer_vanguard_law
+  service_latitude: 40.7590
+  service_longitude: -73.9845
+  team: demo_fs_team_metro
+  technician: demo_staff_marcus
+  scheduled_date: '@today+2d+15h'
+  duration: 1.5
+  service_description: "Replace a docking station that drops its external displays."
+  complaint: "Both monitors disconnect several times a day."
+  under_warranty: true
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_fs_tag_warranty]]]
   apply_once: true
